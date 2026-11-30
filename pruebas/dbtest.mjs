@@ -1,0 +1,136 @@
+// Prueba la base de datos de Nexlora Shop en un Postgres real (PGlite) con roles y auth como Supabase.
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const ROOT = process.argv[2];
+const { priceCart, resolveLine } = await import(pathToFileURL(ROOT + '/src/commerce/pricing.js'));
+const seed = await import(pathToFileURL(ROOT + '/src/seed.js'));
+const s2 = await import(pathToFileURL(ROOT + '/src/seed2.js'));
+
+let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
+const db = new PGlite();
+await db.exec(`
+  create role anon nologin; create role authenticated nologin;
+  create schema auth; create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
+  grant usage on schema public to anon, authenticated;
+`);
+const SQL = readFileSync(ROOT + '/supabase/schema.sql', 'utf8');
+await db.exec(SQL); await db.exec(SQL); ok(true, 'el esquema se puede correr dos veces sin error');
+
+const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222';
+await db.exec(`insert into auth.users values ('${A}'), ('${B}')`);
+const as = async (who, fn) => {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${who === 'anon' ? '' : who}', false); set role ${who === 'anon' ? 'anon' : 'authenticated'};`);
+  try { return await fn(); } finally { await db.exec('reset role;'); }
+};
+const q = (sql, p = []) => db.query(sql, p);
+const err = async fn => { try { await fn(); return null; } catch (e) { return e.message; } };
+
+// ---------- Datos: la misma tienda de prueba ----------
+const state = {
+  products: structuredClone(seed.seedProducts), collections: structuredClone(seed.seedCollections),
+  discounts: [structuredClone(s2.seedTierDiscount), ...structuredClone(seed.seedDiscounts),
+    { id: 'dfijo', code: 'MENOS20', type: 'fijo', value: 20000, minSubtotal: 50000, uses: 0, limit: null, active: true },
+    { id: 'dviejo', code: 'VIEJO', type: 'porcentaje', value: 30, uses: 0, active: true, endsAt: '2020-01-01T00:00:00Z' },
+    { id: 'dlim', code: 'UNAVEZ', type: 'porcentaje', value: 5, uses: 0, limit: 1, active: true }],
+  settings: { ...structuredClone(seed.seedSettings), shipping: structuredClone(s2.seedShipping), cod: structuredClone(s2.seedCod) },
+  customers: [{ id: 'c9', name: 'Laura', phone: '3001234567', email: 'laura@x.co' }],
+  games: structuredClone(s2.seedGames), orders: [{ number: 1012 }],
+};
+state.discounts.push({ id: 'dper', code: 'SOLOLAURA', type: 'porcentaje', value: 15, uses: 0, limit: 1, active: true, contactId: 'c9' });
+
+// ---------- 1) Paridad: el servidor cobra lo mismo que muestra la tienda ----------
+const toLines = items => items.map(i => resolveLine(state, i)).filter(Boolean);
+const sqlLines = lines => lines.map(l => ({ key: l.key, price: l.p.price, collection: l.p.collection, qty: l.qty }));
+const prods = state.products.filter(p => p.status === 'activo');
+const codes = ['', '', 'BIENVENIDA10', 'ENVIOGRATIS', 'MENOS20', 'VIEJO', 'NOEXISTE', 'bienvenida10'];
+const deps = ['Antioquia', 'Bogotá D.C.', 'Amazonas', 'Valle del Cauca', 'Nariño', ''];
+let mism = 0; const N = 400;
+for (let n = 0; n < N; n++) {
+  const k = 1 + Math.floor(Math.random() * 4); const items = [];
+  for (let j = 0; j < k; j++) { const p = prods[Math.floor(Math.random() * prods.length)]; const v = p.variants?.length ? p.variants[Math.floor(Math.random() * p.variants.length)] : null; items.push({ productId: p.id, variantId: v?.id, qty: 1 + Math.floor(Math.random() * 4) }); }
+  const merged = []; for (const i of items) { const m = merged.find(x => x.productId === i.productId && x.variantId === i.variantId); if (m) m.qty += i.qty; else merged.push({ ...i }); }
+  const lines = toLines(merged);
+  const opts = { code: codes[n % codes.length], department: deps[n % deps.length], method: n % 9 === 0 ? 'recoger' : 'envio' };
+  const js = priceCart(state, lines, opts);
+  const { rows } = await q('select public.nx_price(null, $1, $2, $3) r', [state, JSON.stringify(sqlLines(lines)), opts]);
+  const r = rows[0].r;
+  const same = ['subtotal', 'tierDiscount', 'codeDiscount', 'shipping', 'total'].every(f => Number(r[f]) === js[f]) && (r.codeError || null) === (js.codeError || null) && r.cod.ok === js.cod.ok;
+  if (!same && mism++ < 3) console.log('  diferencia', JSON.stringify({ opts, merged, js: { s: js.subtotal, t: js.tierDiscount, c: js.codeDiscount, sh: js.shipping, tot: js.total, e: js.codeError, cod: js.cod.ok }, sql: { s: r.subtotal, t: r.tierDiscount, c: r.codeDiscount, sh: r.shipping, tot: r.total, e: r.codeError, cod: r.cod.ok } }));
+}
+ok(mism === 0, `paridad JS ↔ servidor en ${N} carritos al azar (${mism} diferencias)`);
+
+// ---------- 2) Crear tienda y permisos ----------
+const inv = state.products.flatMap(p => p.variants?.length ? p.variants.map(v => ({ productId: p.id, variantId: v.id, stock: v.stock })) : [{ productId: p.id, stock: p.stock }]);
+const pub = { products: state.products.map(({ cost, ...p }) => p) };
+const sid = await as(A, async () => (await q('select public.create_shop($1,$2,$3,$4,$5) id', ['cafe-aurora', 'Café Aurora', state, pub, JSON.stringify(inv)])).rows[0].id);
+ok(!!sid, 'el dueño crea su tienda');
+ok((await as(B, () => q('select count(*)::int n from shop_admin'))).rows[0].n === 0, 'otro usuario NO ve los datos del panel');
+ok((await as(B, () => q('select count(*)::int n from shops'))).rows[0].n === 0, 'otro usuario NO ve la tienda en la tabla');
+ok(!!(await err(() => as(B, () => q(`update shop_admin set data = '{}'`)))) || (await as(A, () => q('select data->>\'products\' is not null ok from shop_admin'))).rows[0].ok, 'otro usuario NO puede cambiar los datos');
+ok(!!(await err(() => as('anon', () => q('select * from shop_admin')))), 'el público NO lee tablas (permiso denegado)');
+ok(!!(await err(() => as('anon', () => q('select * from records')))), 'el público NO lee pedidos');
+ok(!!(await err(() => as('anon', () => q(`insert into records values ('${sid}','orders','x','{}')`)))), 'el público NO inserta pedidos a mano');
+ok(!!(await err(() => as('anon', () => q(`select public.nx_price(null,'{}','[]','{}')`)))), 'el público NO llama funciones internas');
+ok(!!(await err(() => as(B, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['cafe-aurora', 'X', '{}', '{}', '[]'])))), 'no se puede repetir el nombre de otra tienda');
+const sf = (await as('anon', () => q('select public.get_storefront($1) r', ['cafe-aurora']))).rows[0].r;
+ok(sf?.shop?.name === 'Café Aurora' && sf.data.products.length && !('cost' in sf.data.products[0]), 'el público lee la tienda publicada (sin costos)');
+ok(sf.stock['p1::v11'] === state.products[0].variants[0].stock, 'el público ve el stock por variante');
+
+// ---------- 3) Pedidos ----------
+const cust = { name: 'Ana Gómez', email: 'ana@x.co', phone: '3109998877', department: 'Antioquia', city: 'Medellín', address: 'Calle 1' };
+const place = (items, opts = {}, c = cust) => as('anon', async () => (await q('select public.place_order($1,$2,$3,$4) r', ['cafe-aurora', JSON.stringify(items), c, opts])).rows[0].r);
+const items1 = [{ productId: 'p1', variantId: 'v11', qty: 2, price: 1 }, { productId: 'p4', qty: 1 }];
+const exp = priceCart(state, toLines(items1), { department: 'Antioquia' });
+const o1 = await place(items1, { pay: 'contraentrega' });
+ok(Number(o1.total) === exp.total, `pedido: el servidor cobra ${o1.total} = lo que muestra la tienda ${exp.total} (ignora el precio "1" que mandó el navegador)`);
+ok(o1.number === 1001, 'número de pedido sigue al último pedido guardado (#1001 en tienda sin pedidos)');
+const stk = (await q(`select stock from inventory where shop_id=$1 and product_id='p1' and variant_id='v11'`, [sid])).rows[0].stock;
+ok(stk === state.products[0].variants[0].stock - 2, 'descuenta el stock de la variante');
+ok((await as(A, () => q(`select count(*)::int n from records where kind='orders'`))).rows[0].n === 1, 'el dueño ve el pedido');
+ok(/Solo quedan 0/.test(await err(() => place([{ productId: 'p1', variantId: 'v13', qty: 1 }]))), 'no deja comprar una variante agotada');
+ok(/Elige una opción/.test(await err(() => place([{ productId: 'p1', qty: 1 }]))), 'producto con variantes exige elegir opción');
+ok(/Cantidad/.test(await err(() => place([{ productId: 'p4', qty: -5 }]))), 'rechaza cantidades negativas');
+ok(/no está disponible/.test(await err(() => place([{ productId: 'nada', qty: 1 }]))), 'rechaza productos inventados');
+ok(/contra entrega en Amazonas/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { pay: 'contraentrega' }, { ...cust, email: 'b@x.co', phone: '3001110000', department: 'Amazonas' }))), 'contra entrega bloqueada en Amazonas');
+ok(/venció/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: 'VIEJO' }, { ...cust, email: 'c@x.co', phone: '3001110001' }))), 'código vencido rechazado');
+const o2 = await place([{ productId: 'p4', qty: 2 }], { code: 'unavez' }, { ...cust, email: 'd@x.co', phone: '3001110002' });
+ok(Number(o2.discount) > 0, 'código de 1 uso aplica la primera vez');
+ok(/ya se usó/.test(await err(() => place([{ productId: 'p4', qty: 2 }], { code: 'UNAVEZ' }, { ...cust, email: 'e@x.co', phone: '3001110003' }))), 'código de 1 uso rechazado la segunda vez');
+ok(/personal de otra persona/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: 'SOLOLAURA' }, { ...cust, email: 'f@x.co', phone: '3001110004' }))), 'código personal: otra persona no lo puede usar');
+const o3 = await place([{ productId: 'p4', qty: 1 }], { code: 'SOLOLAURA' }, { ...cust, name: 'Laura', email: 'laura@x.co', phone: '300 123 4567' });
+ok(Number(o3.discount) > 0, 'código personal: la dueña del código sí lo usa');
+const spam = { ...cust, email: 'spam@x.co', phone: '3005550000' };
+await place([{ productId: 'p4', qty: 1 }], {}, spam); await place([{ productId: 'p4', qty: 1 }], {}, spam); await place([{ productId: 'p4', qty: 1 }], {}, spam);
+ok(/espera unos minutos/.test(await err(() => place([{ productId: 'p4', qty: 1 }], {}, spam))), 'anti-abuso: máximo 3 pedidos por persona cada 10 minutos');
+ok(/nombre/.test(await err(() => place([{ productId: 'p4', qty: 1 }], {}, { ...cust, name: '' }))), 'exige nombre');
+const qt = (await as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['cafe-aurora', JSON.stringify([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }]))).rows[0].r;
+ok(qt.total === priceCart(state, toLines([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }).total && !('code' in qt), 'cotización en vivo = tienda, sin revelar datos del código');
+
+// ---------- 4) Juegos ----------
+const g = state.games.find(x => x.active && x.prizes.some(p => p.kind === 'porcentaje'));
+const pz = g.prizes.find(p => p.kind === 'porcentaje');
+const claim = (c, prize = pz.id) => as('anon', async () => (await q('select public.claim_prize($1,$2,$3,$4) r', ['cafe-aurora', g.id, prize, c])).rows[0].r);
+const w1 = await claim({ phone: '3201112233', name: 'Pedro', marketing: true });
+ok(/^GANA-[A-Z0-9]{5}$/.test(w1.code), 'el servidor emite el código del premio: ' + w1.code);
+const w2 = await claim({ phone: '320 111 2233' });
+ok(w2.code === w1.code && w2.again, 'la misma persona no puede sacar otro premio (recibe el mismo código)');
+ok(/personal de otra persona/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'g@x.co', phone: '3001110005' }))), 'el código del premio es personal');
+const o4 = await place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'pedro@x.co', phone: '3201112233' });
+ok(Number(o4.discount) > 0, 'el ganador usa su código');
+ok(/ya se usó/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'pedro2@x.co', phone: '3201112233' }))), 'y solo una vez');
+ok(/no válido/.test(await err(() => claim({ phone: '3209990000' }, 'inventado'))), 'premio inventado rechazado');
+ok((await as(A, () => q(`select count(*)::int n from records where kind='inbox' and data->>'type'='juego'`))).rows[0].n === 1, 'el lead del juego llega a la bandeja del dueño');
+ok(await as('anon', async () => (await q('select public.submit_inbox($1,$2,$3) r', ['cafe-aurora', 'resena', { productId: 'p1', name: 'Ana', stars: 5, text: 'Delicioso' }])).rows[0].r), 'reseña enviada a la bandeja');
+ok(/no válido/.test(await err(() => as('anon', () => q('select public.submit_inbox($1,$2,$3)', ['cafe-aurora', 'hack', {}])))), 'tipo de bandeja inventado rechazado');
+
+// ---------- 5) Concurrencia de guardado ----------
+const v0 = (await as(A, () => q('select version from shop_admin'))).rows[0].version;
+const u1 = await as(A, () => q('update shop_admin set data = data, version = version + 1 where shop_id = $1 and version = $2 returning version', [sid, v0]));
+const u2 = await as(A, () => q('update shop_admin set data = data, version = version + 1 where shop_id = $1 and version = $2 returning version', [sid, v0]));
+ok(u1.rows.length === 1 && u2.rows.length === 0, 'dos pestañas: la segunda que guarda con versión vieja no pisa a la primera');
+
+console.log(`\n${fails ? fails + ' FALLAS' : 'BASE DE DATOS OK'}`);
+process.exit(fails ? 1 : 0);

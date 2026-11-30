@@ -1,0 +1,67 @@
+// Conexión con el servidor (Supabase). Tres modos:
+//  · demo:    todo vive en este navegador (como hasta ahora).
+//  · owner:   el dueño inició sesión; el panel guarda en la base de datos.
+//  · public:  un cliente abre la tienda (?tienda=slug); lee la tienda publicada y compra por el servidor.
+// La URL y la "publishable key" de Supabase son públicas por diseño: la seguridad la ponen
+// las reglas (RLS) y las funciones de supabase/schema.sql.
+
+const params = new URLSearchParams(location.search);
+
+export function getConfig() {
+  // 1) En el enlace de la tienda (?srv=<proyecto>&k=<clave>), 2) nx-config.js publicado, 3) lo que guardó el dueño.
+  const srv = params.get('srv'); const k = params.get('k');
+  if (srv && k) return { url: srv.startsWith('http') ? srv : `https://${srv}.supabase.co`, key: k };
+  try { const w = window.NX_SERVER; if (w?.url && w?.key) return w; } catch { /* */ }
+  try { const c = JSON.parse(localStorage.getItem('nx-server') || 'null'); if (c?.url && c?.key) return c; } catch { /* */ }
+  return null;
+}
+export function saveConfig(c) {
+  try { if (c) localStorage.setItem('nx-server', JSON.stringify(c)); else localStorage.removeItem('nx-server'); } catch { /* */ }
+}
+export const publicSlug = () => (params.get('tienda') || '').toLowerCase();
+export const ownerWanted = () => { try { return localStorage.getItem('nx-owner') === '1'; } catch { return false; } };
+export const setOwnerWanted = v => { try { localStorage.setItem('nx-owner', v ? '1' : '0'); } catch { /* */ } };
+
+export function initialMode() {
+  const c = getConfig();
+  if (!c) return 'demo';
+  if (publicSlug()) return 'public';
+  return ownerWanted() ? 'owner' : 'demo';
+}
+
+let client = null;
+export async function sb() {
+  if (client) return client;
+  const c = getConfig();
+  if (!c) throw new Error('Primero conecta el servidor (Configuración → Servidor).');
+  const { createClient } = await import('@supabase/supabase-js');
+  client = createClient(c.url, c.key, { auth: { persistSession: true, storageKey: 'nx-auth', autoRefreshToken: true } });
+  return client;
+}
+
+// Mensaje entendible a partir de un error de Supabase.
+export function errText(e) {
+  const m = e?.message || String(e || '');
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'No hay conexión con el servidor. Revisa internet e intenta de nuevo.';
+  if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos.';
+  if (/Email not confirmed/i.test(m)) return 'Confirma tu correo: te llegó un enlace de Supabase.';
+  if (/duplicate key.*slug|shops_slug_key/i.test(m)) return 'Esa dirección de tienda ya existe. Elige otra.';
+  if (/Could not find the function|schema cache/i.test(m)) return 'El servidor no tiene la base de datos instalada: corre supabase/schema.sql en el SQL Editor.';
+  return m;
+}
+
+// Llamada a una función pública (RPC) que devuelve el error con texto claro.
+export async function rpc(name, args) {
+  const c = await sb();
+  const { data, error } = await c.rpc(name, args);
+  if (error) throw new Error(errText(error));
+  return data;
+}
+
+export function publicLink(slug) {
+  const c = getConfig();
+  const base = location.origin + location.pathname;
+  const inConfigFile = (() => { try { return !!window.NX_SERVER?.url; } catch { return false; } })();
+  const ref = c?.url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] || c?.url;
+  return `${base}?tienda=${slug}${inConfigFile ? '' : `&srv=${encodeURIComponent(ref)}&k=${encodeURIComponent(c?.key || '')}`}#/tienda`;
+}

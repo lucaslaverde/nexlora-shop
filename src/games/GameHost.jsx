@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { ensureContact, issueCode, log, moveDeal, addTag } from '../crm/engine.js';
+import { rpc, publicSlug } from '../server/client.js';
 
 // ------------------------------------------------------------------
 // Juegos con premio para la tienda (lo aprendido de 113 widgets de Solitics):
@@ -122,7 +123,8 @@ function Quiz({ game, onDone, onStart }) {
 
 // ---------- El juego completo (sirve para la tienda y para la vista previa del panel) ----------
 export function GamePlayer({ game, onClose, preview = false }) {
-  const { state, mutate } = useStore();
+  const { state, mutate, server } = useStore();
+  const [busy, setBusy] = useState(false);
   const S = state.settings;
   const prize = useMemo(() => pickPrize(game.prizes), [game.id]);
   const [phase, setPhase] = useState('play'); // play → result → done
@@ -138,6 +140,15 @@ export function GamePlayer({ game, onClose, preview = false }) {
 
   const finish = (contact) => {
     if (preview) { setCode('PREVIA-123'); setPhase('done'); return; }
+    if (server.mode === 'public') {
+      if (!contact) { setErr('Escribe tu WhatsApp o correo para recibir el código.'); return; }
+      const isMail = contact.includes('@');
+      setBusy(true);
+      rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_prize: won ? prize.id : (game.prizes.find(p => p.kind === 'nada') || prize).id, p_contact: { name: form.name, email: isMail ? contact : '', phone: isMail ? '' : contact, marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
+        .then(r => { const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
+        .catch(e => setErr(e.message)).finally(() => setBusy(false));
+      return;
+    }
     let issued = '';
     mutate(st => {
       const g = st.games.find(x => x.id === game.id);
@@ -186,14 +197,14 @@ export function GamePlayer({ game, onClose, preview = false }) {
         <div className="gm-big">{won ? '🎉' : '🙌'}</div>
         <h3 className="gm-title">{won ? vars(game.texts.win) : vars(game.texts.lose)}</h3>
         {won && game.minSubtotal > 0 && <p className="gm-sub">Válido en compras desde {money(game.minSubtotal, S)}.</p>}
-        {(won || game.type === 'quiz') && game.ask !== 'nunca' ? (
+        {(won || game.type === 'quiz') && (game.ask !== 'nunca' || server.mode === 'public') ? (
           <form className="gm-form" onSubmit={submit}>
             <p className="gm-sub">¿A dónde te enviamos {won ? 'tu código' : 'la recomendación'}?</p>
             <input aria-label="Tu nombre" placeholder="Tu nombre" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
             <input aria-label="WhatsApp o correo" placeholder="WhatsApp o correo" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} />
             <label className="gm-check"><input type="checkbox" checked={form.ok} onChange={e => setForm({ ...form, ok: e.target.checked })} /> Acepto recibir ofertas (puedo darme de baja cuando quiera)</label>
             {err && <p className="gm-err">{err}</p>}
-            <button className="gm-btn">{game.texts.claim || 'Recibir mi código'}</button>
+            <button className="gm-btn" disabled={busy}>{busy ? 'Un momento…' : game.texts.claim || 'Recibir mi código'}</button>
           </form>
         ) : <button className="gm-btn" onClick={() => (won ? finish(null) : onClose())}>{won ? (game.texts.claim || 'Ver mi código') : 'Seguir comprando'}</button>}
       </>}

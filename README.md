@@ -62,15 +62,39 @@ Hecha a partir del trabajo real de e-commerce y CRM (Devier, POP KIDS, los widge
 - **Medición honesta**: prefijos «Tienda ·», «Anuncios ·» y «Juntas ·»; ventas reales = pagadas; vencidas aparte; **atribución por UTM, último clic en anuncio en 7 días**; ROAS por canal con el gasto anotado; embudos de WhatsApp, juegos y contra entrega; generador de enlaces con UTM.
 - **Secciones de landing**: preventa escalonada en vivo (lee el descuento real y desaparece al vencer), pirámide de notas, pasos, tienda física, FAQ por categorías y juego dentro de la página. Plantilla «Lanzamiento con preventa» y página de ejemplo `/tienda/p/preventa`.
 
+## Fase 4b: lo que salió de las capturas
+
+Variantes (hasta 3 opciones con precio, stock, SKU y foto por combinación), tabla de escalones con precio por unidad, fecha estimada de entrega con hora de corte, edición limitada numerada, barra de anuncio que cambia con el carrito, recordatorio del juego, plantillas de WhatsApp con imagen y botones, y límite de un WhatsApp de marketing por persona cada 24 h (evita el error 131049 de Meta).
+
+## Fase 5: servidor y base de datos (Supabase)
+
+La demo sigue funcionando sola en el navegador. Para vender de verdad:
+
+1. Crea un proyecto en [supabase.com](https://supabase.com).
+2. En **SQL Editor** pega [`supabase/schema.sql`](supabase/schema.sql) y dale **Run** (se puede correr varias veces).
+3. En el panel: **Configuración → Servidor y cuenta**, pega la URL y la clave **publishable**, crea tu cuenta y tu tienda.
+4. Comparte el **enlace de tu tienda** que aparece ahí. Para un enlace corto, pon la URL y la clave en `public/nx-config.js` y publica.
+
+Qué hace el servidor:
+- **Cuentas**: solo el dueño ve y cambia su tienda (reglas RLS); otra cuenta no puede ni leerla.
+- **Pedidos**: el precio, los descuentos, el envío y la contra entrega los recalcula Postgres (`nx_price`, traducción fiel de `priceCart`, probada en 400 carritos al azar). Lo que mande el navegador no cuenta.
+- **Stock** por variante con bloqueo de fila: dos personas no compran la última unidad.
+- **Códigos** nunca publicados; los personales y los premios de juegos solo los usa su dueño, una vez.
+- **Anti-abuso**: máximo 3 pedidos por persona cada 10 minutos, 30 por minuto por tienda, y límites para premios y reseñas.
+- **Al panel llegan solos** (cada 15 s) los pedidos, los leads de los juegos, las reseñas y los carritos abandonados, y entran al CRM con las mismas reglas de la demo.
+- Dos pestañas no se pisan: si otra guardó antes, el panel avisa en lugar de sobrescribir.
+
+Pruebas (`pruebas/`): `dbtest.mjs` corre el esquema real en Postgres (PGlite): 40 comprobaciones de precios, permisos, stock, códigos, juegos y anti-abuso. `fakebase.mjs` imita Supabase en local y `e2e5.mjs` prueba el flujo completo en Chrome: crear cuenta y tienda, un cliente compra desde el enlace y el pedido llega al panel.
+
 ## Lo que queda listo para conectar (próximamente)
 
 Los lugares ya existen en el panel, en **Apps e integraciones** y en cada sección:
-proveedores y dropshipping, pasarelas de pago (Stripe, Mercado Pago, Wompi/PSE, PayPal), transportadoras, chatbot IA para la tienda, asistente IA del panel y del editor, WhatsApp Business, email marketing, Meta y Google Shopping, reseñas, píxeles, facturación electrónica, dominio propio, variantes, campañas y automatizaciones, carritos abandonados, blog y metaobjetos.
+proveedores y dropshipping, pasarelas de pago (Stripe, Mercado Pago, Wompi/PSE, PayPal), transportadoras, chatbot IA para la tienda, asistente IA del panel y del editor, WhatsApp Business, email marketing, Meta y Google Shopping, reseñas, píxeles, facturación electrónica, dominio propio, campañas y automatizaciones, carritos abandonados, blog y metaobjetos.
 
 ## Cómo funciona por dentro
 
 - React 18 + Vite y estilos propios, sin frameworks de UI.
-- Los datos se guardan en el navegador (`localStorage`), así que cada visitante de la demo tiene su propia copia. En **Configuración → General → Restablecer** se vuelve a la tienda de prueba.
+- En modo demo los datos se guardan en el navegador (`localStorage`), así que cada visitante tiene su propia copia. Con servidor, en Supabase (ver fase 5). En **Configuración → General → Restablecer** se vuelve a la tienda de prueba.
 - `src/sections/registry.jsx` es el registro de secciones. Para agregar una sección nueva basta con una entrada (nombre, campos, valores por defecto y componente), y el editor la muestra sola.
 
 ```bash
@@ -81,11 +105,9 @@ npm run build    # genera dist/
 
 ## Próximas fases
 
-1. Base de datos y cuentas reales (varias tiendas por usuario).
-2. Subida de imágenes.
-3. Pagos reales.
-4. Asistente IA en el editor.
-5. Variantes.
-6. Dominio propio.
+1. Pagos en línea (Wompi/PSE, Mercado Pago) confirmados por webhook en el servidor.
+2. WhatsApp oficial (Cloud API) desde el servidor.
+3. La clave de IA en el servidor (Edge Function) en lugar del navegador.
+4. Subida de imágenes a Supabase Storage y dominio propio.
 
 Fotos de la demo: [Unsplash](https://unsplash.com) (licencia libre).

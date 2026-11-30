@@ -3,6 +3,7 @@ import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
+import { rpc, publicSlug } from '../server/client.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
@@ -141,7 +142,7 @@ function DeliveryEstimate() {
 function LimitedEdition({ p }) {
   const { state } = useStore();
   if (!p.limited?.enabled || !p.limited.total) return null;
-  const sold = state.orders.filter(o => o.payment === 'pagado' || o.codStatus === 'confirmado').reduce((s, o) => s + o.items.filter(i => i.productId === p.id).reduce((a, i) => a + i.qty, 0), 0);
+  const sold = p.limited.sold ?? state.orders.filter(o => o.payment === 'pagado' || o.codStatus === 'confirmado').reduce((s, o) => s + o.items.filter(i => i.productId === p.id).reduce((a, i) => a + i.qty, 0), 0);
   const left = Math.max(0, p.limited.total - sold);
   const n = String(Math.min(sold + 1, p.limited.total)).padStart(3, '0');
   return (
@@ -280,15 +281,26 @@ function CartDrawer({ lines, setCart, close }) {
 const PAY_LABEL = { contraentrega: 'Pago contra entrega', transferencia: 'Transferencia bancaria', whatsapp: 'Acordar por WhatsApp' };
 
 function Checkout({ lines, onDone }) {
-  const { state, mutate } = useStore();
+  const { state, mutate, server } = useStore();
+  const pub = server.mode === 'public';
   const S = state.settings;
   const ck = S.checkout || {};
+  const [busy, setBusy] = useState(false); const [sendErr, setSendErr] = useState('');
   // Si ganó un código en un juego, ya viene puesto.
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
   const [f, setF] = useState({ name: '', email: '', phone: '', department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: 'contraentrega', notes: '' });
   const [code, setCode] = useState(won);
   const started = useRef(false);
-  const pr = priceCart(state, lines, { code, department: f.department, method: f.method });
+  const pr0 = priceCart(state, lines, { code, department: f.department, method: f.method });
+  // Tienda real: el total lo confirma el servidor (los códigos no son públicos y es lo que se cobrará).
+  const [sq, setSq] = useState(null);
+  const itemsKey = JSON.stringify(lines.map(l => [l.p.id, l.p.variantId || null, l.qty]));
+  useEffect(() => {
+    if (!pub || !lines.length) return;
+    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method } }).then(setSq).catch(() => setSq(null)), 350);
+    return () => clearTimeout(t);
+  }, [pub, itemsKey, code, f.department, f.method]);
+  const pr = pub && sq ? { ...pr0, ...sq, code: !sq.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
   const set = k => e => setF({ ...f, [k]: e.target.value });
   const payOptions = [{ id: 'contraentrega', ok: pr.cod.ok, why: pr.cod.why }, { id: 'transferencia', ok: true }];
   const pay = payOptions.find(o => o.id === f.pay)?.ok ? f.pay : 'transferencia';
@@ -304,10 +316,12 @@ function Checkout({ lines, onDone }) {
     const t = setTimeout(() => {
       if (started.current) return;
       started.current = true;
+      const info = { name: f.name, email: f.email, phone: f.phone, city: f.city, productos: lines.map(l => l.p.title).join(', '), total: pr.total, producto: lines[0]?.p.title, enlace: location.href.split('#')[0] + '#/tienda/checkout' };
+      if (pub) { rpc('submit_inbox', { p_slug: publicSlug(), p_type: 'checkout', p_data: info }).catch(() => {}); return; }
       mutate(st => {
         const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, source: 'Checkout', lead: false });
-        log(st, 'checkout_iniciado', c.id, { productos: lines.map(l => l.p.title).join(', '), total: pr.total });
-        log(st, 'carrito_abandonado', c.id, { producto: lines[0]?.p.title, enlace: location.href.split('#')[0] + '#/tienda/checkout' });
+        log(st, 'checkout_iniciado', c.id, { productos: info.productos, total: info.total });
+        log(st, 'carrito_abandonado', c.id, { producto: info.producto, enlace: info.enlace });
       });
     }, 1200);
     return () => clearTimeout(t);
@@ -320,6 +334,7 @@ function Checkout({ lines, onDone }) {
     const viaWa = e.nativeEvent?.submitter?.dataset?.wa === '1';
     const number = Math.max(1000, ...state.orders.map(o => o.number)) + 1; // createOrder usa la misma regla
     const utm = readUtm();
+    if (pub) return submitServer(viaWa, utm);
     if (viaWa) {
       // Se abre dentro del clic (si no, el navegador bloquea la ventana).
       const msg = [`Hola ${S.storeName}, quiero hacer el pedido #${number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), pr.discount ? `Descuento: −${money(pr.discount, S)}` : '',
@@ -335,6 +350,28 @@ function Checkout({ lines, onDone }) {
     });
     onDone();
     location.hash = '#/tienda/gracias/' + number;
+  };
+
+  // Tienda real: el pedido lo crea el servidor (precio, stock y código verificados allá).
+  const submitServer = async (viaWa, utm) => {
+    if (busy) return;
+    setBusy(true); setSendErr('');
+    const w = viaWa ? window.open('', '_blank') : null; // dentro del clic, para que no lo bloqueen
+    try {
+      const r = await rpc('place_order', {
+        p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })),
+        p_customer: { name: f.name, email: f.email, phone: f.phone, department: f.department, city: f.city, address: f.address },
+        p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm },
+      });
+      if (w) {
+        const msg = [`Hola ${S.storeName}, hice el pedido #${r.number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), `Total: ${money(r.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
+        w.opener = null; w.location.href = `https://wa.me/${(ck.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
+      }
+      try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number: r.number, total: r.total, paymentMethod: viaWa ? 'whatsapp' : pay })); sessionStorage.removeItem('nx-code'); } catch { /* */ }
+      onDone();
+      location.hash = '#/tienda/gracias/' + r.number;
+    } catch (e) { if (w) w.close(); setSendErr(e.message); }
+    setBusy(false);
   };
 
   if (!lines.length) return <div style={{ padding: '100px 0' }} className="center"><h1 className="sf-h2">Tu carrito está vacío</h1><a href="#/tienda" className="sf-btn">Seguir comprando</a></div>;
@@ -364,7 +401,8 @@ function Checkout({ lines, onDone }) {
         ))}
         <label className="sf-pay off"><input type="radio" disabled /><span><b>Tarjeta, PSE, Nequi</b><small>Se activa al conectar una pasarela en Apps.</small></span></label>
         {ck.orderNotes && <textarea placeholder="Notas para el pedido (opcional)" value={f.notes} onChange={set('notes')} rows={2} className="sf-textarea" />}
-        <button className="sf-btn">Confirmar pedido · {money(pr.total, S)}</button>
+        {sendErr && <p className="sf-err" role="alert">{sendErr}</p>}
+        <button className="sf-btn" disabled={busy}>{busy ? 'Enviando tu pedido…' : `Confirmar pedido · ${money(pr.total, S)}`}</button>
         {ck.whatsappOrder && ck.whatsapp && <button type="submit" data-wa="1" className="sf-btn sf-wa">Pedir por WhatsApp</button>}
         {ck.trustText && <p className="sf-trust">{ck.trustText}</p>}
       </div>
@@ -387,7 +425,8 @@ function Checkout({ lines, onDone }) {
 
 function Thanks({ number }) {
   const { state } = useStore();
-  const o = state.orders.find(x => String(x.number) === String(number));
+  const last = (() => { try { return JSON.parse(sessionStorage.getItem('nx-last-order') || 'null'); } catch { return null; } })();
+  const o = state.orders.find(x => String(x.number) === String(number)) || (String(last?.number) === String(number) ? last : null);
   const extra = state.settings.checkout?.thanksText;
   return (
     <div className="center" style={{ padding: '100px 0' }}>

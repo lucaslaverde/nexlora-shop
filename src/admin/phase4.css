@@ -81,3 +81,22 @@
 .wa-bubble small { display: block; text-align: right; color: #888; font-size: 11px; margin: 0 4px 4px; }
 .wa-btn { border-top: 1px solid #eee; text-align: center; color: #00a5f4; padding: 8px 0 4px; font-weight: 500; }
 @media (max-width: 760px) { .opt-row { grid-template-columns: 1fr; } .var-table { display: block; overflow-x: auto; } }
+
+/* ---- Servidor: entrar, crear tienda ---- */
+.gate { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg, #0f1115); }
+.gate-card { width: min(440px, 100%); background: var(--panel, #171a21); border: 1px solid var(--line); border-radius: 16px; padding: 28px; color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.gate-card h2 { margin: 18px 0 6px; font-size: 22px; }
+.gate-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
+.gate-brand b { color: var(--brand); }
+.gate-form { display: grid; gap: 12px; margin-top: 14px; }
+.gate-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.gate-form .btn { justify-content: center; padding: 11px; }
+.gate-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 16px; }
+.gate-links button { background: none; border: 0; color: var(--brand); cursor: pointer; padding: 0; font: inherit; font-size: 13px; }
+.gate-radio { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; margin: 0; }
+.gate-radio label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+.gate-spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: gateSpin .8s linear infinite; margin-top: 12px; }
+@keyframes gateSpin { to { transform: rotate(360deg); } }
+.steps { padding-left: 18px; display: grid; gap: 6px; }
+ul.steps { list-style: none; padding-left: 0; }
+ul.steps svg { color: var(--ok); vertical-align: -2px; margin-right: 4px; }

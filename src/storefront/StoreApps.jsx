@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { useStore, money } from '../store.jsx';
+import { rpc, publicSlug } from '../server/client.js';
 import { ShopCtx } from '../sections/registry.jsx';
 import { uid } from '../seed.js';
 
@@ -16,7 +17,8 @@ export function Stars({ productId, small }) {
 }
 
 export function Reviews({ product }) {
-  const { state, mutate } = useStore();
+  const { state, mutate, server } = useStore();
+  const [err, setErr] = useState('');
   const [f, setF] = useState({ name: '', stars: 5, text: '' });
   const [sent, setSent] = useState(false);
   if (!on(state, 'reviews')) return null;
@@ -25,6 +27,7 @@ export function Reviews({ product }) {
   const submit = e => {
     e.preventDefault();
     if (!f.name.trim() || f.text.trim().length < 5) return;
+    if (server.mode === 'public') { rpc('submit_inbox', { p_slug: publicSlug(), p_type: 'resena', p_data: { productId: product.id, name: f.name.trim().slice(0, 40), stars: f.stars, text: f.text.trim().slice(0, 600) } }).then(() => setSent(true)).catch(e => setErr(e.message)); return; }
     mutate(st => { (st.reviews ||= []).unshift({ id: uid('rv'), productId: product.id, name: f.name.trim().slice(0, 40), stars: f.stars, text: f.text.trim().slice(0, 600), at: new Date().toISOString(), status: moderate ? 'pendiente' : 'aprobada' }); });
     setSent(true);
   };
@@ -37,6 +40,7 @@ export function Reviews({ product }) {
           <div className="sf-star-pick" role="radiogroup" aria-label="Calificación">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} aria-label={`${n} estrellas`} className={n <= f.stars ? 'on' : ''} onClick={() => setF({ ...f, stars: n })}>★</button>)}</div>
           <input required maxLength={40} placeholder="Tu nombre" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
           <textarea required minLength={5} maxLength={600} rows={3} placeholder="¿Qué te pareció?" value={f.text} onChange={e => setF({ ...f, text: e.target.value })} />
+          {err && <p className="sf-err">{err}</p>}
           <button className="sf-btn">Enviar opinión</button>
         </form>
       )}

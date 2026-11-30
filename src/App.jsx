@@ -20,6 +20,7 @@ import Pipelines from './admin/Pipelines.jsx';
 import Automations from './admin/Automations.jsx';
 import Games from './admin/Games.jsx';
 import Assistant from './admin/Assistant.jsx';
+import ServerGate from './server/ServerGate.jsx';
 
 export function useHash() {
   const [h, setH] = useState(() => location.hash.slice(1) || '/');
@@ -53,7 +54,11 @@ const NAV = [
 
 export default function App() {
   const hash = useHash();
-  const [path] = hash.split('?');
+  const { server } = useStore();
+  let [path] = hash.split('?');
+  if (server.mode !== 'demo' && server.status !== 'ready') return <ServerGate />;
+  // Un cliente con el enlace público solo ve la tienda (nunca el panel ni el editor).
+  if (server.mode === 'public' && !path.startsWith('/tienda')) path = '/tienda';
   if (path.startsWith('/tienda/') || path === '/tienda') return <Storefront path={path.replace(/^\/tienda/, '')} />;
   if (path.startsWith('/vista-previa')) return <Storefront path={path.replace(/^\/vista-previa/, '')} preview />;
   if (path.startsWith('/editor/')) return <Editor pageId={path.split('/')[2]} />;
@@ -61,7 +66,7 @@ export default function App() {
 }
 
 function AdminShell({ path }) {
-  const { state } = useStore();
+  const { state, server } = useStore();
   const [menu, setMenu] = useState(false);
   const seg = path.split('/').filter(Boolean);
   const pending = state.orders.filter(o => o.fulfillment === 'sin preparar').length;
@@ -107,7 +112,7 @@ function AdminShell({ path }) {
         </div>
       </header>
       <aside className={'sidebar' + (menu ? ' open' : '')}>
-        <div className="store-pill"><b>{state.settings.storeName}</b><span>Plan Pro · prueba</span></div>
+        <div className="store-pill"><b>{state.settings.storeName}</b><span>{server.mode === 'owner' ? (server.error ? '⚠️ sin guardar' : server.saving ? 'Guardando…' : '● Guardado en el servidor') : 'Modo demo · este navegador'}</span></div>
         <nav>
           {NAV.map((n, i) => n.sep ? <div key={i} className="nav-sep">{n.sep}</div> : (
             <React.Fragment key={n.to}>

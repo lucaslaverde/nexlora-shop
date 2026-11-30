@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { initialMode, publicSlug, rpc, errText } from './server/client.js';
+import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
 import { runDue } from './crm/engine.js';
@@ -77,12 +79,88 @@ export function promoteScheduled(st) {
 
 const Ctx = createContext(null);
 
+// demo: este navegador · owner: panel guardado en el servidor · public: tienda de un cliente.
+const MODE = initialMode();
+
 export function StoreProvider({ children }) {
-  const [state, setState] = useState(load);
+  const [state, setState] = useState(() => (MODE === 'demo' ? load() : initialState()));
+  const [srv, setSrv] = useState({ mode: MODE, status: MODE === 'demo' ? 'ready' : 'loading', error: '', shop: null, email: '', saving: false, savedAt: 0 });
+  const [reloadKey, setReloadKey] = useState(0);
+  const sync = useRef(null);
   useEffect(() => {
+    if (MODE !== 'demo') return;
     const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* lleno o bloqueado */ } }, 250);
     return () => clearTimeout(t);
   }, [state]);
+
+  // Carga desde el servidor (dueño con sesión, o tienda pública).
+  useEffect(() => {
+    let off = false;
+    if (MODE === 'owner') {
+      const s = new Sync(); sync.current = s;
+      setSrv(x => ({ ...x, status: 'loading', error: '' }));
+      s.load().then(r => {
+        if (off) return;
+        if (r.needLogin) return setSrv(x => ({ ...x, status: 'login' }));
+        if (r.noShop) return setSrv(x => ({ ...x, status: 'setup', email: r.email }));
+        setState(promoteScheduled(r.state));
+        setSrv(x => ({ ...x, status: 'ready', shop: r.shop, email: r.email }));
+      }).catch(e => !off && setSrv(x => ({ ...x, status: 'error', error: errText(e) })));
+    }
+    if (MODE === 'public') {
+      rpc('get_storefront', { p_slug: publicSlug() }).then(r => {
+        if (off) return;
+        if (!r?.data) return setSrv(x => ({ ...x, status: 'notfound' }));
+        setState(publicState(initialState(), r.data, r.stock));
+        setSrv(x => ({ ...x, status: 'ready', shop: r.shop }));
+      }).catch(e => !off && setSrv(x => ({ ...x, status: 'error', error: e.message })));
+    }
+    return () => { off = true; };
+  }, [reloadKey]);
+
+  // Dueño: guarda en el servidor 1,2 s después del último cambio.
+  useEffect(() => {
+    if (MODE !== 'owner' || srv.status !== 'ready') return;
+    const t = setTimeout(() => {
+      const s = sync.current;
+      setSrv(x => ({ ...x, saving: true }));
+      s.save(state).then(async () => {
+        const ack = (s.pendingAck || []).splice(0);
+        if (ack.length) await s.ackInbox(ack);
+        setSrv(x => ({ ...x, saving: false, error: '', savedAt: Date.now() }));
+      }).catch(e => setSrv(x => ({ ...x, saving: false, error: errText(e) })));
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [state, srv.status]);
+
+  // Dueño: cada 15 s trae pedidos nuevos, leads, reseñas y el stock real.
+  useEffect(() => {
+    if (MODE !== 'owner' || srv.status !== 'ready') return;
+    const tick = async () => {
+      const s = sync.current;
+      if (s.saving || s.conflict) return;
+      try {
+        const r = await s.pull();
+        if (!r) return;
+        s.seen ||= new Set(); s.pendingAck ||= [];
+        r.inbox = r.inbox.filter(x => !s.seen.has(x.id));
+        r.inbox.forEach(x => { s.seen.add(x.id); s.pendingAck.push(x.id); });
+        setState(prev => {
+          const before = JSON.stringify(inventoryOf(prev));
+          const known = new Set(prev.orders.filter(o => !o.pending).map(o => o.id));
+          const fresh = r.orders.filter(o => !known.has(o.id));
+          const tmp = applyStockOnly(prev, r.stock);
+          if (!fresh.length && !r.inbox.length && JSON.stringify(inventoryOf(tmp)) === before) return prev;
+          const next = ingest(structuredClone(prev), { ...r, orders: fresh });
+          s.acceptStock(next);
+          return next;
+        });
+      } catch (e) { setSrv(x => ({ ...x, error: errText(e) })); }
+    };
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => clearInterval(t);
+  }, [srv.status]);
 
   // mutate(fn): recibe una copia del estado y la modifica directamente.
   const mutate = useCallback(fn => setState(prev => { const next = structuredClone(prev); fn(next); return next; }), []);
@@ -103,11 +181,21 @@ export function StoreProvider({ children }) {
     }), 20000);
     return () => clearInterval(t);
   }, []);
-  const value = useMemo(() => ({ state, mutate, reset, setState }), [state, mutate, reset]);
+  const server = useMemo(() => ({ ...srv, reload: () => setReloadKey(k => k + 1), sync: sync.current }), [srv]);
+  const value = useMemo(() => ({ state, mutate, reset, setState, server }), [state, mutate, reset, server]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export const useStore = () => useContext(Ctx);
+
+function applyStockOnly(st, stock) {
+  const c = { products: structuredClone(st.products) };
+  for (const p of c.products) {
+    if ((p.variants || []).length) for (const v of p.variants) { const k = p.id + '::' + v.id; if (k in stock) v.stock = stock[k]; }
+    else if (p.id in stock) p.stock = stock[p.id];
+  }
+  return c;
+}
 
 export function money(n, settings) {
   const cur = settings?.currency || 'COP';
