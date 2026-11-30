@@ -3,6 +3,7 @@ import { useStore, money } from '../store.jsx';
 import { CodeFrame, scanCode } from '../community/code.jsx';
 import { productTier, liveTierDiscounts } from '../commerce/pricing.js';
 import { GamePlayer } from '../games/GameHost.jsx';
+import { Stars } from '../storefront/StoreApps.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
@@ -99,6 +100,7 @@ export function ProductCard({ p }) {
         {p.stock <= 0 && <span className="sf-badge out">Agotado</span>}
       </a>
       <a href={'#/tienda/producto/' + p.slug} className="sf-card-title">{p.title}</a>
+      <Stars productId={p.id} small />
       {tier ? (
         <div className="sf-price">{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s>
           <div className="sf-tier-hint">Lleva {tier.discount.tiers[tier.discount.tiers.length - 1].qty}+ y paga {tier.best}% menos</div></div>

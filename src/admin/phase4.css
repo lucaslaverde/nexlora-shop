@@ -1,0 +1,66 @@
+/* ---------- Fase 4: espacios, submenús, segmentos, campañas, apps e IA ---------- */
+
+/* Las pestañas que ya están en la barra lateral solo se muestran en el teléfono (allí la barra se esconde). */
+@media (min-width: 901px) { .tabs.subnav-tabs { display: none; } }
+
+/* Etiquetas: solo la primera letra en mayúscula («Por confirmar», no «Por Confirmar»). */
+.badge { text-transform: none; }
+.badge::first-letter { text-transform: uppercase; }
+
+/* Ritmo vertical más ordenado en el panel */
+.page { gap: 20px; padding: 28px 28px 48px; }
+.page-head h1 { font-size: 24px; }
+.card-h { padding: 16px 18px 0; }
+.card-b { padding: 18px; }
+.card-h + .card-b { padding-top: 14px; }
+.toolbar { padding: 10px 18px; }
+.table th, .table td { padding: 12px 18px; }
+.field { margin-bottom: 16px; }
+.stack { gap: 18px; }
+.grid-2, .grid-main { gap: 18px; }
+
+/* Tablas en el teléfono: una línea por dato y desplazamiento lateral (en vez de fechas en 4 renglones) */
+@media (max-width: 760px) {
+  .page { padding: 18px 14px 40px; gap: 16px; }
+  .table th, .table td { white-space: nowrap; padding: 11px 14px; }
+  .table td .sm { white-space: nowrap; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+  .card-h { padding: 14px 14px 0; } .card-b { padding: 14px; }
+}
+
+/* Configuración: zonas de envío más limpias */
+.zone .chips button:not(.on) { opacity: .75; }
+
+/* Segmentos */
+.seg-layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+.seg-list { display: grid; padding: 8px; gap: 2px; }
+.seg-item { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 9px; border: 0; background: none; color: var(--text); cursor: pointer; font: inherit; }
+.seg-item span { font-size: 12.5px; color: var(--muted); }
+.seg-item:hover { background: var(--panel-2); } .seg-item.on { background: var(--brand-soft); }
+.seg-name { font-size: 17px; font-weight: 600; max-width: 460px; }
+.rule-match { display: flex; gap: 8px; align-items: center; margin: 16px 0 10px; flex-wrap: wrap; }
+.rule-match .input { width: auto; }
+.rule-row { display: grid; grid-template-columns: 1.4fr .8fr 1.4fr 34px; gap: 8px; margin-bottom: 8px; align-items: center; }
+.kpis.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 900px) { .seg-layout { grid-template-columns: 1fr; } .rule-row { grid-template-columns: 1fr 1fr; } .kpis.three { grid-template-columns: 1fr 1fr; } }
+
+/* Campañas */
+.aud { background: var(--panel-2); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; margin: 14px 0; }
+.wa-preview { margin-top: 4px; }
+
+/* Apps */
+.app-mini { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.app-mini div { display: grid; gap: 2px; }
+
+/* IA */
+.btn.ai { border-color: transparent; background: linear-gradient(135deg, #7c5cff, #2dd4bf); color: #fff; }
+.btn.ai:hover { filter: brightness(1.08); background: linear-gradient(135deg, #7c5cff, #2dd4bf); }
+.btn.ai:disabled { filter: grayscale(.5); }
+.spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+.ai-gate { display: flex; gap: 8px; align-items: center; background: var(--brand-soft); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; }
+.ai-gate.compact { padding: 10px 12px; }
+.ai-err { color: var(--danger); font-size: 13px; margin: 8px 0 0; }
+.ai-answer { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: var(--panel-2); border-left: 3px solid var(--brand); white-space: pre-line; font-size: 14px; line-height: 1.6; }
+.ok-msg { color: var(--ok); font-weight: 600; font-size: 13.5px; }
+.kb li { list-style: none; } .kb { padding-left: 0; }
+.kb li svg { vertical-align: -2px; margin-right: 4px; color: var(--ok); }

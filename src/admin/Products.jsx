@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Plus, Upload, Download, Gift, Truck, Sparkles, Trash2 } from 'lucide-react';
 import { useStore, money } from '../store.jsx';
 import { uid } from '../seed.js';
+import { writeProduct } from '../ai/features.js';
+import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
 
 const SUBTABS = [{ id: 'todos', label: 'Productos' }, { id: 'colecciones', label: 'Colecciones' }, { id: 'inventario', label: 'Inventario' }, { id: 'tarjetas', label: 'Tarjetas de regalo' }];
@@ -13,7 +15,7 @@ export default function Products({ sub }) {
   return (
     <div className="page">
       <PageHead title="Productos" actions={<><Btn icon={Upload} onClick={() => alert('Importar CSV llega en la próxima fase.')}>Importar</Btn><Btn icon={Download} onClick={() => exportCsv()}>Exportar</Btn><LinkBtn variant="primary" icon={Plus} href="#/productos/nuevo">Agregar producto</LinkBtn></>} />
-      <Tabs value={tab} onChange={t => (location.hash = '#/productos' + (t === 'todos' ? '' : '/' + t))} tabs={SUBTABS} />
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/productos' + (t === 'todos' ? '' : '/' + t))} tabs={SUBTABS} />
       {tab === 'todos' && <ProductList />}
       {tab === 'colecciones' && <Collections />}
       {tab === 'inventario' && <Inventory />}
@@ -69,6 +71,7 @@ function ProductEdit({ id }) {
   const existing = state.products.find(p => p.id === id);
   const [p, setP] = useState(() => existing ? structuredClone(existing) : { id: uid('p'), title: '', slug: '', price: 0, compareAt: null, cost: 0, sku: '', stock: 0, status: 'borrador', collection: state.collections[0]?.id || '', tags: [], image: '', description: '', vendor: state.settings.storeName, seoTitle: '', seoDesc: '' });
   const [saved, setSaved] = useState(false);
+  const ai = useAi();
   if (!isNew && !existing) return <div className="page"><Empty title="Producto no encontrado" /></div>;
   const set = (k, v) => { setP({ ...p, [k]: v }); setSaved(false); };
   const save = () => {
@@ -87,8 +90,14 @@ function ProductEdit({ id }) {
         <div className="stack">
           <Card>
             <Field label="Título"><input className="input" value={p.title} onChange={e => set('title', e.target.value)} placeholder="Camiseta de algodón" /></Field>
-            <Field label="Descripción" hint="Pronto: escribir descripción con IA"><textarea className="input" rows={5} value={p.description} onChange={e => set('description', e.target.value)} /></Field>
-            <Btn icon={Sparkles} onClick={() => alert('La generación con IA se activa al conectar el asistente en Apps.')}>Mejorar con IA</Btn>
+            <Field label="Descripción"><textarea className="input" rows={6} value={p.description} onChange={e => set('description', e.target.value)} /></Field>
+            <AiGate compact>
+              <div className="row">
+                <AiButton busy={ai.busy} disabled={!p.title.trim()} onClick={async () => { const r = await ai.run(() => writeProduct(state, p)); if (r) { setP({ ...p, description: r.description, seoTitle: (r.seo_title || '').slice(0, 70), seoDesc: (r.seo_description || '').slice(0, 170), tags: [...new Set([...(p.tags || []), ...(r.tags || [])])].slice(0, 8) }); setSaved(false); } }}>Escribir con IA</AiButton>
+                <span className="muted sm">Descripción, SEO y etiquetas. Revisa y guarda.</span>
+              </div>
+              <AiError error={ai.error} />
+            </AiGate>
           </Card>
           <Card title="Imagen">
             <div className="media-row">{p.image ? <img src={p.image} alt="" className="media" /> : <div className="media ph">Sin imagen</div>}<Field label="URL de la imagen" hint="Subida de archivos: próxima fase"><input className="input" value={p.image} onChange={e => set('image', e.target.value)} placeholder="https://…" /></Field></div>

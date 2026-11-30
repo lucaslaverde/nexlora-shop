@@ -27,27 +27,28 @@ export function useHash() {
   return h;
 }
 
+// Menú lateral como el de Shopify: al entrar a una sección se despliegan sus submenús.
 const NAV = [
   { to: '/', label: 'Inicio', icon: Home },
-  { to: '/pedidos', label: 'Pedidos', icon: ShoppingBag, badge: 'orders' },
-  { to: '/productos', label: 'Productos', icon: Tag },
-  { to: '/clientes', label: 'Clientes', icon: Users },
-  { to: '/descuentos', label: 'Descuentos', icon: Percent },
-  { to: '/analiticas', label: 'Medición', icon: BarChart3 },
+  { to: '/pedidos', label: 'Pedidos', icon: ShoppingBag, badge: 'orders', sub: [['/pedidos/borradores', 'Borradores'], ['/pedidos/abandonados', 'Checkouts abandonados']] },
+  { to: '/productos', label: 'Productos', icon: Tag, sub: [['/productos/colecciones', 'Colecciones'], ['/productos/inventario', 'Inventario'], ['/productos/tarjetas', 'Tarjetas de regalo']] },
+  { to: '/clientes', label: 'Clientes', icon: Users, sub: [['/clientes/segmentos', 'Segmentos']] },
+  { to: '/descuentos', label: 'Descuentos', icon: Percent, sub: [['/descuentos/codigos', 'Códigos'], ['/descuentos/personales', 'Códigos personales']] },
+  { to: '/contenido', label: 'Contenido', icon: FileText, sub: [['/contenido/metaobjetos', 'Metaobjetos'], ['/contenido/archivos', 'Archivos'], ['/contenido/menus', 'Menús'], ['/contenido/blog', 'Blog']] },
+  { to: '/analiticas', label: 'Analíticas', icon: BarChart3, sub: [['/analiticas/anuncios', 'Anuncios y atribución'], ['/analiticas/crm', 'CRM, WhatsApp y juegos'], ['/analiticas/utm', 'Enlaces con UTM']] },
   { sep: 'CRM y ventas por chat' },
   { to: '/conversaciones', label: 'Conversaciones', icon: MessagesSquare, badge: 'chats' },
-  { to: '/pipelines', label: 'Pipelines y tareas', icon: KanbanSquare, badge: 'tasks' },
-  { to: '/automatizaciones', label: 'Automatizaciones', icon: Zap },
+  { to: '/pipelines', label: 'Pipelines y tareas', icon: KanbanSquare, badge: 'tasks', sub: [['/pipelines/chat', 'Ventas por chat'], ['/pipelines/leads', 'Leads'], ['/pipelines/post', 'Postventa'], ['/pipelines/tareas', 'Tareas']] },
+  { to: '/automatizaciones', label: 'Automatizaciones', icon: Zap, sub: [['/automatizaciones/plantillas', 'Plantillas de WhatsApp'], ['/automatizaciones/registro', 'Registro']] },
   { sep: 'Marketing' },
-  { to: '/juegos', label: 'Juegos y premios', icon: Gift },
   { to: '/marketing', label: 'Campañas', icon: Megaphone },
-  { to: '/contenido', label: 'Contenido', icon: FileText },
+  { to: '/juegos', label: 'Juegos y premios', icon: Gift },
   { sep: 'Canales de venta' },
-  { to: '/tienda-online', label: 'Tienda online', icon: Store },
+  { to: '/tienda-online', label: 'Tienda online', icon: Store, sub: [['/tienda-online/temas', 'Temas'], ['/tienda-online/paginas', 'Páginas'], ['/tienda-online/preferencias', 'Preferencias']] },
   { to: '/asistente', label: 'Asistente de chat', icon: Bot },
   { sep: 'Más' },
-  { to: '/comunidad', label: 'Comunidad de código', icon: Code2, badge: 'community' },
-  { to: '/apps', label: 'Apps e integraciones', icon: Puzzle },
+  { to: '/comunidad', label: 'Comunidad de código', icon: Code2, badge: 'community', sub: [['/comunidad/enviar', 'Enviar código'], ['/comunidad/revision', 'Revisión del equipo']] },
+  { to: '/apps', label: 'Apps', icon: Puzzle, sub: [['/apps/tienda', 'Tienda de apps'], ['/apps/conexiones', 'Conexiones externas']] },
 ];
 
 export default function App() {
@@ -76,11 +77,11 @@ function AdminShell({ path }) {
     case 'productos': page = <Products sub={seg[1]} />; break;
     case 'clientes': page = <Customers id={seg[1]} />; break;
     case 'marketing': page = <Marketing />; break;
-    case 'descuentos': page = <Discounts />; break;
+    case 'descuentos': page = <Discounts sub={seg[1]} />; break;
     case 'contenido': page = <Content sub={seg[1]} />; break;
-    case 'analiticas': page = <Analytics />; break;
+    case 'analiticas': page = <Analytics sub={seg[1]} />; break;
     case 'tienda-online': page = <OnlineStore sub={seg[1]} />; break;
-    case 'apps': page = <Apps />; break;
+    case 'apps': page = <Apps sub={seg[1]} />; break;
     case 'comunidad': page = <Community sub={seg[1]} />; break;
     case 'conversaciones': page = <Inbox id={seg[1]} />; break;
     case 'pipelines': page = <Pipelines sub={seg[1]} />; break;
@@ -109,7 +110,10 @@ function AdminShell({ path }) {
         <div className="store-pill"><b>{state.settings.storeName}</b><span>Plan Pro · prueba</span></div>
         <nav>
           {NAV.map((n, i) => n.sep ? <div key={i} className="nav-sep">{n.sep}</div> : (
-            <a key={n.to} href={'#' + n.to} className={active(n.to) ? 'on' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}</a>
+            <React.Fragment key={n.to}>
+              <a href={'#' + n.to} className={active(n.to) && !(n.sub || []).some(([to]) => path.startsWith(to)) ? 'on' : active(n.to) ? 'on-parent' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}</a>
+              {active(n.to) && n.sub && <div className="nav-sub">{n.sub.map(([to, label]) => <a key={to} href={'#' + to} className={path.startsWith(to) ? 'on' : ''}>{label}</a>)}</div>}
+            </React.Fragment>
           ))}
         </nav>
         <a href="#/configuracion" className={'nav-bottom' + (active('/configuracion') ? ' on' : '')}><Settings size={18} />Configuración</a>

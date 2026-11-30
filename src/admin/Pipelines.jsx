@@ -11,7 +11,7 @@ export default function Pipelines({ sub }) {
   return (
     <div className="page wide">
       <PageHead title="Pipelines y tareas" subtitle="Las oportunidades se mueven solas con lo que pasa (chats, pedidos, pagos, juegos). También puedes arrastrarlas." />
-      <Tabs value={tab} onChange={t => (location.hash = '#/pipelines/' + t)} tabs={[...(state.pipelines || []).map(p => ({ id: p.id, label: p.name, count: state.deals.filter(d => d.pipelineId === p.id).length })), { id: 'tareas', label: 'Tareas', count: open }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/pipelines/' + t)} tabs={[...(state.pipelines || []).map(p => ({ id: p.id, label: p.name, count: state.deals.filter(d => d.pipelineId === p.id).length })), { id: 'tareas', label: 'Tareas', count: open }]} />
       {tab === 'tareas' ? <Tasks /> : <Board pipelineId={tab} />}
     </div>
   );

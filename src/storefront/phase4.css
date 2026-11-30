@@ -1,0 +1,52 @@
+/* ---------- Fase 4 (tienda): espacios, reseñas, WhatsApp, prueba social y venta cruzada ---------- */
+
+/* Tarjetas de producto: el botón siempre abajo, alineado aunque una tarjeta tenga más texto. */
+.sf-card { height: 100%; }
+.sf-card > .sf-btn { margin-top: auto; }
+.sf-card-title { line-height: 1.35; }
+
+/* Títulos antes de una cuadrícula: más aire. */
+.sf-head { margin-bottom: 32px; }
+.sf-head .sf-h2 { margin-bottom: 6px; }
+.sf-related-h { margin: 8px 0 28px; }
+.sf-product { padding: 56px 0 72px; gap: 64px; }
+.sf-product .sf-eyebrow { margin-bottom: 10px; }
+.sf-product .sf-h2 { margin-bottom: 8px; }
+
+/* Ritmo vertical entre secciones de la página: consistente y un poco más amplio. */
+.sf-sec .sf-h2.center { margin-bottom: 36px; }
+.sf-grid { gap: 28px; }
+@container (max-width: 640px) {
+  .sf-grid { gap: 16px; }
+  .sf-product { padding: 28px 0 48px; gap: 24px; }
+  .sf-head { margin-bottom: 22px; }
+  .sf-sec .sf-h2.center { margin-bottom: 24px; }
+}
+
+/* Reseñas */
+.sf-stars-row { font-size: 15px; display: flex; align-items: center; gap: 4px; margin: 2px 0 10px; }
+.sf-stars-row.small { font-size: 12.5px; margin: 0; }
+.sf-stars-on { color: #e0a526; letter-spacing: 1px; }
+.sf-stars-off { color: rgba(127,127,127,.35); letter-spacing: 1px; }
+.sf-reviews { padding: 8px 0 64px; max-width: 760px; }
+.sf-review { padding: 16px 0; border-bottom: 1px solid rgba(127,127,127,.2); }
+.sf-review p { margin: 6px 0; }
+.sf-review-form { display: grid; gap: 10px; margin-top: 18px; max-width: 520px; }
+.sf-review-form input, .sf-review-form textarea { padding: 12px 14px; border-radius: var(--sf-radius); border: 1px solid rgba(127,127,127,.4); background: var(--sf-surface); color: inherit; font: inherit; }
+.sf-star-pick { display: flex; gap: 2px; }
+.sf-star-pick button { background: none; border: 0; font-size: 28px; color: rgba(127,127,127,.35); cursor: pointer; padding: 0 2px; }
+.sf-star-pick button.on { color: #e0a526; }
+
+/* Botón de WhatsApp: abajo a la derecha, por encima de la barra de vista previa. */
+.sf-wa-fab { position: fixed; right: 18px; bottom: 78px; z-index: 84; width: 56px; height: 56px; border-radius: 50%; background: #25d366; color: #fff !important; display: grid; place-items: center; box-shadow: 0 10px 28px rgba(0,0,0,.25); }
+
+/* Prueba social */
+.sf-social { position: fixed; left: 16px; bottom: 84px; z-index: 83; display: flex; gap: 10px; align-items: center; max-width: min(340px, calc(100vw - 32px)); background: var(--sf-bg); color: var(--sf-text); border-radius: 14px; padding: 10px 14px 10px 10px; box-shadow: 0 12px 32px rgba(0,0,0,.2); font: 13px/1.35 var(--sf-bfont); animation: gmIn .35s ease; }
+.sf-social img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
+.sf-social small { display: block; color: var(--sf-muted); margin-top: 2px; }
+
+/* Venta cruzada en el carrito */
+.sf-upsell { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; margin: 0 20px 12px; padding: 10px; border-radius: 12px; background: var(--sf-surface); border: 1px dashed rgba(127,127,127,.4); }
+.sf-upsell img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
+.sf-upsell div { display: grid; font-size: 13px; } .sf-upsell small { color: var(--sf-muted); } .sf-upsell span { color: var(--sf-primary); font-weight: 600; }
+.sf-upsell button { background: var(--sf-primary); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font: 600 13px var(--sf-bfont); cursor: pointer; }

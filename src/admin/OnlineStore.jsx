@@ -14,7 +14,7 @@ export default function OnlineStore({ sub }) {
   return (
     <div className="page">
       <PageHead title="Tienda online" actions={<><LinkBtn icon={Eye} href="#/tienda" target="_blank">Ver tienda</LinkBtn><LinkBtn variant="primary" icon={Paintbrush} href="#/editor/home">Personalizar</LinkBtn></>} />
-      <Tabs value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
       {tab === 'temas' && <Themes />}
       {tab === 'paginas' && <Pages />}
       {tab === 'preferencias' && <Prefs />}

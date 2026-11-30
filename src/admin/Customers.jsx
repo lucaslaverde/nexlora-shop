@@ -3,6 +3,7 @@ import { Users, MessageCircle, X } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { EVENT_LABELS, addTag } from '../crm/engine.js';
 import { Card, Badge, PageHead, Tabs, Empty, statusTone } from '../ui.jsx';
+import Segments from './Segments.jsx';
 
 const evText = e => {
   const d = e.data || {};
@@ -12,10 +13,12 @@ const evText = e => {
 
 export default function Customers({ id }) {
   const { state, mutate } = useStore();
-  const [tab, setTab] = useState('clientes');
+  const tab = id === 'segmentos' ? 'segmentos' : 'clientes';
+  const setTab = t => { location.hash = t === 'segmentos' ? '#/clientes/segmentos' : '#/clientes'; };
   const [q, setQ] = useState('');
   const [tagF, setTagF] = useState('');
   const stats = c => { const os = state.orders.filter(o => o.customerId === c.id); const paid = os.filter(o => o.payment === 'pagado'); return { n: os.length, spent: paid.reduce((s, o) => s + o.total, 0), os }; };
+  if (id === 'segmentos') return <Segments />;
   if (id) return <ContactDetail id={id} stats={stats} />;
   const allTags = [...new Set(state.customers.flatMap(c => c.tags))].sort();
   const list = state.customers.filter(c => (c.name + c.email + c.city + c.phone).toLowerCase().includes(q.toLowerCase()) && (!tagF || c.tags.includes(tagF)))
@@ -23,7 +26,7 @@ export default function Customers({ id }) {
   return (
     <div className="page">
       <PageHead title="Clientes y contactos" subtitle={`${state.customers.length} contactos · ${state.customers.filter(c => stats(c).n).length} con compras`} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'clientes', label: 'Contactos' }, { id: 'segmentos', label: 'Segmentos' }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'clientes', label: 'Contactos' }, { id: 'segmentos', label: 'Segmentos' }]} />
       {tab === 'clientes' ? (
         <Card pad={false}>
           <div className="toolbar"><input className="input" placeholder="Buscar por nombre, correo, celular o ciudad" value={q} onChange={e => setQ(e.target.value)} />

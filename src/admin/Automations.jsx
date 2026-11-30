@@ -10,7 +10,7 @@ export default function Automations({ sub }) {
   return (
     <div className="page">
       <PageHead title="Automatizaciones" subtitle="Flujos que trabajan solos: bienvenida, carrito abandonado, confirmación de contra entrega, postventa y recompra." />
-      <Tabs value={tab.startsWith('wf') ? 'flujos' : tab} onChange={t => (location.hash = '#/automatizaciones/' + t)} tabs={[{ id: 'flujos', label: 'Flujos' }, { id: 'plantillas', label: 'Plantillas de WhatsApp' }, { id: 'registro', label: 'Registro' }]} />
+      <Tabs className="subnav-tabs" value={tab.startsWith('wf') ? 'flujos' : tab} onChange={t => (location.hash = '#/automatizaciones/' + t)} tabs={[{ id: 'flujos', label: 'Flujos' }, { id: 'plantillas', label: 'Plantillas de WhatsApp' }, { id: 'registro', label: 'Registro' }]} />
       {tab === 'plantillas' ? <Templates /> : tab === 'registro' ? <RunLog /> : tab.startsWith('wf') ? <Editor id={tab} /> : <List />}
     </div>
   );

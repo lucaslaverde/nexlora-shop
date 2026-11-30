@@ -4,6 +4,8 @@ import { useStore, money } from '../store.jsx';
 import { uid } from '../seed.js';
 import { orderProfit, attributedSource, sourceLabel, ATTRIBUTION_DAYS } from '../commerce/pricing.js';
 import { Card, PageHead, Tabs, Btn, Field, Badge } from '../ui.jsx';
+import { askData } from '../ai/features.js';
+import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
 import { BarChart, salesByDay } from './Dashboard.jsx';
 
 // Reglas de los números (las mismas de los tableros en GHL):
@@ -13,12 +15,13 @@ import { BarChart, salesByDay } from './Dashboard.jsx';
 export const isReal = o => o.payment === 'pagado';
 const overdue = o => o.payment === 'pendiente' && o.codStatus !== 'rechazado' && (Date.now() - new Date(o.createdAt)) / 864e5 > 3;
 
-export default function Analytics() {
-  const [tab, setTab] = useState('tablero');
+export default function Analytics({ sub }) {
+  const tab = ['anuncios', 'crm', 'utm'].includes(sub) ? sub : 'tablero';
+  const setTab = t => { location.hash = t === 'tablero' ? '#/analiticas' : '#/analiticas/' + t; };
   return (
     <div className="page">
-      <PageHead title="Medición" subtitle="Números honestos: cada tarjeta dice de dónde sale. Ventas reales = pagadas." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'tablero', label: 'Tablero principal' }, { id: 'anuncios', label: 'Anuncios y atribución' }, { id: 'crm', label: 'CRM, WhatsApp y juegos' }, { id: 'utm', label: 'Enlaces con UTM' }]} />
+      <PageHead title="Analíticas" subtitle="Números honestos: cada tarjeta dice de dónde sale. Ventas reales = pagadas." />
+      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'tablero', label: 'Tablero principal' }, { id: 'anuncios', label: 'Anuncios y atribución' }, { id: 'crm', label: 'CRM, WhatsApp y juegos' }, { id: 'utm', label: 'Enlaces con UTM' }]} />
       {tab === 'tablero' && <Main />}
       {tab === 'anuncios' && <Ads />}
       {tab === 'crm' && <Crm />}
@@ -29,6 +32,24 @@ export default function Analytics() {
 
 function Kpi({ prefix, label, value, note }) {
   return <div className="kpi"><span><em className={'pfx pfx-' + prefix.toLowerCase()}>{prefix} ·</em> {label}</span><b>{value}</b>{note && <small>{note}</small>}</div>;
+}
+
+function AskData() {
+  const { state } = useStore();
+  const [q, setQ] = useState('');
+  const [a, setA] = useState('');
+  const ai = useAi();
+  const go = async (question = q) => { const r = await ai.run(() => askData(state, question)); if (r) setA(r); };
+  return (
+    <Card title="Pregúntale a tus datos (IA)">
+      <AiGate compact>
+        <div className="row" style={{ flexWrap: 'nowrap' }}><input className="input" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && q.trim() && go()} placeholder="¿Qué departamento me deja más ganancia? ¿Vale la pena la campaña de Meta?" aria-label="Pregunta sobre tus datos" /><AiButton busy={ai.busy} disabled={!q.trim()} onClick={() => go()}>Preguntar</AiButton></div>
+        <div className="chips" style={{ marginBottom: 0 }}>{['¿Cómo voy este mes y qué debería hacer?', '¿Qué producto me deja más ganancia?', '¿Cuánto me está costando la contra entrega?'].map(x => <button key={x} onClick={() => { setQ(x); go(x); }}>{x}</button>)}</div>
+        {a && <div className="ai-answer">{a}</div>}
+        <AiError error={ai.error} />
+      </AiGate>
+    </Card>
+  );
 }
 
 function Main() {
@@ -50,6 +71,7 @@ function Main() {
   const maxP = Math.max(1, ...top.map(t => t[1]));
   return (
     <div className="stack">
+      <AskData />
       <div className="kpis">
         <Kpi prefix="Tienda" label="Ventas reales (pagadas)" value={money(realSum, S)} note={`${real.length} pedidos`} />
         <Kpi prefix="Tienda" label="Por cobrar" value={money(pend.reduce((s, o) => s + o.total, 0), S)} note={`${pend.length} pedidos · ${over.length} vencidos (+3 días)`} />

@@ -33,8 +33,8 @@ export const PageHead = ({ title, subtitle, actions, back }) => (
   </div>
 );
 
-export const Tabs = ({ tabs, value, onChange }) => (
-  <div className="tabs">{tabs.map(t => <button key={t.id} className={value === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>{t.label}{t.count != null && <em>{t.count}</em>}</button>)}</div>
+export const Tabs = ({ tabs, value, onChange, className = '' }) => (
+  <div className={'tabs ' + className}>{tabs.map(t => <button key={t.id} className={value === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>{t.label}{t.count != null && <em>{t.count}</em>}</button>)}</div>
 );
 
 export const Empty = ({ icon: Icon = Sparkles, title, text, action }) => (

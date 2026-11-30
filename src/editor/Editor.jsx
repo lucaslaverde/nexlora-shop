@@ -4,6 +4,7 @@ import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, sectionSettings } from '../sections/registry.jsx';
 import { scanCode, ScanReport, CodeFrame, CODE_VARS } from '../community/code.jsx';
 import { AbPanel, SchedulePop, AuditPanel } from './panels.jsx';
+import AiDesign from './AiPanel.jsx';
 import { themePresets, uid } from '../seed.js';
 import { newSection, isDirty, NewPageForm } from '../admin/OnlineStore.jsx';
 import { Toggle } from '../ui.jsx';
@@ -151,7 +152,7 @@ export default function Editor({ pageId }) {
             {left === 'tema' && <ThemePanel />}
             {left === 'revision' && <AuditPanel page={page} onSelect={id => { select(id); scrollTo(id); }} />}
             {left === 'historial' && <Versions page={page} restore={v => { commit(structuredClone(v.sections)); setToast('Versión cargada en el borrador. Publica para aplicarla.'); }} />}
-            {left === 'ia' && <AiPanel />}
+            {left === 'ia' && <AiDesign page={page} sections={sections} commit={commit} endIndex={endIndex} toast={setToast} />}
             {left === 'nueva' && <div className="pad"><h4>Nueva página</h4><NewPageForm onDone={() => setLeft('secciones')} /></div>}
           </div>
         </aside>

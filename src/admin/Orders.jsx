@@ -6,8 +6,9 @@ import { onOrderPaid, log, render } from '../crm/engine.js';
 import { Card, Badge, PageHead, Tabs, Btn, Soon, Empty, statusTone } from '../ui.jsx';
 
 export default function Orders({ id }) {
+  if (id === 'borradores' || id === 'abandonados') return <OrderList view={id} />;
   if (id) return <OrderDetail id={id} />;
-  return <OrderList />;
+  return <OrderList view="pedidos" />;
 }
 
 const riskTone = l => ({ bajo: 'green', medio: 'yellow', alto: 'red' }[l]);
@@ -21,12 +22,12 @@ function waLink(state, o) {
   return `https://wa.me/${phone.length === 10 ? '57' + phone : phone}?text=${encodeURIComponent(text)}`;
 }
 
-function OrderList() {
+function OrderList({ view }) {
   const { state } = useStore();
   const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('f') || 'todos';
   const [tab, setTab] = useState(q0);
   const [q, setQ] = useState('');
-  const [view, setView] = useState('pedidos');
+  const setView = v => { location.hash = v === 'pedidos' ? '#/pedidos' : '#/pedidos/' + v; };
   const filters = {
     todos: () => true,
     'por-confirmar': o => o.codStatus === 'por-confirmar',
@@ -44,7 +45,7 @@ function OrderList() {
   return (
     <div className="page">
       <PageHead title="Pedidos" actions={<Btn icon={FilePlus} onClick={() => setView('borradores')}>Crear pedido</Btn>} />
-      <Tabs value={view} onChange={setView} tabs={[{ id: 'pedidos', label: 'Pedidos', count: state.orders.length }, { id: 'borradores', label: 'Borradores' }, { id: 'abandonados', label: 'Checkouts sin terminar', count: (state.events || []).filter(e => e.type === 'checkout_iniciado').length }]} />
+      <Tabs className="subnav-tabs" value={view} onChange={setView} tabs={[{ id: 'pedidos', label: 'Pedidos', count: state.orders.length }, { id: 'borradores', label: 'Borradores' }, { id: 'abandonados', label: 'Checkouts sin terminar', count: (state.events || []).filter(e => e.type === 'checkout_iniciado').length }]} />
       {view === 'pedidos' && (
         <Card pad={false}>
           <div className="toolbar">

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator } from 'lucide-react';
+import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles } from 'lucide-react';
+import { IaSettings } from '../ai/IaSettings.jsx';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { useStore, money } from '../store.jsx';
 import { uid } from '../seed.js';
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'envios', label: 'Envíos por departamento', icon: Truck },
   { id: 'contraentrega', label: 'Contra entrega', icon: HandCoins },
   { id: 'rentabilidad', label: 'Rentabilidad', icon: Calculator },
+  { id: 'ia', label: 'IA (Claude)', icon: Sparkles },
   { id: 'impuestos', label: 'Impuestos', icon: Receipt },
   { id: 'dominios', label: 'Dominios', icon: Globe },
   { id: 'mercados', label: 'Mercados e idiomas', icon: Languages },
@@ -134,6 +136,7 @@ export default function SettingsPage({ tab }) {
       );
       break;
     }
+    case 'ia': body = <IaSettings />; break;
     case 'impuestos': body = (
       <Card title="Impuestos">
         <Field label="Tasa de IVA (%)"><input className="input" type="number" value={S.taxRate} onChange={e => set('taxRate', Number(e.target.value))} /></Field>

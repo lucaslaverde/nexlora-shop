@@ -6,6 +6,7 @@ import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
+import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
 
 const CART_KEY = 'nexlora-shop-cart';
 const UTM_KEY = 'nx-utm';
@@ -77,6 +78,8 @@ export default function Storefront({ path, preview }) {
         {toast && <div className="sf-toast">{toast}</div>}
         {!preview && !inCheckout && <GameHost path={path} />}
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
+        {!preview && <WhatsAppFab path={path} />}
+        {!preview && !inCheckout && <SocialProof />}
         <div className="sf-preview-bar">{preview ? 'Vista previa del borrador' : 'Tienda en vivo'} <a href="#/">Volver al panel</a></div>
       </div>
     </ShopCtx.Provider>
@@ -119,6 +122,7 @@ function ProductPage({ slug, add }) {
         <div>
           <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>
           <h1 className="sf-h2">{p.title}</h1>
+          <Stars productId={p.id} />
           <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>
             {tier?.tier ? <>{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s></> : <>{money(p.price, state.settings)} {p.compareAt > p.price && <s>{money(p.compareAt, state.settings)}</s>}</>}
           </div>
@@ -137,7 +141,8 @@ function ProductPage({ slug, add }) {
           {p.stock <= 0 && sub && <p className="sf-muted">Este se agotó. Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
         </div>
       </div>
-      {!!related.length && <><h2 className="sf-h2">También te puede gustar</h2><div className="sf-grid" style={{ '--cols': 4, paddingBottom: 80 }}>{related.map(r => <ProductCard key={r.id} p={r} />)}</div></>}
+      <Reviews product={p} />
+      {!!related.length && <><h2 className="sf-h2 sf-related-h">También te puede gustar</h2><div className="sf-grid" style={{ '--cols': 4, paddingBottom: 80 }}>{related.map(r => <ProductCard key={r.id} p={r} />)}</div></>}
     </>
   );
 }
@@ -192,6 +197,7 @@ function CartDrawer({ lines, setCart, close }) {
             );
           })}
         </div>
+        <Upsell lines={lines} />
         <footer>
           {pr.discount > 0 && <div className="sf-sumrow"><span>Ahorras</span><b style={{ color: 'var(--sf-primary)' }}>−{money(pr.discount, S)}</b></div>}
           <div className="sf-sumrow"><span>Subtotal</span><b>{money(after, S)}</b></div>

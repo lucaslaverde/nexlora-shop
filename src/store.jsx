@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
 import { runDue } from './crm/engine.js';
+import { seedSegments, seedCampaigns } from './crm/segments.js';
 
 // v3: datos de prueba de la fase 3 (la demo arranca completa aunque el navegador tenga datos viejos).
 const KEY = 'nexlora-shop-v3';
@@ -40,6 +41,7 @@ function phase3Data() {
   return {
     pipelines: structuredClone(s2.seedPipelines), deals: structuredClone(s2.seedDeals), conversations: structuredClone(s2.seedConversations),
     tasks: structuredClone(s2.seedTasks), templates: structuredClone(s2.seedTemplates), workflows: structuredClone(s2.seedWorkflows).map(w => ({ ...w, stats: { enrolled: 0, sent: 0, completed: 0 } })),
+    segments: structuredClone(seedSegments), campaigns: structuredClone(seedCampaigns), apps: { reviews: { installed: true, moderate: true } }, reviews: [],
     runs: [], games: structuredClone(s2.seedGames), adSpend: structuredClone(s2.seedAdSpend), events: structuredClone(s2.seedEvents),
   };
 }

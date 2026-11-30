@@ -8,7 +8,7 @@ export default function Content({ sub }) {
   return (
     <div className="page">
       <PageHead title="Contenido" />
-      <Tabs value={tab} onChange={t => (location.hash = '#/contenido/' + t)} tabs={[{ id: 'menus', label: 'Menús' }, { id: 'archivos', label: 'Archivos' }, { id: 'blog', label: 'Blog' }, { id: 'metaobjetos', label: 'Metaobjetos' }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/contenido/' + t)} tabs={[{ id: 'menus', label: 'Menús' }, { id: 'archivos', label: 'Archivos' }, { id: 'blog', label: 'Blog' }, { id: 'metaobjetos', label: 'Metaobjetos' }]} />
       {tab === 'menus' && <Menus />}
       {tab === 'archivos' && <Files />}
       {tab === 'blog' && <Card><Soon icon={BookOpen} title="Blog de la tienda" text="Artículos con el mismo editor visual, con SEO y productos dentro del texto." /></Card>}

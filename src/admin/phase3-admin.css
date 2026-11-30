@@ -102,3 +102,11 @@
   .menu-row.three, .menu-row.four, .zone-h { grid-template-columns: 1fr 1fr; }
   .wf-stats { width: 100%; justify-content: space-around; }
 }
+
+/* Submenús de la barra lateral (como Shopify) */
+.sidebar a.on-parent { color: var(--text); font-weight: 600; }
+.nav-sub { display: grid; gap: 1px; margin: 2px 0 6px; padding-left: 38px; position: relative; }
+.nav-sub::before { content: ''; position: absolute; left: 19px; top: 2px; bottom: 2px; border-left: 1.5px solid var(--line); }
+.sidebar .nav-sub a { padding: 6px 10px; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+.sidebar .nav-sub a:hover { color: var(--text); }
+.sidebar .nav-sub a.on { color: var(--brand); background: var(--panel); box-shadow: var(--shadow); }

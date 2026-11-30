@@ -8,14 +8,15 @@ const label = (d, S) => d.type === 'escalonado' ? d.tiers.map(t => `${t.qty}${t 
 const live = d => d.active && (!d.startsAt || new Date(d.startsAt) <= new Date()) && (!d.endsAt || new Date(d.endsAt) >= new Date());
 const toLocal = iso => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
 
-export default function Discounts() {
+export default function Discounts({ sub }) {
   const { state } = useStore();
-  const [tab, setTab] = useState('escalonados');
+  const tab = ['codigos', 'personales'].includes(sub) ? sub : 'escalonados';
+  const setTab = t => { location.hash = t === 'escalonados' ? '#/descuentos' : '#/descuentos/' + t; };
   const personal = state.discounts.filter(d => d.personal);
   return (
     <div className="page">
       <PageHead title="Descuentos" subtitle="Todo lo que se muestra en la tienda es lo mismo que se cobra: un solo cálculo para tienda, carrito, checkout y chat." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'escalonados', label: 'Escalonados (automáticos)', count: state.discounts.filter(d => d.type === 'escalonado').length }, { id: 'codigos', label: 'Códigos', count: state.discounts.filter(d => !d.personal && d.type !== 'escalonado').length }, { id: 'personales', label: 'Códigos personales', count: personal.length }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'escalonados', label: 'Escalonados (automáticos)', count: state.discounts.filter(d => d.type === 'escalonado').length }, { id: 'codigos', label: 'Códigos', count: state.discounts.filter(d => !d.personal && d.type !== 'escalonado').length }, { id: 'personales', label: 'Códigos personales', count: personal.length }]} />
       {tab === 'escalonados' && <Tiered />}
       {tab === 'codigos' && <Codes />}
       {tab === 'personales' && <Personal />}

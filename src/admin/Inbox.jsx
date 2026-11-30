@@ -4,6 +4,9 @@ import { useStore, money, fmtDate } from '../store.jsx';
 import { pushMessage, log } from '../crm/engine.js';
 import { think, assistantMode } from '../assistant/brain.js';
 import { Card, Badge, PageHead, Tabs, Btn, Empty } from '../ui.jsx';
+import { replyChat } from '../ai/features.js';
+import { hasKey } from '../ai/claude.js';
+import { useAi, AiButton } from '../ai/AiBits.jsx';
 
 const CH = { whatsapp: { icon: MessageCircle, label: 'WhatsApp' }, instagram: { icon: Instagram, label: 'Instagram' }, web: { icon: Globe, label: 'Chat web' } };
 
@@ -42,6 +45,7 @@ export default function Inbox({ id }) {
 function Thread({ cv }) {
   const { state, mutate } = useStore();
   const [text, setText] = useState('');
+  const ai = useAi();
   const ct = state.customers.find(x => x.id === cv.contactId);
   const S = state.settings;
   const tasks = (state.tasks || []).filter(t => t.contactId === cv.contactId && !t.done);
@@ -79,8 +83,9 @@ function Thread({ cv }) {
       <div className="thread-in">
         <input className="input" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && reply()} placeholder="Responder como asesor…" aria-label="Respuesta" />
         <Btn icon={Send} variant="primary" onClick={reply}>Enviar</Btn>
-        <Btn icon={Sparkles} onClick={suggest}>Sugerir respuesta</Btn>
+        {hasKey() ? <AiButton busy={ai.busy} onClick={async () => { const t = await ai.run(() => replyChat(state, cv)); if (t) edit((c, st) => pushMessage(st, c, 'sugerencia', t, { ai: true })); }}>Sugerir con IA</AiButton> : <Btn icon={Sparkles} onClick={suggest}>Sugerir respuesta</Btn>}
       </div>
+      {ai.error && <p className="ai-err pad">⚠️ {ai.error}</p>}
       <div className="thread-side">
         {ses?.cart?.length > 0 && <div className="tip"><b>Pedido en curso:</b> {ses.cart.map(i => `${i.qty} × ${state.products.find(p => p.id === i.productId)?.title}`).join(', ')}{ses.data?.city ? ` · ${ses.data.city}` : ''}</div>}
         {tasks.map(t => <div key={t.id} className="tip">📌 {t.title} · <a className="link" href="#/pipelines/tareas">ir a tareas</a></div>)}

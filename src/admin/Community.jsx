@@ -22,7 +22,7 @@ export default function Community({ sub }) {
         <div><b>3</b><span><Check size={15} /> El equipo de Nexlora la prueba y la aprueba</span></div>
         <div><b>4</b><span><Code2 size={15} /> Corre aislada: no puede ver datos de la tienda ni de los clientes</span></div>
       </div>
-      <Tabs value={tab} onChange={t => (location.hash = '#/comunidad/' + t)} tabs={[
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/comunidad/' + t)} tabs={[
         { id: 'explorar', label: 'Explorar', count: list.filter(c => c.status === 'aprobado').length },
         { id: 'enviar', label: 'Enviar código' },
         { id: 'envios', label: 'Envíos', count: list.length },
