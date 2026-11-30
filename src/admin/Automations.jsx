@@ -128,7 +128,18 @@ function Templates() {
             <Field label="Estado en Meta"><select className="input" value={t.status} onChange={e => mutate(st => { st.templates[i].status = e.target.value; })}><option value="aprobada">Aprobada</option><option value="pendiente">Pendiente</option><option value="rechazada">Rechazada</option></select></Field>
           </div>
           <Field label="Texto"><textarea className="input" rows={2} value={t.body} onChange={e => mutate(st => { st.templates[i].body = e.target.value; })} /></Field>
-          <div className="wa-preview"><MessageCircle size={14} /> {render(t.body, { nombre: 'Laura', tienda: state.settings.storeName, codigo: 'NX-AB12C', producto: 'Café Huila 500 g', enlace: 'tutienda.com/c', pedido: 1012, total: '$84.000', ciudad: 'Medellín' })}</div>
+          <div className="grid-2">
+            <Field label="Imagen de encabezado (opcional)"><input className="input" value={t.image || ''} placeholder="https://…" onChange={e => mutate(st => { st.templates[i].image = e.target.value; })} /></Field>
+            <Field label="Botones (separados por coma, máx. 3)"><input className="input" value={(t.buttons || []).join(', ')} placeholder="Comprar ahora, Llamar" onChange={e => mutate(st => { st.templates[i].buttons = e.target.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 3); })} /></Field>
+          </div>
+          <div className="wa-phone">
+            <div className="wa-bubble">
+              {t.image && <img src={t.image} alt="" />}
+              <p>{render(t.body, { nombre: 'Laura', tienda: state.settings.storeName, codigo: 'NX-AB12C', producto: 'Café Huila 500 g', enlace: 'tutienda.com/c', pedido: 1012, total: '$84.000', ciudad: 'Medellín' })}</p>
+              <small>11:46 a. m.</small>
+              {(t.buttons || []).map(b => <div key={b} className="wa-btn">{b}</div>)}
+            </div>
+          </div>
         </Card>
       ))}
     </div>

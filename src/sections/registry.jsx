@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { CodeFrame, scanCode } from '../community/code.jsx';
-import { productTier, liveTierDiscounts } from '../commerce/pricing.js';
+import { productTier, liveTierDiscounts, priceRange, totalStock, hasVariants } from '../commerce/pricing.js';
 import { GamePlayer } from '../games/GameHost.jsx';
 import { Stars } from '../storefront/StoreApps.jsx';
 
@@ -47,7 +47,15 @@ function Img({ src, alt, className }) {
 }
 
 // ---------- Secciones ----------
-function Announcement() {
+function Announcement({ s }) {
+  const { state } = useStore();
+  const { editing } = useContext(EditCtx);
+  const shop = useContext(ShopCtx);
+  const free = state.settings.shipping?.freeFrom;
+  const sub = (shop.lines || []).reduce((a, l) => a + l.p.price * l.qty, 0);
+  // Cuando el carrito ya califica para envío gratis, la barra lo celebra (como en Devier).
+  if (!editing && s.dynamic !== false && free && sub >= free) return <div className="sf-announce on"><span>{s.freeText || '¡Felicidades! Tu pedido califica para envío gratis 🚚'}</span></div>;
+  if (!editing && s.dynamic !== false && free && sub > 0) return <div className="sf-announce"><span>Te faltan {money(free - sub, state.settings)} para el envío gratis</span></div>;
   return <div className="sf-announce"><T k="text" /></div>;
 }
 
@@ -91,24 +99,30 @@ export function ProductCard({ p }) {
   // No se usa a la vez el precio de comparación: así nunca se ven dos descuentos sumados.
   const tier = productTier(state, p, shop.qtyOf ? shop.qtyOf(p.id) : 0);
   const showCompare = !tier && p.compareAt > p.price;
+  const range = priceRange(p);
+  const from = range.max > range.min ? 'Desde ' : '';
+  const stock = totalStock(p);
   return (
     <div className="sf-card">
       <a href={'#/tienda/producto/' + p.slug} className="sf-card-img">
         <Img src={p.image} alt={p.title} />
         {tier && <span className="sf-badge">Hasta -{tier.best}%</span>}
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
-        {p.stock <= 0 && <span className="sf-badge out">Agotado</span>}
+        {stock <= 0 && <span className="sf-badge out">Agotado</span>}
       </a>
       <a href={'#/tienda/producto/' + p.slug} className="sf-card-title">{p.title}</a>
       <Stars productId={p.id} small />
       {tier ? (
-        <div className="sf-price">{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s>
+        <div className="sf-price">{from}{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s>
           <div className="sf-tier-hint">Lleva {tier.discount.tiers[tier.discount.tiers.length - 1].qty}+ y paga {tier.best}% menos</div></div>
       ) : (
-        <div className="sf-price">{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>
+        <div className="sf-price">{from}{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>
       )}
-      {p.stock > 0 && p.stock < 10 && <div className="sf-stock-hint">¡Quedan {p.stock}!</div>}
-      <button className="sf-btn sm" disabled={p.stock <= 0} onClick={() => shop.add(p)}>{p.stock <= 0 ? 'Agotado' : 'Agregar'}</button>
+      {hasVariants(p) && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.name.toLowerCase()}`).join(' · ')}</div>}
+      {stock > 0 && stock < 10 && <div className="sf-stock-hint">¡Quedan {stock}!</div>}
+      {hasVariants(p)
+        ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? 'Agotado' : 'Elegir opciones'}</a>
+        : <button className="sf-btn sm" disabled={stock <= 0} onClick={() => shop.add(p)}>{stock <= 0 ? 'Agotado' : 'Agregar'}</button>}
     </div>
   );
 }
@@ -428,7 +442,7 @@ export const STYLE_FIELDS = [
 ];
 
 export const SECTIONS = {
-  announcement: { name: 'Barra de anuncio', cat: 'Encabezado', C: Announcement, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }], defaults: { text: 'Escribe tu anuncio aquí' } },
+  announcement: { name: 'Barra de anuncio', cat: 'Encabezado', C: Announcement, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }, { key: 'dynamic', label: 'Cambiar según el carrito (envío gratis)', type: 'toggle' }, { key: 'freeText', label: 'Texto cuando ya califica', type: 'text' }], defaults: { text: 'Escribe tu anuncio aquí', dynamic: true, freeText: '¡Felicidades! Tu pedido califica para envío gratis 🚚' } },
   header: { name: 'Encabezado', cat: 'Encabezado', C: Header, pad: [0, 0], fields: [{ key: 'logo', label: 'Logo (texto)', type: 'text' }, { key: 'sticky', label: 'Fijo al hacer scroll', type: 'toggle' }], defaults: { logo: 'Mi tienda', sticky: true } },
   hero: {
     name: 'Portada (hero)', cat: 'Destacado', C: Hero, pad: [0, 0],

@@ -65,8 +65,41 @@ export function validateCode(state, d, { subtotal, contactId } = {}) {
   return null;
 }
 
+// ---------- Variantes (color, talla, presentación…) ----------
+// Una línea del carrito es producto + variante. `p` queda con el precio, stock, imagen y título
+// de la variante, pero conserva el id y la colección del producto (para descuentos y reportes).
+export const variantLabel = v => (v ? Object.values(v.options || {}).join(' / ') : '');
+export const lineKey = (productId, variantId) => productId + (variantId ? '::' + variantId : '');
+export function resolveLine(state, item) {
+  const base = state.products.find(p => p.id === item.productId);
+  if (!base) return null;
+  const v = item.variantId ? (base.variants || []).find(x => x.id === item.variantId) : null;
+  if (item.variantId && !v) return null;
+  const p = v ? { ...base, price: v.price, compareAt: v.compareAt ?? base.compareAt, stock: v.stock, image: v.image || base.image, sku: v.sku || base.sku, title: `${base.title} · ${variantLabel(v)}`, baseTitle: base.title, variantId: v.id } : base;
+  return { ...item, key: lineKey(item.productId, item.variantId), p, qty: item.qty };
+}
+export const hasVariants = p => (p.variants || []).length > 0;
+export function priceRange(p) {
+  if (!hasVariants(p)) return { min: p.price, max: p.price };
+  const ps = p.variants.map(v => v.price);
+  return { min: Math.min(...ps), max: Math.max(...ps) };
+}
+export const totalStock = p => (hasVariants(p) ? p.variants.reduce((s, v) => s + (Number(v.stock) || 0), 0) : p.stock);
+export const firstAvailable = p => (hasVariants(p) ? (p.variants.find(v => v.stock > 0) || p.variants[0]) : null);
+// Todas las combinaciones de opciones, conservando precio/stock de las variantes que ya existían.
+export function buildVariants(options, old = [], basePrice = 0) {
+  const opts = options.filter(o => o.name && o.values.length);
+  if (!opts.length) return [];
+  let combos = [{}];
+  for (const o of opts) combos = combos.flatMap(c => o.values.map(v => ({ ...c, [o.name]: v })));
+  return combos.map(c => {
+    const prev = old.find(v => opts.every(o => v.options?.[o.name] === c[o.name]));
+    return prev ? { ...prev, options: c } : { id: 'v_' + Math.random().toString(36).slice(2, 9), options: c, price: basePrice, compareAt: null, stock: 0, sku: '', image: '' };
+  });
+}
+
 // ---------- Precio del carrito (todo junto) ----------
-// lines: [{ p: producto, qty }]  ·  opts: { code, department, method, pay }
+// lines: [{ key, p: producto o variante resuelta, qty }]  ·  opts: { code, department, method, pay }
 export function priceCart(state, lines, opts = {}) {
   const subtotal = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
   // 1) Escalonado: cuenta las unidades de TODAS las colecciones del descuento juntas.
@@ -79,8 +112,9 @@ export function priceCart(state, lines, opts = {}) {
     tierInfo.push({ discount: d, units, tier: t, next: n, missing: n ? n.qty - units : 0 });
     if (!t) continue;
     for (const l of elig) {
+      const k = l.key || l.p.id;
       const off = Math.round(l.p.price * l.qty * t.pct / 100);
-      if (off > (tierLines[l.p.id] || 0)) { tierDiscount += off - (tierLines[l.p.id] || 0); tierLines[l.p.id] = off; }
+      if (off > (tierLines[k] || 0)) { tierDiscount += off - (tierLines[k] || 0); tierLines[k] = off; }
     }
   }
   // 2) Código: si el escalonado no es combinable, el código solo aplica a líneas SIN escalonado
@@ -91,7 +125,7 @@ export function priceCart(state, lines, opts = {}) {
     codeError = validateCode(state, code, { subtotal, contactId: opts.contactId });
     if (!codeError) {
       const anyNonCombinable = tierInfo.some(x => x.tier && !x.discount.combinable);
-      const base = anyNonCombinable ? lines.filter(l => !tierLines[l.p.id]).reduce((s, l) => s + l.p.price * l.qty, 0) : subtotal - tierDiscount;
+      const base = anyNonCombinable ? lines.filter(l => !tierLines[l.key || l.p.id]).reduce((s, l) => s + l.p.price * l.qty, 0) : subtotal - tierDiscount;
       if (anyNonCombinable && base < subtotal - tierDiscount) codeNote = 'El código no se suma a los productos que ya tienen descuento escalonado.';
       if (code.type === 'porcentaje') codeDiscount = Math.round(base * code.value / 100);
       if (code.type === 'fijo') codeDiscount = Math.min(base, code.value);

@@ -131,7 +131,7 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const counted = useRef(false);
-  const start = () => { if (counted.current || preview) return; counted.current = true; mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.plays++; }); };
+  const start = () => { if (counted.current || preview) return; counted.current = true; try { localStorage.setItem('nx-game-done-' + game.id, '1'); } catch { /* */ } mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.plays++; }); };
   const won = prize.kind !== 'nada';
   const rec = answer && state.products.find(p => p.id === answer.productId);
   const vars = s => (s || '').replace('{{premio}}', prizeText(prize, S)).replace('{{recomendacion}}', rec?.title || '');
@@ -237,7 +237,20 @@ export default function GameHost({ path }) {
     }
   }, [game?.id, open]);
   const g = open && state.games.find(x => x.id === open);
-  if (!g) return null;
+  const [tz, setTz] = useState(0);
+  // Recordatorio: si vio el juego y lo cerró sin jugar, queda una píldora para volver a abrirlo.
+  const ls = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const teaser = !g && (state.games || []).find(x => x.active && ls(KEY(x.id)) && !ls('nx-game-done-' + x.id) && !ls('nx-game-tz-' + x.id));
+  if (!g) {
+    if (!teaser) return null;
+    const best = Math.max(0, ...teaser.prizes.filter(p => p.kind === 'porcentaje').map(p => p.value));
+    return (
+      <div className="gm-teaser" key={tz}>
+        <button className="gm-teaser-open" onClick={() => setOpen(teaser.id)}>{teaser.texts.teaser || (best ? `¡Hasta ${best}% OFF!` : '¡Gana un premio!')}</button>
+        <button className="gm-teaser-x" aria-label="Cerrar" onClick={() => { try { localStorage.setItem('nx-game-tz-' + teaser.id, '1'); } catch { /* */ } setTz(tz + 1); }}>×</button>
+      </div>
+    );
+  }
   return (
     <div className={'gm-layer pos-' + (g.position || 'centro')} role="dialog" aria-modal="true" aria-label={g.name}>
       {g.position === 'centro' && <div className="gm-bg" onClick={() => setOpen(null)} />}

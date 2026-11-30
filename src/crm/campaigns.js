@@ -6,6 +6,7 @@ import { segmentMembers } from './segments.js';
 import { conversationFor, pushMessage, render, issueCode } from './engine.js';
 
 export const WA_DAILY_LIMIT = 250;
+export const FREQ_HOURS = 24; // como máximo un WhatsApp de marketing por persona cada 24 h
 
 export function sentToday(state) {
   const today = new Date().toDateString();
@@ -16,13 +17,18 @@ export function sentToday(state) {
 export function audience(state, camp) {
   const seg = state.segments.find(s => s.id === camp.segmentId);
   const members = segmentMembers(state, seg);
-  const ok = []; const skipped = { sinPermiso: 0, sinCanal: 0, limite: 0 };
+  const ok = []; const skipped = { sinPermiso: 0, sinCanal: 0, limite: 0, frecuencia: 0 };
   let left = WA_DAILY_LIMIT - sentToday(state);
   for (const c of members) {
     if (!c.marketing) { skipped.sinPermiso++; continue; }
     if (camp.channel === 'whatsapp' && String(c.phone || '').replace(/\D/g, '').length < 10) { skipped.sinCanal++; continue; }
     if (camp.channel === 'email' && !/\S+@\S+\.\S+/.test(c.email || '')) { skipped.sinCanal++; continue; }
-    if (camp.channel === 'whatsapp') { if (left <= 0) { skipped.limite++; continue; } left--; }
+    if (camp.channel === 'whatsapp') {
+      // Meta frena (error 131049) los mensajes de marketing a quien ya recibió otro hace poco.
+      const recent = (state.events || []).some(e => e.contactId === c.id && e.type === 'whatsapp_enviado' && Date.now() - new Date(e.at) < FREQ_HOURS * 36e5);
+      if (recent) { skipped.frecuencia++; continue; }
+      if (left <= 0) { skipped.limite++; continue; } left--;
+    }
     ok.push(c);
   }
   return { members, ok, skipped };

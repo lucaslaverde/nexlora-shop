@@ -7,7 +7,7 @@
 // · Pago por transferencia → tarea "💳 Validar pago y crear pedido" (el pedido se crea al validarlo).
 // La base de conocimiento ES el catálogo en vivo: nunca se desactualiza.
 import { money } from '../store.jsx';
-import { norm, priceCart, productTier, shippingQuote, codAvailability, liveTierDiscounts } from '../commerce/pricing.js';
+import { norm, priceCart, productTier, shippingQuote, codAvailability, liveTierDiscounts, resolveLine } from '../commerce/pricing.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { createTask, moveDeal, createOrder, log, addTag } from '../crm/engine.js';
 
@@ -62,7 +62,7 @@ export function think(st, cv, text) {
   const contact = st.customers.find(c => c.id === cv.contactId);
   const out = [];
   const say = (txt, extra = {}) => out.push({ text: txt, ...extra });
-  const lines = () => ses.cart.map(i => ({ p: st.products.find(p => p.id === i.productId), qty: i.qty })).filter(l => l.p);
+  const lines = () => ses.cart.map(i => resolveLine(st, i)).filter(Boolean);
   const priceLine = p => { const tr = productTier(st, p, 1); return tr?.tier ? `${money(tr.price, S)} (antes ${money(p.price, S)})` : money(p.price, S); };
 
   // --- Datos del pedido en curso ---
@@ -156,7 +156,8 @@ export function think(st, cv, text) {
       }
       const q = qtyIn(text);
       const ex = ses.cart.find(i => i.productId === p.id);
-      if (ex) ex.qty += q; else ses.cart.push({ productId: p.id, qty: q });
+      const fv = (p.variants || []).find(x => x.stock > 0);
+      if (ex) ex.qty += q; else ses.cart.push({ productId: p.id, variantId: fv?.id, qty: q });
       const pr = priceCart(st, lines(), {});
       const tier = pr.tierInfo.find(x => x.tier);
       say(`Agregué ${q} × ${p.title} ✅ Llevas ${money(pr.subtotal - pr.discount, S)}${tier ? ` con ${tier.tier.pct}% de descuento` : ''}.${tier?.next ? ` Si llevas ${tier.missing} más, pagas ${tier.next.pct}% menos en todos.` : ''}\nPara despacharlo necesito tu nombre, celular, ciudad y dirección.`);

@@ -3,7 +3,10 @@ import { Plus, Upload, Download, Gift, Truck, Sparkles, Trash2 } from 'lucide-re
 import { useStore, money } from '../store.jsx';
 import { uid } from '../seed.js';
 import { writeProduct } from '../ai/features.js';
+import VariantsEditor from './Variants.jsx';
+import { hasVariants, totalStock, priceRange, variantLabel } from '../commerce/pricing.js';
 import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
+import { Toggle } from '../ui.jsx';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
 
 const SUBTABS = [{ id: 'todos', label: 'Productos' }, { id: 'colecciones', label: 'Colecciones' }, { id: 'inventario', label: 'Inventario' }, { id: 'tarjetas', label: 'Tarjetas de regalo' }];
@@ -31,6 +34,7 @@ function ProductList() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('todos');
   const [sel, setSel] = useState([]);
+  const [open, setOpen] = useState([]);
   exportCsv = () => {
     const rows = [['titulo', 'sku', 'precio', 'stock', 'estado'], ...state.products.map(p => [p.title, p.sku, p.price, p.stock, p.status])];
     const a = document.createElement('a');
@@ -49,16 +53,26 @@ function ProductList() {
       {list.length ? (
         <div className="table-wrap"><table className="table">
           <thead><tr><th style={{ width: 32 }}><input type="checkbox" checked={sel.length === list.length} onChange={e => setSel(e.target.checked ? list.map(p => p.id) : [])} /></th><th>Producto</th><th>Estado</th><th>Inventario</th><th>Colección</th><th className="r">Precio</th></tr></thead>
-          <tbody>{list.map(p => (
-            <tr key={p.id} onClick={() => (location.hash = '#/productos/' + p.id)}>
-              <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.includes(p.id)} onChange={e => setSel(e.target.checked ? [...sel, p.id] : sel.filter(x => x !== p.id))} /></td>
-              <td><div className="prod"><img src={p.image} alt="" /><b>{p.title}</b></div></td>
-              <td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
-              <td className={p.stock < 10 ? 'warn' : ''}>{p.stock} en stock</td>
-              <td className="muted">{state.collections.find(c => c.id === p.collection)?.title}</td>
-              <td className="r">{money(p.price, state.settings)}</td>
-            </tr>
-          ))}</tbody>
+          <tbody>{list.map(p => {
+            const r = priceRange(p); const st = totalStock(p); const isOpen = open.includes(p.id);
+            return (
+              <React.Fragment key={p.id}>
+                <tr onClick={() => (location.hash = '#/productos/' + p.id)}>
+                  <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.includes(p.id)} onChange={e => setSel(e.target.checked ? [...sel, p.id] : sel.filter(x => x !== p.id))} /></td>
+                  <td><div className="prod"><img src={p.image} alt="" /><div><b>{p.title}</b>{hasVariants(p) && <button className="var-toggle" onClick={e => { e.stopPropagation(); setOpen(isOpen ? open.filter(x => x !== p.id) : [...open, p.id]); }}>{isOpen ? '▾' : '▸'} {p.variants.length} variantes</button>}</div></div></td>
+                  <td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
+                  <td className={st < 10 ? 'warn' : ''}>{st} en stock{hasVariants(p) ? ` · ${p.variants.length} variantes` : ''}</td>
+                  <td className="muted">{state.collections.find(c => c.id === p.collection)?.title}</td>
+                  <td className="r">{r.max > r.min ? `${money(r.min, state.settings)} – ${money(r.max, state.settings)}` : money(p.price, state.settings)}</td>
+                </tr>
+                {isOpen && p.variants.map(v => (
+                  <tr key={v.id} className="var-sub" onClick={() => (location.hash = '#/productos/' + p.id)}>
+                    <td /><td className="var-name">{variantLabel(v)}</td><td /><td className={v.stock < 5 ? 'warn' : ''}>{v.stock} en stock</td><td className="muted sm">{v.sku}</td><td className="r">{money(v.price, state.settings)}</td>
+                  </tr>
+                ))}
+              </React.Fragment>
+            );
+          })}</tbody>
         </table></div>
       ) : <Empty title="Sin productos" text="Agrega tu primer producto para empezar a vender." action={<LinkBtn variant="primary" href="#/productos/nuevo">Agregar producto</LinkBtn>} />}
     </Card>
@@ -76,6 +90,7 @@ function ProductEdit({ id }) {
   const set = (k, v) => { setP({ ...p, [k]: v }); setSaved(false); };
   const save = () => {
     const clean = { ...p, slug: p.slug || slugify(p.title), price: Number(p.price) || 0, compareAt: p.compareAt ? Number(p.compareAt) : null, cost: Number(p.cost) || 0, stock: Number(p.stock) || 0 };
+    if (hasVariants(clean)) { clean.price = Math.min(...clean.variants.map(v => Number(v.price) || 0)); clean.stock = totalStock(clean); }
     mutate(st => { const i = st.products.findIndex(x => x.id === clean.id); if (i >= 0) st.products[i] = clean; else st.products.unshift(clean); });
     setSaved(true);
     if (isNew) location.hash = '#/productos/' + clean.id;
@@ -113,10 +128,14 @@ function ProductEdit({ id }) {
           <Card title="Inventario">
             <div className="grid-3">
               <Field label="SKU"><input className="input" value={p.sku} onChange={e => set('sku', e.target.value)} /></Field>
-              <Field label="Cantidad"><input className="input" type="number" value={p.stock} onChange={e => set('stock', e.target.value)} /></Field>
+              {hasVariants(p) ? <Field label="Cantidad"><input className="input" disabled value={totalStock(p)} /><small className="muted">Suma de las variantes</small></Field> : <Field label="Cantidad"><input className="input" type="number" value={p.stock} onChange={e => set('stock', e.target.value)} /></Field>}
             </div>
           </Card>
-          <Card title="Variantes"><Soon title="Tallas, colores y materiales" text="Combinaciones con precio, stock e imagen propios para cada variante." /></Card>
+          <VariantsEditor p={p} setP={np => { setP(np); setSaved(false); }} />
+          <Card title="Edición limitada numerada">
+            <div className="row between setting-row"><div><b>Mostrar «Tu unidad sería la N.º 001 / 500»</b><p className="muted sm">Crea urgencia real: cuenta las unidades vendidas y las que quedan.</p></div><Toggle checked={!!p.limited?.enabled} onChange={v => set('limited', { total: 500, label: 'Edición limitada', ...(p.limited || {}), enabled: v })} /></div>
+            {p.limited?.enabled && <div className="grid-2"><Field label="Unidades de la edición"><input className="input" type="number" min="1" value={p.limited.total} onChange={e => set('limited', { ...p.limited, total: Math.max(1, +e.target.value) })} /></Field><Field label="Texto"><input className="input" value={p.limited.label} onChange={e => set('limited', { ...p.limited, label: e.target.value })} /></Field></div>}
+          </Card>
           <Card title="Envío"><Soon icon={Truck} title="Peso y dimensiones" text="Para calcular tarifas reales con transportadoras." /></Card>
           <Card title="Vista previa en buscadores">
             <div className="serp"><div className="serp-t">{p.seoTitle || p.title || 'Título del producto'}</div><div className="serp-u">tutienda.com/productos/{p.slug || slugify(p.title || 'producto')}</div><div className="serp-d">{p.seoDesc || p.description?.slice(0, 150)}</div></div>
@@ -162,13 +181,17 @@ function Inventory() {
   return (
     <Card pad={false}>
       <table className="table"><thead><tr><th>Producto</th><th>SKU</th><th>Disponible</th><th>Ajustar</th></tr></thead>
-        <tbody>{state.products.map(p => (
-          <tr key={p.id}>
-            <td><div className="prod"><img src={p.image} alt="" /><b>{p.title}</b></div></td><td className="muted">{p.sku}</td>
-            <td className={p.stock < 10 ? 'warn' : ''}><b>{p.stock}</b></td>
-            <td><div className="row"><Btn onClick={() => mutate(st => { const x = st.products.find(y => y.id === p.id); x.stock = Math.max(0, x.stock - 1); })}>−1</Btn><Btn onClick={() => mutate(st => { st.products.find(y => y.id === p.id).stock += 1; })}>+1</Btn><Btn onClick={() => mutate(st => { st.products.find(y => y.id === p.id).stock += 10; })}>+10</Btn></div></td>
-          </tr>
-        ))}</tbody></table>
+        <tbody>{state.products.flatMap(p => (hasVariants(p) ? p.variants.map(v => ({ p, v })) : [{ p, v: null }])).map(({ p, v }) => {
+          const adj = n => mutate(st => { const x = st.products.find(y => y.id === p.id); if (v) { const vv = x.variants.find(y => y.id === v.id); vv.stock = Math.max(0, vv.stock + n); x.stock = totalStock(x); } else x.stock = Math.max(0, x.stock + n); });
+          const stock = v ? v.stock : p.stock;
+          return (
+            <tr key={p.id + (v?.id || '')}>
+              <td><div className="prod"><img src={v?.image || p.image} alt="" /><div><b>{p.title}</b>{v && <div className="muted sm">{variantLabel(v)}</div>}</div></div></td><td className="muted">{v?.sku || p.sku}</td>
+              <td className={stock < 10 ? 'warn' : ''}><b>{stock}</b></td>
+              <td><div className="row"><Btn onClick={() => adj(-1)}>−1</Btn><Btn onClick={() => adj(1)}>+1</Btn><Btn onClick={() => adj(10)}>+10</Btn></div></td>
+            </tr>
+          );
+        })}</tbody></table>
       <div className="card-b"><Soon title="Varias bodegas y proveedores" text="Stock por ubicación, órdenes de compra y sincronización con proveedores externos." /></div>
     </Card>
   );

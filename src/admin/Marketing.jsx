@@ -65,6 +65,7 @@ function Campaign({ c }) {
         {aud.skipped.sinPermiso > 0 && <span> {aud.skipped.sinPermiso} no aceptan marketing.</span>}
         {aud.skipped.sinCanal > 0 && <span> {aud.skipped.sinCanal} no tienen {c.channel === 'whatsapp' ? 'WhatsApp' : 'correo'}.</span>}
         {aud.skipped.limite > 0 && <span> {aud.skipped.limite} quedan para mañana (límite diario).</span>}
+        {aud.skipped.frecuencia > 0 && <span> {aud.skipped.frecuencia} ya recibieron un WhatsApp en las últimas 24 h (así evitas el error 131049 de Meta).</span>}
       </div>
       {err && <p className="ai-err">⚠️ {err}</p>}
       <div className="row end">

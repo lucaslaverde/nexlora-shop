@@ -92,6 +92,7 @@ export default function SettingsPage({ tab }) {
               <Field label="Resto del país"><input className="input" type="number" value={sh.restPrice} onChange={e => setSh(x => { x.restPrice = +e.target.value; })} /></Field>
               <Field label="Tiempo resto del país"><input className="input" value={sh.restDays} onChange={e => setSh(x => { x.restDays = e.target.value; })} /></Field>
               <Field label="Envío gratis desde (vacío = nunca)"><input className="input" type="number" value={sh.freeFrom || ''} onChange={e => setSh(x => { x.freeFrom = e.target.value ? +e.target.value : null; })} /></Field>
+              <Field label="Hora de corte (pedidos antes salen hoy)"><input className="input" type="number" min="0" max="23" value={sh.cutoffHour ?? 14} onChange={e => setSh(x => { x.cutoffHour = Math.min(23, Math.max(0, +e.target.value)); })} /></Field>
             </div>
             <div className="row between setting-row"><div><b>Recoger en tienda</b><p className="muted sm">{sh.pickup?.name}</p></div><Toggle checked={!!sh.pickup?.enabled} onChange={v => setSh(x => { x.pickup.enabled = v; })} /></div>
           </Card>

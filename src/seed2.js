@@ -10,6 +10,7 @@ export const DEPARTAMENTOS = ['Amazonas', 'Antioquia', 'Arauca', 'Atlántico', '
 export const seedShipping = {
   mode: 'departamento',
   freeFrom: 150000,
+  cutoffHour: 14, // pedidos antes de esta hora salen el mismo día
   zones: [
     { id: 'z1', name: 'Antioquia', departments: ['Antioquia'], price: 12000, days: '1-2 días' },
     { id: 'z2', name: 'Bogotá y Cundinamarca', departments: ['Bogotá D.C.', 'Cundinamarca'], price: 15000, days: '1-3 días' },
@@ -111,7 +112,7 @@ export const seedTasks = [
 
 // Plantillas de WhatsApp (las de marketing necesitan aprobación de Meta).
 export const seedTemplates = [
-  { id: 'wt1', name: 'bienvenida_primera_compra', category: 'Marketing', status: 'aprobada', body: 'Hola {{nombre}} ☕ Gracias por escribirnos. Tu primera compra tiene 10 % con el código {{codigo}}. Válido 7 días.' },
+  { id: 'wt1', name: 'bienvenida_primera_compra', category: 'Marketing', status: 'aprobada', body: 'Hola {{nombre}} ☕ Gracias por escribirnos. Tu primera compra tiene 10 % con el código {{codigo}}. Válido 7 días.', image: 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=600&h=320&fit=crop', buttons: ['Comprar ahora', 'Hablar con un asesor'] },
   { id: 'wt2', name: 'carrito_abandonado', category: 'Marketing', status: 'aprobada', body: '{{nombre}}, dejaste {{producto}} en el carrito. Te lo guardamos hasta hoy: {{enlace}}' },
   { id: 'wt3', name: 'confirmar_contraentrega', category: 'Utilidad', status: 'aprobada', body: 'Hola {{nombre}}, confirma tu pedido #{{pedido}} por {{total}} (pago contra entrega). Responde SÍ para despacharlo hoy.' },
   { id: 'wt4', name: 'pedir_resena', category: 'Marketing', status: 'pendiente', body: '{{nombre}}, ¿qué tal tu café? Cuéntanos en 1 minuto y te regalamos envío gratis en tu próxima compra.' },

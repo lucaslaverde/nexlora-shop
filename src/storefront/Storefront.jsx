@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
-import { priceCart, productTier, shippingQuote } from '../commerce/pricing.js';
+import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
@@ -41,12 +41,15 @@ export default function Storefront({ path, preview }) {
   const header = chrome.filter(s => ['announcement', 'header'].includes(s.type) && !s.hidden);
   const footer = chrome.filter(s => s.type === 'footer' && !s.hidden);
 
-  const add = (p, qty = 1) => {
-    setCart(c => { const ex = c.find(i => i.productId === p.id); return ex ? c.map(i => i.productId === p.id ? { ...i, qty: i.qty + qty } : i) : [...c, { productId: p.id, qty }]; });
+  const add = (p, qty = 1, variantId) => {
+    // Un producto con variantes que se agrega desde una tarjeta usa la primera variante disponible.
+    const vid = variantId || (hasVariants(p) ? firstAvailable(p)?.id : undefined);
+    const k = lineKey(p.id, vid);
+    setCart(c => { const ex = c.find(i => lineKey(i.productId, i.variantId) === k); return ex ? c.map(i => lineKey(i.productId, i.variantId) === k ? { ...i, qty: i.qty + qty } : i) : [...c, { productId: p.id, variantId: vid, qty }]; });
     setToast(`Agregado: ${p.title}`);
     setDrawer(true);
   };
-  const lines = cart.map(i => ({ ...i, p: state.products.find(p => p.id === i.productId) })).filter(i => i.p);
+  const lines = cart.map(i => resolveLine(state, i)).filter(Boolean);
   const count = lines.reduce((s, i) => s + i.qty, 0);
   const qtyOf = id => lines.filter(l => l.p.collection === state.products.find(p => p.id === id)?.collection).reduce((s, l) => s + l.qty, 0);
   const shop = { add, count, open: () => setDrawer(true), qtyOf, lines, clear: () => setCart([]) };
@@ -93,14 +96,61 @@ function PasswordPage() {
   return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', fontFamily: 'Inter' }}><form onSubmit={e => { e.preventDefault(); sessionStorage.setItem('nx-pass', '1'); location.reload(); }} style={{ textAlign: 'center' }}><h2>Muy pronto abrimos</h2><p>Esta tienda está protegida con contraseña.</p><input value={v} onChange={e => setV(e.target.value)} placeholder="Contraseña" style={{ padding: 10 }} /> <button>Entrar</button></form></div>;
 }
 
-// Tabla de escalones (1 / 2 / 3+) como en una preventa: se marca el escalón que ya alcanzó el carrito.
-function TierTable({ d, units }) {
+// Tabla de escalones como la de Black Days de Devier: precio por unidad en cada escalón,
+// el escalón alcanzado marcado y el aviso «Ya tienes N en el carrito».
+function TierTable({ d, units, price, inCart, S }) {
+  const current = [...d.tiers].reverse().find(t => units >= t.qty);
   return (
-    <div className="sf-tiers">
-      {d.tiers.map((t, i) => {
-        const on = units >= t.qty && (!d.tiers[i + 1] || units < d.tiers[i + 1].qty);
-        return <div key={t.qty} className={'sf-tier' + (on ? ' on' : '')}><b>{t.pct}%</b><span>{i === d.tiers.length - 1 ? `${t.qty} o más` : `${t.qty} ${t.qty === 1 ? 'unidad' : 'unidades'}`}</span></div>;
-      })}
+    <div className="sf-tierbox">
+      <div className="sf-tierbox-h">{d.title} · entre más llevas, más descuento</div>
+      {d.tiers.map((t, i) => (
+        <div key={t.qty} className={'sf-tierrow' + (current?.qty === t.qty ? ' on' : '')}>
+          <span>{i === d.tiers.length - 1 ? `${t.qty} o más` : `${t.qty} ${t.qty === 1 ? 'unidad' : 'unidades'}`}</span>
+          <span><em>-{t.pct}%</em> <b>{money(Math.round(price * (1 - t.pct / 100)), S)}</b> c/u</span>
+        </div>
+      ))}
+      {inCart > 0 && <p className="sf-tierbox-note">Ya tienes {inCart} en el carrito: con {inCart + 1 === units ? 'este' : 'estos'} quedas en {current?.pct || 0}% OFF.</p>}
+    </div>
+  );
+}
+
+// Fecha estimada de entrega: hora de corte + días de la zona, sin contar domingos.
+function addBusinessDays(d, n) { const x = new Date(d); let k = 0; while (k < n) { x.setDate(x.getDate() + 1); if (x.getDay() !== 0) k++; } return x; }
+function DeliveryEstimate() {
+  const { state } = useStore();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const sh = state.settings.shipping;
+  if (!sh) return null;
+  const cutoff = sh.cutoffHour ?? 14;
+  const days = (sh.zones[0]?.days || '1-3').match(/\d+/g)?.map(Number) || [1, 3];
+  const d0 = new Date(now); const cut = new Date(now); cut.setHours(cutoff, 0, 0, 0);
+  const shipDay = d0 < cut && d0.getDay() !== 0 ? d0 : addBusinessDays(d0, 1);
+  const from = addBusinessDays(shipDay, days[0]); const to = addBusinessDays(shipDay, days[1] ?? days[0]);
+  const left = cut - d0; const h = Math.floor(left / 36e5); const m = Math.floor(left / 6e4) % 60;
+  const f = x => x.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  return (
+    <div className="sf-eta">
+      <p>🕑 {left > 0 && d0.getDay() !== 0 ? <>Pide en las próximas <b>{h} h {m} min</b> y</> : 'Si pides hoy,'} lo recibes entre <b>{f(from)}</b> y <b>{f(to)}</b> ({sh.zones[0]?.name}).</p>
+      <div className="sf-eta-line"><div><span>🛍️</span><small>{f(d0)}</small>Pedido</div><i /><div><span>📦</span><small>{f(shipDay)}</small>Preparación</div><i /><div><span>📍</span><small>{f(from)}–{f(to)}</small>Entrega</div></div>
+    </div>
+  );
+}
+
+// Edición limitada numerada (como la «Exclusive member N.º 001 / 500» de Devier).
+function LimitedEdition({ p }) {
+  const { state } = useStore();
+  if (!p.limited?.enabled || !p.limited.total) return null;
+  const sold = state.orders.filter(o => o.payment === 'pagado' || o.codStatus === 'confirmado').reduce((s, o) => s + o.items.filter(i => i.productId === p.id).reduce((a, i) => a + i.qty, 0), 0);
+  const left = Math.max(0, p.limited.total - sold);
+  const n = String(Math.min(sold + 1, p.limited.total)).padStart(3, '0');
+  return (
+    <div className="sf-limited">
+      <div className="sf-limited-k">{p.limited.label || 'Edición limitada'}</div>
+      <div className="sf-limited-s">Tu unidad sería la</div>
+      <div className="sf-limited-n">N.º {n} / {p.limited.total}</div>
+      <div className="sf-limited-bar"><i style={{ width: `${(left / p.limited.total) * 100}%` }} /></div>
+      <div className="sf-limited-s">Quedan <b>{left}</b> de {p.limited.total}</div>
     </div>
   );
 }
@@ -108,13 +158,22 @@ function TierTable({ d, units }) {
 function ProductPage({ slug, add }) {
   const { state } = useStore();
   const shop = React.useContext(ShopCtx);
-  const p = state.products.find(x => x.slug === slug);
+  const p0 = state.products.find(x => x.slug === slug);
   const [qty, setQty] = useState(1);
-  if (!p) return <NotFound />;
+  const [vid, setVid] = useState(() => (p0 ? firstAvailable(p0)?.id : null));
+  if (!p0) return <NotFound />;
+  const v = hasVariants(p0) ? p0.variants.find(x => x.id === vid) || p0.variants[0] : null;
+  // La variante elegida define precio, stock e imagen (como «fotos por color»).
+  const p = v ? { ...p0, price: v.price, compareAt: v.compareAt ?? p0.compareAt, stock: v.stock, image: v.image || p0.image } : p0;
   const inCart = shop.qtyOf(p.id);
   const tier = productTier(state, p, inCart + qty);
+  const pick = (name, value) => {
+    const want = { ...(v?.options || {}), [name]: value };
+    const match = p0.variants.find(x => Object.entries(want).every(([k, val]) => x.options[k] === val)) || p0.variants.find(x => x.options[name] === value);
+    if (match) setVid(match.id);
+  };
   const related = state.products.filter(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo').slice(0, 4);
-  const sub = state.products.find(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo' && x.stock > 0);
+  const sub = state.products.find(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo' && totalStock(x) > 0);
   return (
     <>
       <div className="sf-product">
@@ -126,19 +185,29 @@ function ProductPage({ slug, add }) {
           <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>
             {tier?.tier ? <>{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s></> : <>{money(p.price, state.settings)} {p.compareAt > p.price && <s>{money(p.compareAt, state.settings)}</s>}</>}
           </div>
-          {tier && <>
-            <p className="sf-muted" style={{ marginBottom: 8 }}>{tier.discount.title}: entre más llevas, más ahorras (se suman todos los productos de la promo).</p>
-            <TierTable d={tier.discount} units={inCart + qty} />
-            {tier.next && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}
-          </>}
+          {(p0.options || []).filter(o => o.values.length).map(o => (
+            <div key={o.name} className="sf-opt">
+              <span>{o.name}: <b>{v?.options[o.name]}</b></span>
+              <div>{o.values.map(val => {
+                // Agotada = la combinación con lo demás que ya elegiste no tiene stock.
+                const want = { ...(v?.options || {}), [o.name]: val };
+                const exact = p0.variants.find(x => Object.entries(want).every(([k, w]) => x.options[k] === w));
+                const out = exact ? exact.stock <= 0 : p0.variants.filter(x => x.options[o.name] === val).every(x => x.stock <= 0);
+                return <button key={val} className={(v?.options[o.name] === val ? 'on' : '') + (out ? ' out' : '')} onClick={() => pick(o.name, val)} aria-pressed={v?.options[o.name] === val}>{val}</button>;
+              })}</div>
+            </div>
+          ))}
+          {tier && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={state.settings} />}
+          {tier?.next && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}
+          <LimitedEdition p={p0} />
           <p className="sf-lead" style={{ marginTop: 16 }}>{p.description}</p>
           <div className="sf-row" style={{ alignItems: 'center', marginBottom: 16 }}>
-            <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))}>−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)}>+</button></div>
-            <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p, qty)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
+            <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>
+            <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p0, qty, v?.id)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
           </div>
           {p.stock > 0 && p.stock < 10 && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>}
-          {p.stock > 9 && <p className="sf-muted">En stock · envío en 24-48 h</p>}
-          {p.stock <= 0 && sub && <p className="sf-muted">Este se agotó. Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
+          {p.stock > 0 && <DeliveryEstimate />}
+          {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
         </div>
       </div>
       <Reviews product={p} />
@@ -168,7 +237,7 @@ function CollectionPage({ id }) {
 function CartDrawer({ lines, setCart, close }) {
   const { state } = useStore();
   const S = state.settings;
-  const setQty = (id, q) => setCart(c => q <= 0 ? c.filter(i => i.productId !== id) : c.map(i => i.productId === id ? { ...i, qty: q } : i));
+  const setQty = (k, q) => setCart(c => q <= 0 ? c.filter(i => lineKey(i.productId, i.variantId) !== k) : c.map(i => lineKey(i.productId, i.variantId) === k ? { ...i, qty: q } : i));
   const pr = priceCart(state, lines, {});
   const after = pr.subtotal - pr.discount;
   const free = S.shipping?.freeFrom;
@@ -187,11 +256,11 @@ function CartDrawer({ lines, setCart, close }) {
         <div className="sf-drawer-items">
           {!lines.length && <p className="sf-muted" style={{ padding: '40px 0', textAlign: 'center' }}>Tu carrito está vacío.</p>}
           {lines.map(l => {
-            const off = pr.tierLines[l.p.id] || 0;
+            const off = pr.tierLines[l.key] || 0;
             return (
-              <div key={l.productId} className="sf-line">
+              <div key={l.key} className="sf-line">
                 <img src={l.p.image} alt="" />
-                <div><div style={{ fontWeight: 600, fontSize: 14 }}>{l.p.title}</div><div className="sf-qty" style={{ marginTop: 6 }}><button onClick={() => setQty(l.productId, l.qty - 1)} aria-label="Quitar uno">−</button><span>{l.qty}</span><button onClick={() => setQty(l.productId, l.qty + 1)} aria-label="Agregar uno">+</button></div></div>
+                <div><div style={{ fontWeight: 600, fontSize: 14 }}>{l.p.title}</div><div className="sf-qty" style={{ marginTop: 6 }}><button onClick={() => setQty(l.key, l.qty - 1)} aria-label="Quitar uno">−</button><span>{l.qty}</span><button onClick={() => setQty(l.key, l.qty + 1)} aria-label="Agregar uno">+</button></div></div>
                 <div className="r"><b>{money(l.p.price * l.qty - off, S)}</b>{off > 0 && <div><s className="sf-muted" style={{ fontSize: 12 }}>{money(l.p.price * l.qty, S)}</s></div>}</div>
               </div>
             );
@@ -260,7 +329,7 @@ function Checkout({ lines, onDone }) {
     mutate(st => {
       const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
       createOrder(st, {
-        contactId: c.id, items: lines.map(l => ({ productId: l.p.id, qty: l.qty })), department: f.department, city: f.city, address: f.address,
+        contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address,
         paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: f.notes, utm,
       });
     });
@@ -300,7 +369,7 @@ function Checkout({ lines, onDone }) {
         {ck.trustText && <p className="sf-trust">{ck.trustText}</p>}
       </div>
       <div className="sf-box">
-        {lines.map(l => <div key={l.productId} className="sf-line"><img src={l.p.image} alt="" /><div style={{ fontSize: 14 }}>{l.p.title} × {l.qty}</div><b>{money(l.p.price * l.qty - (pr.tierLines[l.p.id] || 0), S)}</b></div>)}
+        {lines.map(l => <div key={l.key} className="sf-line"><img src={l.p.image} alt="" /><div style={{ fontSize: 14 }}>{l.p.title} × {l.qty}</div><b>{money(l.p.price * l.qty - (pr.tierLines[l.key] || 0), S)}</b></div>)}
         <div className="sf-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" value={f.code} onChange={set('code')} /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={() => setCode(f.code.trim())}>Aplicar</button></div>
         {code && pr.codeError && <p className="sf-err">{pr.codeError}</p>}
         {code && pr.code && <p className="sf-ok" style={{ fontSize: 13 }}>Código {pr.code.code} aplicado</p>}

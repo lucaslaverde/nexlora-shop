@@ -2,7 +2,7 @@
 // Los eventos mueven pipelines, disparan automatizaciones y alimentan la medición.
 // Todas las funciones reciben `st` (la copia mutable que entrega `mutate`) y la modifican.
 import { uid } from '../seed.js';
-import { priceCart, orderRisk, norm } from '../commerce/pricing.js';
+import { priceCart, orderRisk, norm, resolveLine } from '../commerce/pricing.js';
 
 export const EVENT_LABELS = {
   lead_creado: 'Nuevo contacto', juego_jugado: 'Jugó', premio_entregado: 'Recibió premio', chat_recibido: 'Escribió',
@@ -120,19 +120,28 @@ const varsFor = (st, contactId, ctx = {}) => {
 // ---------- Pedidos ----------
 // Crear un pedido desde CUALQUIER canal (web, chat, tarea de pago) pasa por aquí.
 export function createOrder(st, { contactId, items, department, city, address, paymentMethod, channel, code, notes, paid = false, utm = null }) {
-  const lines = items.map(i => ({ p: st.products.find(p => p.id === i.productId), qty: i.qty })).filter(l => l.p);
+  const lines = items.map(i => resolveLine(st, i)).filter(Boolean);
   const pr = priceCart(st, lines, { code, department, contactId });
   const number = Math.max(1000, ...st.orders.map(o => o.number)) + 1;
   const isCod = paymentMethod === 'contraentrega';
   const order = {
     id: uid('o'), number, customerId: contactId,
-    items: lines.map(l => ({ productId: l.p.id, title: l.p.title, price: l.p.price, qty: l.qty, image: l.p.image, tierOff: pr.tierLines[l.p.id] || 0 })),
+    items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, title: l.p.title, price: l.p.price, qty: l.qty, image: l.p.image, tierOff: pr.tierLines[l.key] || 0 })),
     subtotal: pr.subtotal, shipping: pr.shipping, discount: pr.discount, tierDiscount: pr.tierDiscount, codeDiscount: pr.codeDiscount, total: pr.total,
     payment: paid ? 'pagado' : 'pendiente', fulfillment: 'sin preparar', channel, createdAt: new Date().toISOString(),
     department, city, address, paymentMethod, codStatus: isCod ? 'por-confirmar' : null, code: pr.code?.code || '', notes: notes || '', utm,
   };
   st.orders.push(order);
-  for (const l of lines) l.p.stock = Math.max(0, l.p.stock - l.qty);
+  // Descuenta inventario de la variante (y deja el total del producto sincronizado).
+  for (const l of lines) {
+    const prod = st.products.find(x => x.id === l.p.id);
+    if (!prod) continue;
+    if (l.p.variantId) {
+      const v = prod.variants.find(x => x.id === l.p.variantId);
+      if (v) v.stock = Math.max(0, v.stock - l.qty);
+      prod.stock = prod.variants.reduce((s, x) => s + (Number(x.stock) || 0), 0);
+    } else prod.stock = Math.max(0, prod.stock - l.qty);
+  }
   if (pr.code) { const d = st.discounts.find(x => x.id === pr.code.id); if (d) d.uses++; }
   for (const t of pr.tierInfo) if (t.tier) t.discount.uses = (t.discount.uses || 0) + 1;
   onOrderCreated(st, order);

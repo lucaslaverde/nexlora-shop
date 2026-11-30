@@ -5,7 +5,7 @@ import { runDue } from './crm/engine.js';
 import { seedSegments, seedCampaigns } from './crm/segments.js';
 
 // v3: datos de prueba de la fase 3 (la demo arranca completa aunque el navegador tenga datos viejos).
-const KEY = 'nexlora-shop-v3';
+const KEY = 'nexlora-shop-v4';
 
 export function initialState() {
   const pages = [...seed.seedPages, s2.seedLaunchPage].map(p => ({

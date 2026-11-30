@@ -50,3 +50,42 @@
 .sf-upsell img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
 .sf-upsell div { display: grid; font-size: 13px; } .sf-upsell small { color: var(--sf-muted); } .sf-upsell span { color: var(--sf-primary); font-weight: 600; }
 .sf-upsell button { background: var(--sf-primary); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font: 600 13px var(--sf-bfont); cursor: pointer; }
+
+/* ---- Fase 4b: variantes, precios por cantidad, entrega, edición limitada (capturas Devier/Notions) ---- */
+.sf-announce.on { background: #1f8a4c; font-weight: 600; }
+.sf-opt { margin: 0 0 14px; }
+.sf-opt > span { display: block; font-size: 13px; color: var(--sf-muted); margin-bottom: 7px; }
+.sf-opt > span b { color: var(--sf-text); }
+.sf-opt > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.sf-opt button { border: 1.5px solid rgba(0,0,0,.15); background: var(--sf-surface); color: var(--sf-text); border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 14px; cursor: pointer; transition: border-color .15s, background .15s; }
+.sf-opt button:hover { border-color: var(--sf-primary); }
+.sf-opt button.on { border-color: var(--sf-primary); background: var(--sf-primary); color: #fff; }
+.sf-opt button.out { opacity: .45; text-decoration: line-through; }
+.sf-var-hint { font-size: 12px; color: var(--sf-muted); margin-top: 2px; }
+
+.sf-tierbox { border: 1px solid rgba(0,0,0,.1); border-radius: var(--sf-radius); overflow: hidden; margin: 14px 0; background: var(--sf-surface); }
+.sf-tierbox-h { padding: 10px 14px; font-weight: 700; font-size: 14px; background: rgba(0,0,0,.04); }
+.sf-tierrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(0,0,0,.06); font-size: 14px; }
+.sf-tierrow em { font-style: normal; color: #1f8a4c; font-weight: 700; margin-right: 6px; font-size: 13px; }
+.sf-tierrow.on { background: color-mix(in srgb, var(--sf-primary) 10%, transparent); box-shadow: inset 3px 0 0 var(--sf-primary); font-weight: 600; }
+.sf-tierbox-note { margin: 0; padding: 9px 14px; font-size: 13px; border-top: 1px solid rgba(0,0,0,.06); color: #1f8a4c; font-weight: 600; }
+
+.sf-eta { border: 1px solid rgba(0,0,0,.1); border-radius: var(--sf-radius); padding: 12px 14px; margin: 14px 0; font-size: 14px; background: var(--sf-surface); }
+.sf-eta p { margin: 0; }
+.sf-eta-line { display: flex; align-items: flex-start; margin-top: 12px; }
+.sf-eta-line > div { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; font-size: 12px; font-weight: 600; text-align: center; min-width: 76px; }
+.sf-eta-line > div > span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--sf-primary) 14%, transparent); font-size: 15px; }
+.sf-eta-line > div > small { color: var(--sf-muted); font-weight: 400; }
+.sf-eta-line > i { flex: 1; height: 2px; background: rgba(0,0,0,.14); margin-top: 16px; }
+
+.sf-limited { border: 1px dashed var(--sf-primary); border-radius: var(--sf-radius); padding: 12px 14px; margin: 14px 0; display: grid; gap: 4px; }
+.sf-limited-k { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: var(--sf-primary); }
+.sf-limited-s { font-size: 13px; color: var(--sf-muted); }
+.sf-limited-n { font-family: var(--sf-hfont); font-size: 26px; font-weight: 800; color: var(--sf-text); }
+.sf-limited-bar { height: 6px; border-radius: 3px; background: rgba(0,0,0,.08); overflow: hidden; }
+.sf-limited-bar > i { display: block; height: 100%; background: var(--sf-primary); }
+
+.gm-teaser { position: fixed; left: 16px; bottom: 16px; z-index: 90; display: flex; align-items: center; font-family: var(--sf-bfont); animation: gmTz .4s ease-out; }
+.gm-teaser-open { background: var(--sf-accent, #e0452b); color: #fff; border: 0; border-radius: 999px 0 0 999px; padding: 11px 16px; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.gm-teaser-x { background: #222; color: #fff; border: 0; border-radius: 0 999px 999px 0; padding: 11px 12px; cursor: pointer; font-size: 15px; line-height: 1; }
+@keyframes gmTz { from { transform: translateY(20px); opacity: 0; } }
