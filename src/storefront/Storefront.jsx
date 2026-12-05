@@ -76,7 +76,7 @@ export default function Storefront({ path, preview }) {
 
   return (
     <ShopCtx.Provider value={shop}>
-      <div className="sf" style={themeVars(state.theme)}>
+      <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={themeVars(state.theme)}>
         {body}
         {drawer && <CartDrawer lines={lines} setCart={setCart} close={() => setDrawer(false)} />}
         {toast && <div className="sf-toast">{toast}</div>}

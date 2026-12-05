@@ -113,7 +113,7 @@ export function ProductCard({ p }) {
       <a href={'#/tienda/producto/' + p.slug} className="sf-card-title">{p.title}</a>
       <Stars productId={p.id} small />
       {tier ? (
-        <div className="sf-price">{from}{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s>
+        <div className="sf-price">{from}{money(tier.price, state.settings)} {tier.tier ? <s>{money(p.price, state.settings)}</s> : p.compareAt > p.price && <s>{money(p.compareAt, state.settings)}</s>}
           <div className="sf-tier-hint">Lleva {tier.discount.tiers[tier.discount.tiers.length - 1].qty}+ y paga {tier.best}% menos</div></div>
       ) : (
         <div className="sf-price">{from}{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>

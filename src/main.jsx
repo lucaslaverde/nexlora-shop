@@ -9,6 +9,7 @@ import './storefront/landing.css';
 import './storefront/phase4.css';
 import './admin/phase4.css';
 import './admin/phase3-admin.css';
+import './glass.css';
 
 createRoot(document.getElementById('root')).render(
   <StoreProvider><App /></StoreProvider>

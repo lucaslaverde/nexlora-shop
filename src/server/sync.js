@@ -8,6 +8,7 @@
 import { sb } from './client.js';
 import { ensureContact, log, addTag, moveDeal, onOrderCreated } from '../crm/engine.js';
 import { uid } from '../seed.js';
+import { currentShopId, setCurrentShopId } from '../stores/registry.js';
 
 const stockKey = (p, v) => p + (v ? '::' + v : '');
 
@@ -80,10 +81,11 @@ export class Sync {
     const c = await sb();
     const session = await this.session();
     if (!session) return { needLogin: true };
-    const { data: shops, error } = await c.from('shops').select('*').order('created_at').limit(1);
+    // Todas las tiendas del dueño: se abre la última que usó y se cambia sin cerrar sesión.
+    const { data: shops, error } = await c.from('shops').select('*').order('created_at');
     if (error) throw error;
     if (!shops.length) return { noShop: true, email: session.user.email };
-    const shop = shops[0]; this.shop = shop;
+    const shop = shops.find(x => x.id === currentShopId()) || shops[0]; this.shop = shop; setCurrentShopId(shop.id);
     const [{ data: adm, error: e1 }, rows, inv] = await Promise.all([
       c.from('shop_admin').select('data, version').eq('shop_id', shop.id).single(),
       all(() => c.from('records').select('data').eq('shop_id', shop.id).eq('kind', 'orders').order('created_at')),
@@ -95,7 +97,7 @@ export class Sync {
     applyStock(st, stock);
     this.version = adm.version;
     this.last = { admin: JSON.stringify(adminDoc(st)), pub: '', inv: inventoryOf(st), orders: new Map(st.orders.map(o => [o.id, JSON.stringify(o)])) };
-    return { shop, state: st, email: session.user.email };
+    return { shop, shops, state: st, email: session.user.email };
   }
 
   async create({ slug, name, state }) {

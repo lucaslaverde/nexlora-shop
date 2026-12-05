@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { useStore, initialState } from '../store.jsx';
 import { sb, errText, setOwnerWanted } from './client.js';
 import { Sync } from './sync.js';
+import { setCurrentShopId } from '../stores/registry.js';
+import { popkidsState } from '../stores/popkids.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -91,10 +93,11 @@ function Setup() {
       if (slug.length < 2) throw new Error('Escribe un nombre para la tienda.');
       let st;
       if (f.start === 'demo') { st = structuredClone(state); st.settings.storeName = f.name; }
+      else if (f.start === 'popkids') { st = popkidsState(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v4') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
-      await new Sync().create({ slug, name: f.name, state: st });
-      server.reload();
+      const id = await new Sync().create({ slug, name: f.name, state: st });
+      setCurrentShopId(id); location.hash = '#/'; location.reload();
     } catch (e2) { setMsg('⚠️ ' + errText(e2)); }
     setBusy(false);
   };
@@ -109,12 +112,13 @@ function Setup() {
         <fieldset className="gate-radio">
           <label><input type="radio" checked={f.start === 'vacia'} onChange={() => setF({ ...f, start: 'vacia' })} /> Empezar vacía (con el diseño y las automatizaciones listas)</label>
           {hasLocal && <label><input type="radio" checked={f.start === 'navegador'} onChange={() => setF({ ...f, start: 'navegador' })} /> Subir lo que armé en este navegador (modo demo)</label>}
+          <label><input type="radio" checked={f.start === 'popkids'} onChange={() => setF({ ...f, start: 'popkids' })} /> Plantilla POP KIDS (juguetes, estilo vidrio)</label>
           <label><input type="radio" checked={f.start === 'demo'} onChange={() => setF({ ...f, start: 'demo' })} /> Con los datos de prueba de Café Aurora</label>
         </fieldset>
         {msg && <p className="ai-err">{msg}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Creando…' : 'Crear tienda'}</button>
       </form>
-      <div className="gate-links"><button onClick={async () => { await (await sb()).auth.signOut(); server.reload(); }}>Cerrar sesión</button></div>
+      <div className="gate-links">{server.shop && <button onClick={server.cancelNew}>← Volver a {server.shop.name}</button>}<button onClick={async () => { await (await sb()).auth.signOut(); server.reload(); }}>Cerrar sesión</button></div>
     </Frame>
   );
 }

@@ -21,6 +21,7 @@ import Automations from './admin/Automations.jsx';
 import Games from './admin/Games.jsx';
 import Assistant from './admin/Assistant.jsx';
 import ServerGate from './server/ServerGate.jsx';
+import StoreSwitcher from './stores/StoreSwitcher.jsx';
 
 export function useHash() {
   const [h, setH] = useState(() => location.hash.slice(1) || '/');
@@ -112,7 +113,7 @@ function AdminShell({ path }) {
         </div>
       </header>
       <aside className={'sidebar' + (menu ? ' open' : '')}>
-        <div className="store-pill"><b>{state.settings.storeName}</b><span>{server.mode === 'owner' ? (server.error ? '⚠️ sin guardar' : server.saving ? 'Guardando…' : '● Guardado en el servidor') : 'Modo demo · este navegador'}</span></div>
+        <StoreSwitcher />
         <nav>
           {NAV.map((n, i) => n.sep ? <div key={i} className="nav-sep">{n.sep}</div> : (
             <React.Fragment key={n.to}>

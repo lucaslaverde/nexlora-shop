@@ -1,13 +1,28 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
+import { currentStore, storageKey } from './stores/registry.js';
+import { popkidsState } from './stores/popkids.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
 import { runDue } from './crm/engine.js';
 import { seedSegments, seedCampaigns } from './crm/segments.js';
 
 // v3: datos de prueba de la fase 3 (la demo arranca completa aunque el navegador tenga datos viejos).
-const KEY = 'nexlora-shop-v4';
+const BASE_KEY = 'nexlora-shop-v4';
+// Varias tiendas: cada una guarda sus datos con su propia clave.
+const STORE = currentStore();
+const KEY = storageKey(BASE_KEY, STORE.id);
+export function templateState(template, name) {
+  const base = initialState();
+  if (template === 'popkids') return popkidsState(base);
+  if (template === 'vacia') {
+    for (const k of ['products', 'orders', 'customers', 'events', 'conversations', 'deals', 'tasks', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) base[k] = [];
+    base.discounts = []; base.games = base.games.map(g => ({ ...g, active: false }));
+    base.settings.storeName = name || 'Mi tienda';
+  }
+  return base;
+}
 
 export function initialState() {
   const pages = [...seed.seedPages, s2.seedLaunchPage].map(p => ({
@@ -59,7 +74,7 @@ function load() {
       return promoteScheduled(st);
     }
   } catch { /* sin almacenamiento */ }
-  return initialState();
+  return STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name);
 }
 
 // Publicación programada: si ya llegó la hora, la versión programada pasa a estar en vivo.
@@ -104,7 +119,7 @@ export function StoreProvider({ children }) {
         if (r.needLogin) return setSrv(x => ({ ...x, status: 'login' }));
         if (r.noShop) return setSrv(x => ({ ...x, status: 'setup', email: r.email }));
         setState(promoteScheduled(r.state));
-        setSrv(x => ({ ...x, status: 'ready', shop: r.shop, email: r.email }));
+        setSrv(x => ({ ...x, status: 'ready', shop: r.shop, shops: r.shops, email: r.email }));
       }).catch(e => !off && setSrv(x => ({ ...x, status: 'error', error: errText(e) })));
     }
     if (MODE === 'public') {
@@ -164,7 +179,7 @@ export function StoreProvider({ children }) {
 
   // mutate(fn): recibe una copia del estado y la modifica directamente.
   const mutate = useCallback(fn => setState(prev => { const next = structuredClone(prev); fn(next); return next; }), []);
-  const reset = useCallback(() => setState(initialState()), []);
+  const reset = useCallback(() => setState(STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name)), []);
   // Cada 30 s: avanza las automatizaciones cuyas esperas ya vencieron.
   useEffect(() => {
     const t = setInterval(() => setState(prev => {
@@ -181,7 +196,7 @@ export function StoreProvider({ children }) {
     }), 20000);
     return () => clearInterval(t);
   }, []);
-  const server = useMemo(() => ({ ...srv, reload: () => setReloadKey(k => k + 1), sync: sync.current }), [srv]);
+  const server = useMemo(() => ({ ...srv, reload: () => setReloadKey(k => k + 1), sync: sync.current, newShop: () => setSrv(x => ({ ...x, status: 'setup' })), cancelNew: () => setSrv(x => ({ ...x, status: 'ready' })) }), [srv]);
   const value = useMemo(() => ({ state, mutate, reset, setState, server }), [state, mutate, reset, server]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
