@@ -265,7 +265,7 @@ function AddSection({ onPick, close }) {
   );
 }
 
-function FieldInput({ f, value, onChange }) {
+export function FieldInput({ f, value, onChange }) {
   const { state } = useStore();
   switch (f.type) {
     case 'textarea': return <textarea className="input" rows={4} value={value || ''} onChange={e => onChange(e.target.value)} />;
@@ -289,7 +289,7 @@ function FieldInput({ f, value, onChange }) {
   }
 }
 
-function ItemsField({ f, items = [], onChange }) {
+export function ItemsField({ f, items = [], onChange }) {
   const [open, setOpen] = useState(0);
   const set = (i, k, v) => onChange(items.map((it, j) => j === i ? { ...it, [k]: v } : it));
   const mv = (i, d) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };

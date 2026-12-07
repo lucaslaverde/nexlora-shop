@@ -94,14 +94,14 @@ function Setup() {
       let st;
       if (f.start === 'demo') { st = structuredClone(state); st.settings.storeName = f.name; }
       else if (f.start === 'popkids') { st = popkidsState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v4') || 'null') || initialState(); st.settings.storeName = f.name; }
+      else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });
       setCurrentShopId(id); location.hash = '#/'; location.reload();
     } catch (e2) { setMsg('⚠️ ' + errText(e2)); }
     setBusy(false);
   };
-  const hasLocal = (() => { try { return !!localStorage.getItem('nexlora-shop-v4'); } catch { return false; } })();
+  const hasLocal = (() => { try { return !!localStorage.getItem('nexlora-shop-v5'); } catch { return false; } })();
   return (
     <Frame>
       <h2>Crea tu tienda</h2>

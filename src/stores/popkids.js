@@ -11,19 +11,21 @@ const hero = 'data:image/svg+xml;utf8,' + encodeURIComponent(
 const s = (type, settings) => ({ id: uid('s'), type, hidden: false, settings });
 const v = (id, options, price, stock, sku) => ({ id, options, price, compareAt: null, stock, sku, image: '' });
 
+const ph = (id, w = 900, h = 900) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&auto=format&q=75`;
 export const popProducts = [
-  { id: 'k1', title: 'Bloques magnéticos POP', slug: 'bloques-magneticos', price: 89000, compareAt: 109000, cost: 41000, sku: 'PK-BLO', stock: 0, status: 'activo', collection: 'juguetes', tags: ['didactico', '3+'], image: art('🧲', '#ffb3d1', '#9b5cff'), vendor: 'POP KIDS', description: 'Construyen casas, cohetes y lo que imaginen. Imanes seguros y bordes redondeados. Desde 3 años.',
-    options: [{ name: 'Piezas', values: ['32 piezas', '64 piezas'] }], variants: [v('k1a', { Piezas: '32 piezas' }, 89000, 18, 'PK-BLO-32'), v('k1b', { Piezas: '64 piezas' }, 149000, 7, 'PK-BLO-64')] },
-  { id: 'k2', title: 'Peluche Dino Pop', slug: 'dino-pop', price: 59000, compareAt: null, cost: 24000, sku: 'PK-DIN', stock: 0, status: 'activo', collection: 'juguetes', tags: ['peluche'], image: art('🦖', '#b8ffd9', '#2ec5ff'), vendor: 'POP KIDS', description: 'Suavecito, lavable y con sonrisa. Su mejor compañero para dormir.',
-    options: [{ name: 'Color', values: ['Verde', 'Morado'] }], variants: [v('k2a', { Color: 'Verde' }, 59000, 25, 'PK-DIN-V'), v('k2b', { Color: 'Morado' }, 59000, 4, 'PK-DIN-M')] },
-  { id: 'k3', title: 'Mochila Pop con nombre', slug: 'mochila-pop', price: 99000, compareAt: 119000, cost: 46000, sku: 'PK-MOC', stock: 0, status: 'activo', collection: 'accesorios', tags: ['colegio'], image: art('🎒', '#ffe27a', '#ff7a59'), vendor: 'POP KIDS', description: 'Liviana, impermeable y con el nombre bordado. Para el jardín y el colegio.',
-    options: [{ name: 'Color', values: ['Rosa', 'Azul', 'Amarillo'] }], variants: [v('k3a', { Color: 'Rosa' }, 99000, 12, 'PK-MOC-R'), v('k3b', { Color: 'Azul' }, 99000, 9, 'PK-MOC-A'), v('k3c', { Color: 'Amarillo' }, 99000, 0, 'PK-MOC-Y')] },
-  { id: 'k4', title: 'Kit de arte Arcoíris', slug: 'kit-arte', price: 69000, compareAt: null, cost: 30000, sku: 'PK-ART', stock: 30, status: 'activo', collection: 'juguetes', tags: ['creatividad'], image: art('🎨', '#ffd1f0', '#ffb347'), vendor: 'POP KIDS', description: 'Crayones, acuarelas y 40 hojas. Pinturas lavables y sin tóxicos.', limited: { enabled: true, total: 200, label: 'Edición Navidad' } },
-  { id: 'k5', title: 'Rompecabezas Selva 48 piezas', slug: 'rompecabezas-selva', price: 45000, compareAt: null, cost: 18000, sku: 'PK-ROM', stock: 40, status: 'activo', collection: 'juguetes', tags: ['didactico'], image: art('🧩', '#c9f7ff', '#7c5cff'), vendor: 'POP KIDS', description: 'Piezas gruesas fáciles de agarrar, con animales de la selva colombiana.' },
-  { id: 'k6', title: 'Pijama Estrellas', slug: 'pijama-estrellas', price: 75000, compareAt: 89000, cost: 33000, sku: 'PK-PIJ', stock: 0, status: 'activo', collection: 'ropa', tags: ['algodon'], image: art('⭐', '#cdd6ff', '#ff8fc7'), vendor: 'POP KIDS', description: 'Algodón suave que brilla en la oscuridad. Tallas 2 a 8.',
-    options: [{ name: 'Talla', values: ['2', '4', '6', '8'] }], variants: [v('k6a', { Talla: '2' }, 75000, 6, 'PK-PIJ-2'), v('k6b', { Talla: '4' }, 75000, 10, 'PK-PIJ-4'), v('k6c', { Talla: '6' }, 79000, 8, 'PK-PIJ-6'), v('k6d', { Talla: '8' }, 79000, 3, 'PK-PIJ-8')] },
-  { id: 'k7', title: 'Termo Pop 350 ml', slug: 'termo-pop', price: 49000, compareAt: null, cost: 19000, sku: 'PK-TER', stock: 55, status: 'activo', collection: 'accesorios', tags: ['colegio'], image: art('🥤', '#a6f0ff', '#5c8dff'), vendor: 'POP KIDS', description: 'No se riega, mantiene el frío 12 horas y tiene pitillo de silicona.' },
-  { id: 'k8', title: 'Burbujero Mágico', slug: 'burbujero', price: 35000, compareAt: null, cost: 12000, sku: 'PK-BUR', stock: 8, status: 'activo', collection: 'juguetes', tags: ['exterior'], image: art('🫧', '#e0ccff', '#7ef3d0'), vendor: 'POP KIDS', description: 'Cientos de burbujas por minuto. Incluye 2 recargas.' },
+  { id: 'k1', title: 'Bloques de construcción POP', slug: 'bloques-pop', price: 89000, compareAt: 109000, cost: 41000, sku: 'PK-BLO', stock: 0, status: 'activo', collection: 'juguetes', tags: ['didactico', '3+'], image: ph('1587654780291-39c9404d746b'), vendor: 'POP KIDS', description: 'Construyen casas, cohetes y lo que imaginen. Piezas grandes y seguras. Desde 3 años.',
+    options: [{ name: 'Piezas', values: ['120 piezas', '300 piezas'] }], variants: [v('k1a', { Piezas: '120 piezas' }, 89000, 18, 'PK-BLO-120'), v('k1b', { Piezas: '300 piezas' }, 149000, 7, 'PK-BLO-300')] },
+  { id: 'k2', title: 'Osito Pop de peluche', slug: 'osito-pop', price: 59000, compareAt: null, cost: 24000, sku: 'PK-OSO', stock: 0, status: 'activo', collection: 'juguetes', tags: ['peluche'], image: ph('1602734846297-9299fc2d4703'), vendor: 'POP KIDS', description: 'Suavecito, lavable y con moño. Su mejor compañero para dormir.',
+    options: [{ name: 'Tamaño', values: ['30 cm', '50 cm'] }], variants: [v('k2a', { Tamaño: '30 cm' }, 59000, 25, 'PK-OSO-30'), v('k2b', { Tamaño: '50 cm' }, 89000, 4, 'PK-OSO-50')] },
+  { id: 'k3', title: 'Carro clásico rojo', slug: 'carro-clasico', price: 79000, compareAt: 95000, cost: 36000, sku: 'PK-CAR', stock: 22, status: 'activo', collection: 'juguetes', tags: ['coleccion'], image: ph('1594787318286-3d835c1d207f'), vendor: 'POP KIDS', description: 'Metálico, con puertas que abren y ruedas de goma. Para jugar y para la repisa.' },
+  { id: 'k4', title: 'Kit de arte Arcoíris', slug: 'kit-arte', price: 69000, compareAt: null, cost: 30000, sku: 'PK-ART', stock: 30, status: 'activo', collection: 'juguetes', tags: ['creatividad'], image: ph('1503454537195-1dcabb73ffb9'), vendor: 'POP KIDS', description: 'Pinturas lavables, pinceles y 40 hojas. Sin tóxicos.', limited: { enabled: true, total: 200, label: 'Edición Navidad' } },
+  { id: 'k5', title: 'Torre de aros apilables', slug: 'torre-aros', price: 45000, compareAt: null, cost: 18000, sku: 'PK-TOR', stock: 40, status: 'activo', collection: 'bebe', tags: ['bebe', 'didactico'], image: ph('1618842676088-c4d48a6a7c9d'), vendor: 'POP KIDS', description: 'Madera con pintura a base de agua. Colores, tamaños y coordinación desde 1 año.' },
+  { id: 'k6', title: 'Pijama Osito', slug: 'pijama-osito', price: 75000, compareAt: 89000, cost: 33000, sku: 'PK-PIJ', stock: 0, status: 'activo', collection: 'ropa', tags: ['algodon'], image: ph('1522771930-78848d9293e8'), vendor: 'POP KIDS', description: 'Enterizo de algodón con capucha de orejitas. Tibio y suave.',
+    options: [{ name: 'Talla', values: ['0-6 m', '6-12 m', '12-24 m'] }], variants: [v('k6a', { Talla: '0-6 m' }, 75000, 6, 'PK-PIJ-06'), v('k6b', { Talla: '6-12 m' }, 75000, 10, 'PK-PIJ-12'), v('k6c', { Talla: '12-24 m' }, 79000, 3, 'PK-PIJ-24')] },
+  { id: 'k7', title: 'Set camiseta + gorrito', slug: 'set-camiseta-gorrito', price: 65000, compareAt: null, cost: 26000, sku: 'PK-SET', stock: 0, status: 'activo', collection: 'ropa', tags: ['regalo'], image: ph('1622290291468-a28f7a7dc6a8'), vendor: 'POP KIDS', description: 'Camiseta de algodón pima y gorrito tejido. Viene en caja de regalo.',
+    options: [{ name: 'Talla', values: ['2', '4', '6'] }], variants: [v('k7a', { Talla: '2' }, 65000, 12, 'PK-SET-2'), v('k7b', { Talla: '4' }, 65000, 9, 'PK-SET-4'), v('k7c', { Talla: '6' }, 69000, 0, 'PK-SET-6')] },
+  { id: 'k8', title: 'Tren de madera con estación', slug: 'tren-madera', price: 129000, compareAt: 149000, cost: 58000, sku: 'PK-TRE', stock: 8, status: 'activo', collection: 'juguetes', tags: ['madera'], image: ph('1596461404969-9ae70f2830c1'), vendor: 'POP KIDS', description: 'Vías, estación y vagones de madera. Se arma de mil formas.' },
+  { id: 'k9', title: 'Barquitos de madera x3', slug: 'barquitos', price: 55000, compareAt: null, cost: 21000, sku: 'PK-BAR', stock: 15, status: 'activo', collection: 'juguetes', tags: ['madera', 'baño'], image: ph('1560859251-d563a49c5e4a'), vendor: 'POP KIDS', description: 'Flotan en la tina y tienen velas de tela. Juego de 3.' },
 ];
 for (const p of popProducts) if (p.variants) p.stock = p.variants.reduce((a, x) => a + x.stock, 0);
 
@@ -35,18 +37,18 @@ export function popkidsState(base) {
   st.collections = [
     { id: 'juguetes', title: 'Juguetes', description: 'Para aprender jugando.' },
     { id: 'ropa', title: 'Ropa', description: 'Suave, cómoda y divertida.' },
-    { id: 'accesorios', title: 'Accesorios', description: 'Para el colegio y los paseos.' },
+    { id: 'bebe', title: 'Bebé', description: 'Para los más chiquitos.' },
   ];
   st.theme = { name: 'Pop Glass', primary: '#ff3d7f', accent: '#7c5cff', background: '#f7f3ff', surface: '#ffffff', text: '#1d1533', muted: '#6d6487', headingFont: 'Space Grotesk', bodyFont: 'Inter', radius: 24, buttonStyle: 'relleno', width: 1200, glass: true };
   st.settings.storeName = 'POP KIDS';
   st.discounts = [
-    { id: 'pk-combo', code: '', title: 'Arma tu combo POP', type: 'escalonado', automatic: true, active: true, collections: ['juguetes', 'ropa', 'accesorios'], tiers: [{ qty: 2, pct: 10 }, { qty: 3, pct: 15 }, { qty: 4, pct: 20 }], combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 },
+    { id: 'pk-combo', code: '', title: 'Arma tu combo POP', type: 'escalonado', automatic: true, active: true, collections: ['juguetes', 'ropa', 'bebe'], tiers: [{ qty: 2, pct: 10 }, { qty: 3, pct: 15 }, { qty: 4, pct: 20 }], combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 },
     { id: 'pk-hola', code: 'HOLAPOP', type: 'porcentaje', value: 10, minSubtotal: 0, uses: 0, limit: null, active: true },
   ];
   // Datos del CRM de la tienda de prueba: se empieza limpio, con algunos pedidos de ejemplo.
   for (const k of ['conversations', 'deals', 'tasks', 'events', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) st[k] = [];
   const cs = st.customers.slice(0, 6);
-  const picks = [['k1', 'k1a', 1], ['k2', 'k2a', 2], ['k3', 'k3b', 1], ['k6', 'k6b', 2], ['k4', null, 1], ['k7', null, 3]];
+  const picks = [['k1', 'k1a', 1], ['k2', 'k2a', 2], ['k3', null, 1], ['k6', 'k6b', 2], ['k4', null, 1], ['k8', null, 1]];
   st.orders = picks.map(([pid, vid, q], i) => {
     const p = st.products.find(x => x.id === pid); const vv = p.variants?.find(x => x.id === vid);
     const price = vv ? vv.price : p.price; const sub = price * q;
@@ -56,16 +58,22 @@ export function popkidsState(base) {
   });
   st.games = (st.games || []).slice(0, 1).map(g => ({ ...g, name: 'Ruleta POP', active: true, texts: { ...g.texts, title: '¡Gira y gana un regalo POP! 🎈', subtitle: 'Un premio para tu primera compra.' }, stats: { views: 0, plays: 0, leads: 0, wins: 0, redeemed: 0, revenue: 0 },
     prizes: [{ id: 'p1', label: '10 % OFF', kind: 'porcentaje', value: 10, weight: 40, color: '#ff3d7f' }, { id: 'p2', label: 'Envío gratis', kind: 'envio', value: 0, weight: 35, color: '#7c5cff' }, { id: 'p3', label: '15 % OFF', kind: 'porcentaje', value: 15, weight: 25, color: '#2ec5ff' }] }));
-  st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Inicio', link: '#/tienda' }, { label: 'Juguetes', link: '#/tienda/coleccion/juguetes' }, { label: 'Ropa', link: '#/tienda/coleccion/ropa' }, { label: 'Accesorios', link: '#/tienda/coleccion/accesorios' }] }];
+  st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Inicio', link: '#/tienda' }, { label: 'Juguetes', link: '#/tienda/coleccion/juguetes' }, { label: 'Ropa', link: '#/tienda/coleccion/ropa' }, { label: 'Bebé', link: '#/tienda/coleccion/bebe' }] }];
   const homeSecs = [
-    s('announcement', { text: 'Envío gratis desde $150.000 · Arma tu combo y ahorra hasta 20%', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
+    s('announcement', { text: 'Envío gratis desde $150.000 · Lleva 2 o más y ahorra hasta 20%', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
     s('header', { logo: 'POP KIDS', sticky: true }),
-    s('hero', { eyebrow: 'Nueva colección', title: 'Juguetes que hacen POP', subtitle: 'Diseños alegres, seguros y pensados para aprender jugando.', button: 'Ver juguetes', link: '#/tienda/coleccion/juguetes', button2: 'Ropa', link2: '#/tienda/coleccion/ropa', image: hero, align: 'centro', height: 'medio', overlay: 0 }),
-    s('featured', { title: 'Lo más pedido', subtitle: 'Lleva 2 o más y ahorra automáticamente', collection: 'todas', count: 8, columns: 4 }),
+    s('hero', { eyebrow: 'Colección Navidad', title: 'Juguetes que hacen POP', subtitle: 'Diseños alegres, seguros y pensados para aprender jugando.', button: 'Comprar juguetes', link: '#/tienda/coleccion/juguetes', button2: 'Ver ropa', link2: '#/tienda/coleccion/ropa', image: ph('1607453998774-d533f65dac99', 1800, 1000), align: 'centro', height: 'alto', overlay: 30 }),
+    s('collection-tiles', { title: 'Compra por categoría', items: [
+      { title: 'Juguetes', image: ph('1545558014-8692077e9b5c', 800, 1000), link: '#/tienda/coleccion/juguetes' },
+      { title: 'Ropa', image: ph('1471286174890-9c112ffca5b4', 800, 1000), link: '#/tienda/coleccion/ropa' },
+      { title: 'Bebé', image: ph('1515488042361-ee00e0ddd4e4', 800, 1000), link: '#/tienda/coleccion/bebe' },
+    ] }),
+    s('featured', { title: 'Lo más pedido', subtitle: 'Lleva 2 o más y el descuento se aplica solo', collection: 'todas', count: 8, columns: 4 }),
+    s('image-text', { image: ph('1544776193-352d25ca82cd', 1200, 900), title: 'Jugar también es aprender', text: 'Elegimos cada juguete pensando en la imaginación, la motricidad y la seguridad. Materiales sin tóxicos y bordes redondeados.', button: 'Ver juguetes didácticos', link: '#/tienda/coleccion/juguetes', side: 'izquierda' }),
     s('features', { title: '¿Por qué POP KIDS?', items: [{ icon: '🛡️', title: 'Materiales seguros', text: 'Sin tóxicos y con bordes redondeados.' }, { icon: '🚚', title: 'Envío a toda Colombia', text: 'En 1 a 3 días en ciudades principales.' }, { icon: '🎁', title: 'Listo para regalar', text: 'Empaque de regalo sin costo.' }] }),
-    s('faq', { title: 'Preguntas frecuentes', items: [{ q: '¿Puedo pagar contra entrega?', a: 'Sí, en la mayoría de ciudades.' }, { q: '¿Hacen cambios de talla?', a: 'Sí, dentro de los 30 días.' }] }),
+    s('faq', { title: 'Preguntas frecuentes', items: [{ q: '¿Puedo pagar contra entrega?', a: 'Sí, en la mayoría de ciudades.' }, { q: '¿Hacen cambios de talla?', a: 'Sí, dentro de los 30 días.' }, { q: '¿Envuelven para regalo?', a: 'Sí, sin costo. Escríbelo en las notas del pedido.' }] }),
     s('newsletter', { title: 'Únete al club POP', text: '10% en tu primera compra con el código HOLAPOP.', button: 'Quiero mi código' }),
-    s('footer', { text: 'POP KIDS · tienda de prueba creada con Nexlora Shop', columns: [{ title: 'Tienda', links: 'Juguetes, Ropa, Accesorios' }, { title: 'Ayuda', links: 'Envíos, Cambios, Contacto' }] }),
+    s('footer', { text: 'POP KIDS · tienda de prueba creada con Nexlora Shop', columns: [{ title: 'Tienda', links: 'Juguetes, Ropa, Bebé' }, { title: 'Ayuda', links: 'Envíos, Cambios, Contacto' }] }),
   ];
   const page = (id, title, slug, secs, seo) => ({ id, title, slug, kind: id === 'home' ? 'inicio' : 'pagina', seo, sections: secs, published: { sections: structuredClone(secs), at: new Date().toISOString() }, versions: [] });
   st.pages = [page('home', 'Inicio', '', homeSecs, { title: 'POP KIDS — juguetes que hacen POP', description: 'Juguetes, ropa y accesorios para niños.' })];

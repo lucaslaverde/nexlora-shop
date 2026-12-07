@@ -22,6 +22,7 @@ import Games from './admin/Games.jsx';
 import Assistant from './admin/Assistant.jsx';
 import ServerGate from './server/ServerGate.jsx';
 import StoreSwitcher from './stores/StoreSwitcher.jsx';
+import Sections from './admin/Sections.jsx';
 
 export function useHash() {
   const [h, setH] = useState(() => location.hash.slice(1) || '/');
@@ -46,7 +47,7 @@ const NAV = [
   { to: '/marketing', label: 'Campañas', icon: Megaphone },
   { to: '/juegos', label: 'Juegos y premios', icon: Gift },
   { sep: 'Canales de venta' },
-  { to: '/tienda-online', label: 'Tienda online', icon: Store, sub: [['/tienda-online/temas', 'Temas'], ['/tienda-online/paginas', 'Páginas'], ['/tienda-online/preferencias', 'Preferencias']] },
+  { to: '/tienda-online', label: 'Tienda online', icon: Store, sub: [['/tienda-online/secciones', 'Secciones de la página'], ['/tienda-online/temas', 'Temas'], ['/tienda-online/paginas', 'Páginas'], ['/tienda-online/preferencias', 'Preferencias']] },
   { to: '/asistente', label: 'Asistente de chat', icon: Bot },
   { sep: 'Más' },
   { to: '/comunidad', label: 'Comunidad de código', icon: Code2, badge: 'community', sub: [['/comunidad/enviar', 'Enviar código'], ['/comunidad/revision', 'Revisión del equipo']] },
@@ -86,7 +87,7 @@ function AdminShell({ path }) {
     case 'descuentos': page = <Discounts sub={seg[1]} />; break;
     case 'contenido': page = <Content sub={seg[1]} />; break;
     case 'analiticas': page = <Analytics sub={seg[1]} />; break;
-    case 'tienda-online': page = <OnlineStore sub={seg[1]} />; break;
+    case 'tienda-online': page = seg[1] === 'secciones' ? <Sections pageId={seg[2]} /> : <OnlineStore sub={seg[1]} />; break;
     case 'apps': page = <Apps sub={seg[1]} />; break;
     case 'comunidad': page = <Community sub={seg[1]} />; break;
     case 'conversaciones': page = <Inbox id={seg[1]} />; break;

@@ -221,6 +221,23 @@ function Newsletter() {
   );
 }
 
+// Colecciones con foto (como las tarjetas grandes de las tiendas modernas).
+function CollectionTiles({ s }) {
+  return (
+    <div className="sf-wrap">
+      <T k="title" as="h2" className="sf-h2" />
+      <div className="sf-tiles" style={{ '--cols': Math.min(4, s.items?.length || 3) }}>
+        {(s.items || []).map((it, i) => (
+          <a key={i} className="sf-tile" href={it.link || '#/tienda'}>
+            <Img src={it.image} alt={it.title} />
+            <span className="sf-tile-label">{it.title}<i>→</i></span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Gallery({ s }) {
   return (
     <div className="sf-wrap">
@@ -489,6 +506,7 @@ export const SECTIONS = {
     defaults: { title: 'La oferta termina en', text: 'No te lo pierdas.', date: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 16), button: 'Aprovechar', link: '#/tienda' },
   },
   cta: { name: 'Llamado a la acción', cat: 'Marketing', C: Cta, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'text' }, { key: 'button', label: 'Botón', type: 'text' }, { key: 'link', label: 'Enlace', type: 'link' }], defaults: { title: '¿Listo para empezar?', text: 'Compra hoy y recibe mañana.', button: 'Comprar', link: '#/tienda' } },
+  'collection-tiles': { name: 'Colecciones con foto', cat: 'Productos', C: CollectionTiles, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Tarjetas', type: 'items', sub: [{ key: 'title', label: 'Nombre' }, { key: 'image', label: 'Foto', type: 'image' }, { key: 'link', label: 'Enlace' }], blank: { title: 'Colección', image: 'https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=1000&fit=crop', link: '#/tienda' } }], defaults: { title: 'Compra por categoría', items: [{ title: 'Novedades', image: 'https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=1000&fit=crop', link: '#/tienda' }] } },
   gallery: { name: 'Galería', cat: 'Contenido', C: Gallery, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Imágenes', type: 'items', sub: [{ key: 'image', label: 'URL de imagen', type: 'image' }], blank: { image: 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=800&h=800&fit=crop' } }], defaults: { title: 'Galería', items: [{ image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800&h=800&fit=crop' }, { image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800&h=800&fit=crop' }, { image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=800&h=800&fit=crop' }] } },
   logos: { name: 'Logos / prensa', cat: 'Confianza', C: Logos, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Marcas', type: 'items', sub: [{ key: 'text', label: 'Nombre' }], blank: { text: 'Marca' } }], defaults: { title: 'Confían en nosotros', items: [{ text: 'Marca 1' }, { text: 'Marca 2' }, { text: 'Marca 3' }] } },
   'rich-text': { name: 'Texto enriquecido', cat: 'Contenido', C: RichText, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }], defaults: { title: 'Título', text: 'Escribe aquí tu contenido.', align: 'centro' } },

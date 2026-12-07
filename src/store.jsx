@@ -9,7 +9,7 @@ import { runDue } from './crm/engine.js';
 import { seedSegments, seedCampaigns } from './crm/segments.js';
 
 // v3: datos de prueba de la fase 3 (la demo arranca completa aunque el navegador tenga datos viejos).
-const BASE_KEY = 'nexlora-shop-v4';
+const BASE_KEY = 'nexlora-shop-v5';
 // Varias tiendas: cada una guarda sus datos con su propia clave.
 const STORE = currentStore();
 const KEY = storageKey(BASE_KEY, STORE.id);
@@ -96,6 +96,8 @@ const Ctx = createContext(null);
 
 // demo: este navegador · owner: panel guardado en el servidor · public: tienda de un cliente.
 const MODE = initialMode();
+// Dentro de la vista previa (iframe) nunca se guarda: así no pisa lo que se edita en el panel.
+const EMBED = (() => { try { return window.self !== window.top; } catch { return true; } })();
 
 export function StoreProvider({ children }) {
   const [state, setState] = useState(() => (MODE === 'demo' ? load() : initialState()));
@@ -103,7 +105,7 @@ export function StoreProvider({ children }) {
   const [reloadKey, setReloadKey] = useState(0);
   const sync = useRef(null);
   useEffect(() => {
-    if (MODE !== 'demo') return;
+    if (MODE !== 'demo' || EMBED) return;
     const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* lleno o bloqueado */ } }, 250);
     return () => clearTimeout(t);
   }, [state]);
@@ -135,7 +137,7 @@ export function StoreProvider({ children }) {
 
   // Dueño: guarda en el servidor 1,2 s después del último cambio.
   useEffect(() => {
-    if (MODE !== 'owner' || srv.status !== 'ready') return;
+    if (MODE !== 'owner' || srv.status !== 'ready' || EMBED) return;
     const t = setTimeout(() => {
       const s = sync.current;
       setSrv(x => ({ ...x, saving: true }));
@@ -150,7 +152,7 @@ export function StoreProvider({ children }) {
 
   // Dueño: cada 15 s trae pedidos nuevos, leads, reseñas y el stock real.
   useEffect(() => {
-    if (MODE !== 'owner' || srv.status !== 'ready') return;
+    if (MODE !== 'owner' || srv.status !== 'ready' || EMBED) return;
     const tick = async () => {
       const s = sync.current;
       if (s.saving || s.conflict) return;
