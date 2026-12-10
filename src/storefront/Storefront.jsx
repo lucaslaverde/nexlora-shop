@@ -4,6 +4,7 @@ import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/regi
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
+import { restockAt, restockText } from '../commerce/restock.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
@@ -158,6 +159,42 @@ function LimitedEdition({ p }) {
   );
 }
 
+// Agotado: dice cuándo vuelve (si hay una orden de compra en camino) y guarda a quien quiere que le avisen.
+function BackInStock({ p0, v }) {
+  const { state, mutate, server } = useStore();
+  const [f, setF] = useState({ name: '', phone: '' });
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState('');
+  const when = restockAt(state, p0.id, v?.id);
+  const what = p0.title + (v ? ' · ' + Object.values(v.options || {}).join(' / ') : '');
+  const tag = 'espera-' + p0.slug;
+  const send = e => {
+    e.preventDefault(); setErr('');
+    const phone = f.phone.trim();
+    const isMail = phone.includes('@');
+    if (!isMail && phone.replace(/\D/g, '').length < 10) return setErr('Escribe un celular de 10 dígitos o un correo.');
+    const ct = { name: f.name.trim() || 'Cliente', ...(isMail ? { email: phone } : { phone }) };
+    const message = `Quiere que le avisen cuando vuelva ${what}`;
+    if (server?.mode === 'public') { rpc('submit_inbox', { p_slug: publicSlug(), p_type: 'contacto', p_data: { ...ct, source: 'Avísame cuando vuelva', message, tag } }).then(() => setSent(true)).catch(x => setErr(x.message)); return; }
+    mutate(st => { const c = ensureContact(st, { ...ct, source: 'Avísame cuando vuelva' }); if (!c.tags.includes(tag)) c.tags.push(tag); log(st, 'contacto_web', c.id, { mensaje: message }); });
+    setSent(true);
+  };
+  return (
+    <div className="sf-restock">
+      <b>{when ? `Vuelve ${restockText(when)}` : 'Agotado por ahora'}</b>
+      <span>{when ? 'Ya viene en camino. Déjanos tu WhatsApp y te escribimos apenas llegue.' : 'Déjanos tu WhatsApp y te escribimos apenas vuelva.'}</span>
+      {sent ? <p className="sf-ok">Listo, te avisamos. 🙌</p> : (
+        <form onSubmit={send}>
+          <input className="sf-input" placeholder="Tu nombre" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} aria-label="Tu nombre" />
+          <input className="sf-input" placeholder="Celular o correo" required value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} aria-label="Celular o correo" />
+          <button className="sf-btn">Avísame</button>
+        </form>
+      )}
+      {err && <p className="sf-err">{err}</p>}
+    </div>
+  );
+}
+
 function ProductPage({ slug, add }) {
   const { state } = useStore();
   const shop = React.useContext(ShopCtx);
@@ -200,16 +237,17 @@ function ProductPage({ slug, add }) {
               })}</div>
             </div>
           ))}
-          {tier && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={state.settings} />}
-          {tier?.next && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}
+          {tier && p.stock > 0 && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={state.settings} />}
+          {tier?.next && p.stock > 0 && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}
           <LimitedEdition p={p0} />
           <p className="sf-lead" style={{ marginTop: 16 }}>{p.description}</p>
           <div className="sf-row" style={{ alignItems: 'center', marginBottom: 16 }}>
-            <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>
+            {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>}
             <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p0, qty, v?.id)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
           </div>
           {p.stock > 0 && p.stock < 10 && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>}
           {p.stock > 0 && <DeliveryEstimate />}
+          {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
           {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
         </div>
       </div>

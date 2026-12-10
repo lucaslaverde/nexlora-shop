@@ -181,3 +181,14 @@ td .input.num { margin-left: 6px; }
 .diff-card summary b { flex: 1; }
 .diff-card .diff { padding: 0 18px 18px; }
 @media (max-width: 760px) { .todo-grid { grid-template-columns: 1fr; } }
+
+/* Configuración → Servidor */
+.free-box { margin: 4px 0 12px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, #34c759 10%, transparent); border: 1px solid color-mix(in srgb, #34c759 30%, transparent); font-size: 13.5px; }
+.free-box p { margin: 4px 0 0; line-height: 1.5; }
+.setup-steps { gap: 12px !important; }
+.setup-steps li { line-height: 1.5; }
+.setup-steps .btn { margin-left: 6px; padding: 3px 10px; font-size: 12.5px; vertical-align: middle; }
+.setup-steps code { word-break: break-all; }
+.stars-sm { color: #ff9f0a; letter-spacing: 1px; font-size: 13px; }
+.rv-thumb { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; vertical-align: middle; margin-right: 8px; }
+.inbox-search { margin: 8px; width: calc(100% - 16px); }

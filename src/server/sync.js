@@ -1,3 +1,4 @@
+import { restockAt } from '../commerce/restock.js';
 // Sincronización del panel con la base de datos.
 // · Documento del panel (todo menos pedidos) → shop_admin, con control de versión.
 // · Pedidos → una fila por pedido (records), porque los clientes los crean desde la tienda.
@@ -36,13 +37,15 @@ export function applyStock(st, stock) {
 const sold = (st, pid) => st.orders.filter(o => o.payment === 'pagado' || o.codStatus === 'confirmado').reduce((s, o) => s + o.items.filter(i => i.productId === pid).reduce((a, i) => a + i.qty, 0), 0);
 
 // Lo que ve cualquier persona: nunca costos, clientes completos, códigos ni conversaciones.
+const totalOf = p => (p.variants?.length ? p.variants.reduce((a, v) => a + (v.stock || 0), 0) : p.stock || 0);
+
 export function publicDoc(st) {
   const { profit, ...settings } = st.settings;
   const recent = st.orders.filter(o => o.payment === 'pagado' && Date.now() - new Date(o.createdAt) <= 30 * 864e5).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
   return {
     settings, theme: st.theme, menus: st.menus, collections: st.collections, blog: st.blog || [], files: st.files || [],
     pages: st.pages.filter(p => p.published).map(p => ({ ...p, sections: p.published.sections, versions: [], scheduled: undefined, draftAb: undefined })),
-    products: st.products.filter(p => p.status === 'activo').map(({ cost, supplierId, ...p }) => ({ ...p, variants: p.variants?.map(({ cost: _c, ...v }) => v), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
+    products: st.products.filter(p => p.status === 'activo').map(({ cost, supplierId, ...p }) => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
     discounts: st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
     games: (st.games || []).filter(g => g.active).map(g => ({ ...g, stats: { views: 0, plays: 0, leads: 0, wins: 0, redeemed: 0, revenue: 0 } })),
     apps: st.apps, reviews: (st.reviews || []).filter(r => r.status === 'aprobada'),
@@ -215,6 +218,7 @@ export function ingest(st, { orders, inbox, stock }) {
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
     } else if (it.type === 'contacto') {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, source: it.source || 'Tienda online', marketing: !!it.marketing });
+      if (it.tag) addTag(st, c.id, String(it.tag).slice(0, 60));
       log(st, 'contacto_web', c.id, { mensaje: it.message });
     }
   }

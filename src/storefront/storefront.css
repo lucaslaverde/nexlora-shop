@@ -153,3 +153,11 @@
 .sf-codeframe { background: transparent; }
 .sf .sf-btn.sf-wa { background: #25d366; border-color: #25d366; color: #0b2e17; }
 .sf-trust { font-size: 13px; color: var(--sf-muted); text-align: center; margin: 4px 0 0; }
+
+/* Agotado: cuándo vuelve + «Avísame» */
+.sf-restock { margin: 4px 0 18px; padding: 14px 16px; border-radius: calc(var(--sf-radius) + 4px); background: color-mix(in srgb, var(--sf-primary) 8%, transparent); border: 1px solid color-mix(in srgb, var(--sf-primary) 22%, transparent); display: grid; gap: 6px; }
+.sf-restock > b { font-size: 15px; }
+.sf-restock > span { font-size: 13.5px; opacity: .8; }
+.sf-restock form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.sf-restock form .sf-input { flex: 1 1 140px; }
+.sf-restock form .sf-btn { flex: 0 0 auto; }

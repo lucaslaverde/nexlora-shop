@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Layers } from 'lucide-react';
+import { Plus, Trash2, Layers, Copy } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { Card, Badge, PageHead, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
@@ -68,8 +68,17 @@ function Codes() {
     setF(null);
   };
   const list = state.discounts.filter(d => !d.personal && d.type !== 'escalonado');
+  const withCode = c => state.orders.filter(o => o.code && o.code.toUpperCase() === c.toUpperCase() && o.payment !== 'cancelado');
+  const used = state.orders.filter(o => o.code && list.some(d => d.code.toUpperCase() === o.code.toUpperCase()));
+  const status = d => !d.active ? ['apagado', 'gray'] : d.endsAt && new Date(d.endsAt) < new Date() ? ['vencido', 'orange'] : d.limit && d.uses >= d.limit ? ['agotado', 'orange'] : ['activo', 'green'];
   return (
     <div className="stack">
+      <div className="stat-strip">
+        <div><span>Códigos activos</span><b>{list.filter(d => status(d)[0] === 'activo').length}</b></div>
+        <div><span>Pedidos con código</span><b>{used.length}</b><small>{state.orders.length ? Math.round(used.length / state.orders.length * 100) : 0} % de los pedidos</small></div>
+        <div><span>Ventas con código</span><b>{money(used.reduce((a, o) => a + o.total, 0), S)}</b></div>
+        <div><span>Descuento regalado</span><b>{money(used.reduce((a, o) => a + (o.codeDiscount || 0), 0), S)}</b></div>
+      </div>
       <div className="row end"><Btn variant="primary" icon={Plus} onClick={() => setF({ code: '', type: 'porcentaje', value: 10, minSubtotal: 0, limit: '', endsAt: '' })}>Crear código</Btn></div>
       {f && (
         <Card title="Nuevo código">
@@ -85,15 +94,16 @@ function Codes() {
         </Card>
       )}
       <Card pad={false}>
-        <table className="table"><thead><tr><th>Código</th><th>Descuento</th><th>Condición</th><th>Usos</th><th>Activo</th><th /></tr></thead>
+        {list.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Código</th><th>Estado</th><th>Descuento</th><th>Condición</th><th>Usos</th><th className="r">Ventas con el código</th><th>Activo</th><th /></tr></thead>
           <tbody>{list.map(d => (
             <tr key={d.id}>
-              <td><b className="mono">{d.code}</b></td><td>{label(d, S)}</td><td className="muted">{d.minSubtotal ? `Desde ${money(d.minSubtotal, S)}` : 'Sin mínimo'}{d.endsAt ? ` · vence ${fmtDate(d.endsAt)}` : ''}</td>
-              <td>{d.uses}{d.limit ? ` / ${d.limit}` : ''}</td>
+              <td><b className="mono">{d.code}</b> <button className="icon-btn" aria-label={`Copiar ${d.code}`} title="Copiar" onClick={() => navigator.clipboard?.writeText(d.code)}><Copy size={14} /></button></td><td><Badge tone={status(d)[1]}>{status(d)[0]}</Badge></td><td>{label(d, S)}</td><td className="muted">{d.minSubtotal ? `Desde ${money(d.minSubtotal, S)}` : 'Sin mínimo'}{d.endsAt ? ` · vence ${fmtDate(d.endsAt)}` : ''}</td>
+              <td>{d.uses}{d.limit ? <><span className="muted"> / {d.limit}</span><div className="mini-bar"><i style={{ width: Math.min(100, d.uses / d.limit * 100) + '%' }} /></div></> : ''}</td>
+              <td className="r">{(() => { const os = withCode(d.code); return os.length ? <><b>{money(os.reduce((a, o) => a + o.total, 0), S)}</b><div className="muted sm">{os.length} pedidos</div></> : <span className="muted">—</span>; })()}</td>
               <td><Toggle checked={d.active} onChange={v => mutate(st => { st.discounts.find(x => x.id === d.id).active = v; })} /></td>
               <td className="r"><button className="icon-btn" aria-label="Eliminar" onClick={() => mutate(st => { st.discounts = st.discounts.filter(x => x.id !== d.id); })}><Trash2 size={16} /></button></td>
             </tr>
-          ))}</tbody></table>
+          ))}</tbody></table></div> : <Empty title="Todavía no hay códigos" text="Crea uno para campañas, influenciadores o clientes que vuelven." />}
       </Card>
     </div>
   );

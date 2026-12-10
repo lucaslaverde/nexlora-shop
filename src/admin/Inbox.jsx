@@ -13,8 +13,11 @@ const CH = { whatsapp: { icon: MessageCircle, label: 'WhatsApp' }, instagram: { 
 export default function Inbox({ id }) {
   const { state, mutate } = useStore();
   const [filter, setFilter] = useState('todas');
+  const [q, setQ] = useState('');
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const convs = [...(state.conversations || [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .filter(c => filter === 'todas' || (filter === 'sugerencias' ? c.messages.some(m => m.from === 'sugerencia') : filter === 'humano' ? c.status === 'humano' : c.channel === filter));
+    .filter(c => filter === 'todas' || (filter === 'sugerencias' ? c.messages.some(m => m.from === 'sugerencia') : filter === 'humano' ? c.status === 'humano' : filter === 'sinleer' ? c.unread > 0 : c.channel === filter))
+    .filter(c => !q || norm([state.customers.find(x => x.id === c.contactId)?.name, ...c.messages.map(m => m.text)].join(' ')).includes(norm(q)));
   const sel = (state.conversations || []).find(c => c.id === id) || convs[0];
   const pending = (state.conversations || []).filter(c => c.messages.some(m => m.from === 'sugerencia')).length;
   const mode = assistantMode(state);
@@ -22,9 +25,10 @@ export default function Inbox({ id }) {
     <div className="page wide">
       <PageHead title="Conversaciones" subtitle={`WhatsApp, Instagram y el chat de la tienda en un solo lugar. Asistente ${state.settings.assistant?.name}: ${mode === 'automatico' ? 'responde solo' : 'sugiere y tú apruebas'}.`}
         actions={<a className="btn" href="#/asistente"><Bot size={16} />Configurar asistente</a>} />
-      <Tabs value={filter} onChange={setFilter} tabs={[{ id: 'todas', label: 'Todas' }, { id: 'sugerencias', label: 'Por aprobar', count: pending }, { id: 'humano', label: 'Con asesor' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'instagram', label: 'Instagram' }, { id: 'web', label: 'Web' }]} />
+      <Tabs value={filter} onChange={setFilter} tabs={[{ id: 'todas', label: 'Todas' }, { id: 'sinleer', label: 'Sin leer', count: (state.conversations || []).filter(c => c.unread > 0).length }, { id: 'sugerencias', label: 'Por aprobar', count: pending }, { id: 'humano', label: 'Con asesor' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'instagram', label: 'Instagram' }, { id: 'web', label: 'Web' }]} />
       <div className="inbox">
         <div className="inbox-list">
+          <input className="input inbox-search" type="search" placeholder="Buscar persona o mensaje" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar conversaciones" />
           {convs.map(c => {
             const ct = state.customers.find(x => x.id === c.contactId); const last = c.messages[c.messages.length - 1]; const I = CH[c.channel]?.icon || MessageCircle;
             return (

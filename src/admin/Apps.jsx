@@ -101,10 +101,7 @@ function AppSettings({ a }) {
       </div>}
       {a.id === 'reviews' && <>
         <div className="row between setting-row"><div><b>Aprobar antes de publicar</b><p className="muted sm">Recomendado: así nada falso o grosero sale en tu tienda.</p></div><Toggle checked={cfg.moderate !== false} onChange={v => set('moderate', v)} /></div>
-        {reviews.length ? <table className="table"><tbody>{reviews.map(r => (
-          <tr key={r.id}><td>{'★'.repeat(r.stars)}<span className="muted">{'★'.repeat(5 - r.stars)}</span></td><td><b>{r.name}</b> · {state.products.find(p => p.id === r.productId)?.title}<div className="sm">{r.text}</div><div className="muted sm">{fmtDate(r.at)}</div></td>
-            <td className="r">{r.status === 'pendiente' ? <div className="row end"><Btn onClick={() => mutate(st => { st.reviews.find(x => x.id === r.id).status = 'aprobada'; })}>Aprobar</Btn><Btn variant="danger" onClick={() => mutate(st => { st.reviews = st.reviews.filter(x => x.id !== r.id); })}>Borrar</Btn></div> : <Badge tone="green">publicada</Badge>}</td></tr>
-        ))}</tbody></table> : <p className="muted sm">Aún no hay reseñas. Cuando un cliente opine en la ficha de un producto, aparece aquí para aprobarla.</p>}
+        <ReviewsAdmin />
       </>}
     </Card>
   );
@@ -115,6 +112,45 @@ function External() {
     <div className="stack">
       <Card><p className="muted sm" style={{ margin: 0 }}>Estas conexiones necesitan cuentas y claves de terceros, así que se activan cuando Nexlora tenga servidor propio (las claves nunca van en el navegador).</p></Card>
       <div className="apps">{EXTERNAL.map(a => <AppCard key={a.name} a={a}><div className="row between"><span className="muted sm">{a.cat}</span><Badge tone="purple">Próximamente</Badge></div></AppCard>)}</div>
+    </div>
+  );
+}
+
+// Reseñas: resumen, filtros (estado, estrellas, producto, texto) y aprobar en bloque.
+function ReviewsAdmin() {
+  const { state, mutate } = useStore();
+  const all = state.reviews || [];
+  const pend = all.filter(r => r.status === 'pendiente');
+  const [st, setSt] = useState(pend.length ? 'pendiente' : 'todas');
+  const [stars, setStars] = useState(0);
+  const [pid, setPid] = useState('');
+  const [q, setQ] = useState('');
+  const pub = all.filter(r => r.status === 'aprobada');
+  const avg = pub.length ? pub.reduce((a, r) => a + r.stars, 0) / pub.length : 0;
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const prod = id => state.products.find(p => p.id === id);
+  const list = all.filter(r => (st === 'todas' || r.status === st) && (!stars || r.stars === stars) && (!pid || r.productId === pid) && (!q || norm(r.name + ' ' + r.text + ' ' + prod(r.productId)?.title).includes(norm(q))));
+  if (!all.length) return <p className="muted sm">Aún no hay reseñas. Cuando un cliente opine en la ficha de un producto, aparece aquí para aprobarla.</p>;
+  const approve = ids => mutate(s => s.reviews.forEach(r => { if (ids.includes(r.id)) r.status = 'aprobada'; }));
+  return (
+    <div className="stack" style={{ marginTop: 12 }}>
+      <div className="stat-strip">
+        <div><span>Calificación</span><b>{avg.toFixed(1)} <span className="stars-sm">{'★'.repeat(Math.round(avg))}</span></b><small>{pub.length} publicadas</small></div>
+        <div><span>Por aprobar</span><b>{pend.length}</b></div>
+        {[5, 4, 3].map(n => <div key={n}><span>{n} estrellas</span><b>{pub.filter(r => r.stars === n).length}</b><div className="mini-bar"><i style={{ width: (pub.length ? pub.filter(r => r.stars === n).length / pub.length * 100 : 0) + '%' }} /></div></div>)}
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <div className="ios-seg">{[['pendiente', `Por aprobar (${pend.length})`], ['aprobada', 'Publicadas'], ['todas', 'Todas']].map(([k, l]) => <button key={k} className={st === k ? 'on' : ''} onClick={() => setSt(k)}>{l}</button>)}</div>
+        <div className="ios-seg">{[0, 5, 4, 3, 2, 1].map(n => <button key={n} className={stars === n ? 'on' : ''} onClick={() => setStars(n)}>{n ? n + '★' : 'Todas'}</button>)}</div>
+        <select className="input" style={{ maxWidth: 240 }} value={pid} onChange={e => setPid(e.target.value)} aria-label="Producto"><option value="">Todos los productos</option>{[...new Set(all.map(r => r.productId))].map(id => <option key={id} value={id}>{prod(id)?.title || id}</option>)}</select>
+        <input className="input" style={{ maxWidth: 220 }} placeholder="Buscar en reseñas" value={q} onChange={e => setQ(e.target.value)} />
+        {list.some(r => r.status === 'pendiente') && <Btn variant="primary" onClick={() => approve(list.filter(r => r.status === 'pendiente').map(r => r.id))}>Aprobar todas ({list.filter(r => r.status === 'pendiente').length})</Btn>}
+      </div>
+      {list.length ? <table className="table"><tbody>{list.map(r => (
+        <tr key={r.id}><td style={{ whiteSpace: 'nowrap' }}><span className="stars-sm">{'★'.repeat(r.stars)}</span><span className="muted">{'★'.repeat(5 - r.stars)}</span></td>
+          <td>{prod(r.productId)?.image && <img className="rv-thumb" src={prod(r.productId).image} alt="" loading="lazy" />}<b>{r.name}</b> · {prod(r.productId)?.title}<div className="sm">{r.text}</div><div className="muted sm">{fmtDate(r.at)}</div></td>
+          <td className="r">{r.status === 'pendiente' ? <div className="row end"><Btn onClick={() => approve([r.id])}>Aprobar</Btn><Btn variant="danger" onClick={() => mutate(s => { s.reviews = s.reviews.filter(x => x.id !== r.id); })}>Borrar</Btn></div> : <div className="row end"><Badge tone="green">publicada</Badge><Btn onClick={() => mutate(s => { s.reviews.find(x => x.id === r.id).status = 'pendiente'; })}>Ocultar</Btn></div>}</td></tr>
+      ))}</tbody></table> : <p className="muted sm">Ninguna reseña con esos filtros.</p>}
     </div>
   );
 }

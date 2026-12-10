@@ -1,3 +1,4 @@
+import { restockAt, restockText } from '../commerce/restock.js';
 // Asistente de ventas por chat (motor local, sin proveedor de IA todavía).
 // Reglas tomadas de cómo trabajan Isabella (Devier) y Ana (POP KIDS):
 // · Buscar SIEMPRE en el catálogo; nunca negar un producto: si no aparece, pasa a un asesor.
@@ -150,7 +151,8 @@ export function think(st, cv, text) {
     if (wantsBuy) {
       if (p.stock <= 0) {
         const sub = st.products.find(x => x.collection === p.collection && x.id !== p.id && x.stock > 0 && x.status === 'activo');
-        say(`${p.title} se nos agotó 😔${sub ? ` Te puede encantar ${sub.title} a ${priceLine(sub)}. ¿Te lo separo?` : ' Te aviso apenas vuelva.'}`, { products: sub ? [sub.id] : [] });
+        const back = restockAt(st, p.id);
+        say(`${p.title} se nos agotó 😔${back ? ` Vuelve ${restockText(back)}.` : ''}${sub ? ` Te puede encantar ${sub.title} a ${priceLine(sub)}. ¿Te lo separo?` : ' Te aviso apenas vuelva.'}`, { products: sub ? [sub.id] : [] });
         if (sub) ses.lastProductId = sub.id;
         return out;
       }
@@ -166,7 +168,7 @@ export function think(st, cv, text) {
       moveDeal(st, { pipelineId: 'chat', stageId: 'nuevo', contactId: cv.contactId, title: `Interesado en ${p.title}` });
       return out;
     }
-    const list = products.map(x => `• ${x.title}: ${priceLine(x)}${x.stock <= 0 ? ' — agotado' : x.stock < 10 ? ` — ¡quedan ${x.stock}!` : ''}`).join('\n');
+    const list = products.map(x => `• ${x.title}: ${priceLine(x)}${x.stock <= 0 ? ' — agotado' + (restockAt(st, x.id) ? `, vuelve ${restockText(restockAt(st, x.id))}` : '') : x.stock < 10 ? ` — ¡quedan ${x.stock}!` : ''}`).join('\n');
     say(`${products.length > 1 ? 'Esto es lo que tenemos:' : 'Sí lo tenemos 😊'}\n${list}\n¿Te lo separo? Dime cuántos.`, { products: products.map(x => x.id) });
     return out;
   }

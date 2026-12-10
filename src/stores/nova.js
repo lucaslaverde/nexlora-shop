@@ -25,7 +25,7 @@ export const novaProducts = [
   P({ id: 'n4', title: 'Parlante mini con correa', slug: 'parlante-mini', price: 69900, cost: 29000, sku: 'NV-PAR-MN', stock: 41, collection: 'audio', type: 'Parlantes', supplierId: 'sup-shenzhen', tags: ['bluetooth', 'viaje'], image: ph('1582978571763-2d039e56f0c3'), description: 'Cabe en la mano, resiste salpicaduras y se cuelga de la mochila.' }),
   P({ id: 'n5', title: 'Smartwatch Active 2', slug: 'smartwatch-active', price: 239900, compareAt: 289900, cost: 118000, sku: 'NV-REL-AC', stock: 0, collection: 'wearables', type: 'Relojes', supplierId: 'sup-andina', tags: ['salud', 'deporte'], image: ph('1660844817855-3ecc7ef21f12'), description: 'Pantalla AMOLED, ritmo cardiaco, oxígeno en sangre, sueño y 7 días de batería.' }),
   P({ id: 'n6', title: 'Reloj deportivo GPS', slug: 'reloj-gps', price: 299900, cost: 151000, sku: 'NV-REL-GPS', stock: 7, collection: 'wearables', type: 'Relojes', supplierId: 'sup-andina', tags: ['gps', 'deporte'], image: ph('1632794716789-42d9995fb5b6'), description: 'GPS integrado, más de 100 deportes, resistente al agua 5 ATM y 14 días de batería.' }),
-  P({ id: 'n7', title: 'Cargador inalámbrico 15 W', slug: 'cargador-inalambrico', price: 59900, compareAt: 79900, cost: 21000, sku: 'NV-CAR-15', stock: 4, collection: 'carga', type: 'Cargadores', supplierId: 'sup-shenzhen', tags: ['carga rápida'], image: ph('1591290619618-904f6dd935e3'), description: 'Carga rápida de 15 W para celulares compatibles con Qi. Luz suave que no molesta de noche.' }),
+  P({ id: 'n7', title: 'Cargador inalámbrico 15 W', slug: 'cargador-inalambrico', price: 59900, compareAt: 79900, cost: 21000, sku: 'NV-CAR-15', stock: 0, collection: 'carga', type: 'Cargadores', supplierId: 'sup-shenzhen', tags: ['carga rápida'], image: ph('1591290619618-904f6dd935e3'), description: 'Carga rápida de 15 W para celulares compatibles con Qi. Luz suave que no molesta de noche.' }),
   P({ id: 'n8', title: 'Power bank 20.000 mAh', slug: 'power-bank-20000', price: 99900, cost: 42000, sku: 'NV-PWB-20', collection: 'carga', type: 'Power banks', supplierId: 'sup-shenzhen', tags: ['carga rápida', 'viaje', 'más vendido'], image: ph('1594843665794-446ce915d840'),
     description: 'Carga un celular hasta 4 veces. USB-C de 22,5 W de entrada y salida.',
     options: [{ name: 'Color', values: ['Rojo', 'Plata'] }], variants: [v('n8a', { Color: 'Rojo' }, 99900, 3, 'NV-PWB-20-RO', ph('1594843665794-446ce915d840')), v('n8b', { Color: 'Plata' }, 99900, 18, 'NV-PWB-20-PL', ph('1585995603413-eb35b5f4a50b'))] }),
@@ -185,15 +185,17 @@ export function novaState(base) {
     });
     const sub = items.reduce((a, x) => a + x.price * x.qty, 0);
     const ship = sub >= 200000 ? 0 : 12000;
+    const code = i % 4 === 1 ? 'HOLANOVA' : '';
+    const cd = code ? Math.round(sub * 0.1) : 0;
     const [department, city] = cities[i % cities.length];
-    return { id: 'nvo' + i, number: 3001 + plan.length - 1 - i, customerId: cs[i % cs.length]?.id, items, subtotal: sub, shipping: ship, discount: 0, tierDiscount: 0, codeDiscount: 0, total: sub + ship,
+    return { id: 'nvo' + i, number: 3001 + plan.length - 1 - i, customerId: cs[i % cs.length]?.id, items, subtotal: sub, shipping: ship, discount: cd, tierDiscount: 0, codeDiscount: cd, total: sub - cd + ship,
       payment, fulfillment, channel, createdAt: day(d, 19 - (i % 9)), department, city, address: 'Calle ' + (10 + i) + ' # 43-21', paymentMethod: method,
-      codStatus: method === 'contraentrega' ? (fulfillment === 'enviado' ? 'confirmado' : 'por-confirmar') : null, code: '', notes: '', utm: channel === 'Instagram' ? { source: 'instagram', medium: 'social', campaign: 'navidad', content: '', at: day(d) } : null, tags: i % 4 === 0 ? ['cliente frecuente'] : [] };
+      codStatus: method === 'contraentrega' ? (fulfillment === 'enviado' ? 'confirmado' : 'por-confirmar') : null, code, notes: '', utm: channel === 'Instagram' ? { source: 'instagram', medium: 'social', campaign: 'navidad', content: '', at: day(d) } : null, tags: i % 4 === 0 ? ['cliente frecuente'] : [] };
   });
 
   // Una orden de compra en camino y una recibida, para ver el flujo de proveedores.
   st.purchaseOrders = [
-    { id: 'po1', number: 1002, supplierId: 'sup-shenzhen', status: 'enviada', createdAt: day(12), expectedAt: day(-13), items: [{ productId: 'n7', variantId: null, qty: 50, received: 0, cost: 21000 }, { productId: 'n8', variantId: 'n8a', qty: 40, received: 0, cost: 42000 }], shipping: 380000, notes: 'Envío marítimo consolidado.' },
+    { id: 'po1', number: 1002, supplierId: 'sup-shenzhen', status: 'enviada', createdAt: day(12), expectedAt: day(-6), items: [{ productId: 'n7', variantId: null, qty: 50, received: 0, cost: 21000 }, { productId: 'n8', variantId: 'n8a', qty: 40, received: 0, cost: 42000 }], shipping: 380000, notes: 'Envío marítimo consolidado.' },
     { id: 'po0', number: 1001, supplierId: 'sup-andina', status: 'recibida', createdAt: day(20), expectedAt: day(17), receivedAt: day(17), items: [{ productId: 'n2', variantId: null, qty: 30, received: 30, cost: 48000 }, { productId: 'n3', variantId: null, qty: 10, received: 10, cost: 61000 }], shipping: 0, notes: '' },
   ];
   st.games = (st.games || []).slice(0, 1).map(g => ({ ...g, name: 'Ruleta NOVA', active: true, texts: { ...g.texts, title: 'Gira y gana un descuento ⚡', subtitle: 'Un premio para tu primera compra.' }, stats: { views: 1840, plays: 412, leads: 168, wins: 412, redeemed: 37, revenue: 4650000 },

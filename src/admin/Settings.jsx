@@ -41,7 +41,7 @@ export default function SettingsPage({ tab }) {
             <Field label="Zona horaria"><select className="input" value={S.timezone} onChange={e => set('timezone', e.target.value)}>{['America/Bogota', 'America/Mexico_City', 'America/New_York', 'Europe/Madrid', 'America/Argentina/Buenos_Aires'].map(c => <option key={c}>{c}</option>)}</select></Field>
           </div>
         </Card>
-        <Card title="Datos de prueba"><div className="row between"><p className="muted">Vuelve a cargar la tienda de prueba Café Aurora. Borra todo lo que hayas cambiado.</p><Btn icon={RotateCcw} variant="danger" onClick={() => confirm('¿Restablecer todos los datos de prueba?') && reset()}>Restablecer</Btn></div></Card>
+        <Card title="Datos de prueba"><div className="row between"><p className="muted">Vuelve a cargar los datos de prueba de {state.settings.storeName}. Borra todo lo que hayas cambiado en esta tienda.</p><Btn icon={RotateCcw} variant="danger" onClick={() => confirm('¿Restablecer todos los datos de prueba?') && reset()}>Restablecer</Btn></div></Card>
       </>
     ); break;
     case 'pagos': body = (
