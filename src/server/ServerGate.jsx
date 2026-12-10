@@ -5,6 +5,7 @@ import { sb, errText, setOwnerWanted } from './client.js';
 import { Sync } from './sync.js';
 import { setCurrentShopId } from '../stores/registry.js';
 import { popkidsState } from '../stores/popkids.js';
+import { novaState } from '../stores/nova.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -94,6 +95,7 @@ function Setup() {
       let st;
       if (f.start === 'demo') { st = structuredClone(state); st.settings.storeName = f.name; }
       else if (f.start === 'popkids') { st = popkidsState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'nova') { st = novaState(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });
@@ -113,6 +115,7 @@ function Setup() {
           <label><input type="radio" checked={f.start === 'vacia'} onChange={() => setF({ ...f, start: 'vacia' })} /> Empezar vacía (con el diseño y las automatizaciones listas)</label>
           {hasLocal && <label><input type="radio" checked={f.start === 'navegador'} onChange={() => setF({ ...f, start: 'navegador' })} /> Subir lo que armé en este navegador (modo demo)</label>}
           <label><input type="radio" checked={f.start === 'popkids'} onChange={() => setF({ ...f, start: 'popkids' })} /> Plantilla POP KIDS (juguetes, estilo vidrio)</label>
+          <label><input type="radio" checked={f.start === 'nova'} onChange={() => setF({ ...f, start: 'nova' })} /> Plantilla NOVA Gadgets (reventa de tecnología, con proveedores)</label>
           <label><input type="radio" checked={f.start === 'demo'} onChange={() => setF({ ...f, start: 'demo' })} /> Con los datos de prueba de Café Aurora</label>
         </fieldset>
         {msg && <p className="ai-err">{msg}</p>}

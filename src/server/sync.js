@@ -42,7 +42,7 @@ export function publicDoc(st) {
   return {
     settings, theme: st.theme, menus: st.menus, collections: st.collections, blog: st.blog || [], files: st.files || [],
     pages: st.pages.filter(p => p.published).map(p => ({ ...p, sections: p.published.sections, versions: [], scheduled: undefined, draftAb: undefined })),
-    products: st.products.filter(p => p.status === 'activo').map(({ cost, ...p }) => ({ ...p, variants: p.variants?.map(({ cost: _c, ...v }) => v), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
+    products: st.products.filter(p => p.status === 'activo').map(({ cost, supplierId, ...p }) => ({ ...p, variants: p.variants?.map(({ cost: _c, ...v }) => v), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
     discounts: st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
     games: (st.games || []).filter(g => g.active).map(g => ({ ...g, stats: { views: 0, plays: 0, leads: 0, wins: 0, redeemed: 0, revenue: 0 } })),
     apps: st.apps, reviews: (st.reviews || []).filter(r => r.status === 'aprobada'),

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift } from 'lucide-react';
+import { Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift, Truck } from 'lucide-react';
 import { useStore } from './store.jsx';
 import Storefront from './storefront/Storefront.jsx';
 import Editor from './editor/Editor.jsx';
@@ -23,6 +23,7 @@ import Assistant from './admin/Assistant.jsx';
 import ServerGate from './server/ServerGate.jsx';
 import StoreSwitcher from './stores/StoreSwitcher.jsx';
 import Sections from './admin/Sections.jsx';
+import Suppliers from './admin/Suppliers.jsx';
 
 export function useHash() {
   const [h, setH] = useState(() => location.hash.slice(1) || '/');
@@ -35,6 +36,7 @@ const NAV = [
   { to: '/', label: 'Inicio', icon: Home },
   { to: '/pedidos', label: 'Pedidos', icon: ShoppingBag, badge: 'orders', sub: [['/pedidos/borradores', 'Borradores'], ['/pedidos/abandonados', 'Checkouts abandonados']] },
   { to: '/productos', label: 'Productos', icon: Tag, sub: [['/productos/colecciones', 'Colecciones'], ['/productos/inventario', 'Inventario'], ['/productos/tarjetas', 'Tarjetas de regalo']] },
+  { to: '/proveedores', label: 'Proveedores', icon: Truck, sub: [['/proveedores/reponer', 'Por reponer'], ['/proveedores/ordenes', 'Órdenes de compra']] },
   { to: '/clientes', label: 'Clientes', icon: Users, sub: [['/clientes/segmentos', 'Segmentos']] },
   { to: '/descuentos', label: 'Descuentos', icon: Percent, sub: [['/descuentos/codigos', 'Códigos'], ['/descuentos/personales', 'Códigos personales']] },
   { to: '/contenido', label: 'Contenido', icon: FileText, sub: [['/contenido/metaobjetos', 'Metaobjetos'], ['/contenido/archivos', 'Archivos'], ['/contenido/menus', 'Menús'], ['/contenido/blog', 'Blog']] },
@@ -82,6 +84,7 @@ function AdminShell({ path }) {
     case undefined: page = <Dashboard />; break;
     case 'pedidos': page = <Orders id={seg[1]} />; break;
     case 'productos': page = <Products sub={seg[1]} />; break;
+    case 'proveedores': page = <Suppliers sub={seg[1]} id={seg[2]} />; break;
     case 'clientes': page = <Customers id={seg[1]} />; break;
     case 'marketing': page = <Marketing />; break;
     case 'descuentos': page = <Discounts sub={seg[1]} />; break;

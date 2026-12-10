@@ -5,12 +5,14 @@ const LIST = 'nx-stores'; const CUR = 'nx-store-current';
 export const DEFAULT_STORES = [
   { id: 'aurora', name: 'Café Aurora', color: '#7a3e1d', template: 'aurora' },
   { id: 'popkids', name: 'POP KIDS', color: '#ff3d7f', template: 'popkids' },
+  { id: 'nova', name: 'NOVA Gadgets', color: '#0a84ff', template: 'nova' },
 ];
 const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
 
 export function listStores() {
-  try { const l = JSON.parse(get(LIST) || 'null'); if (Array.isArray(l) && l.length) return l; } catch { /* */ }
+  // Las tiendas de prueba nuevas aparecen aunque el navegador ya tenga una lista guardada.
+  try { const l = JSON.parse(get(LIST) || 'null'); if (Array.isArray(l) && l.length) return [...l, ...DEFAULT_STORES.filter(d => !l.some(x => x.id === d.id))]; } catch { /* */ }
   return DEFAULT_STORES;
 }
 export const currentStore = () => { const id = get(CUR); const l = listStores(); return l.find(x => x.id === id) || l[0]; };

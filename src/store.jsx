@@ -3,6 +3,7 @@ import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import { currentStore, storageKey } from './stores/registry.js';
 import { popkidsState } from './stores/popkids.js';
+import { novaState } from './stores/nova.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
 import { runDue } from './crm/engine.js';
@@ -16,9 +17,10 @@ const KEY = storageKey(BASE_KEY, STORE.id);
 export function templateState(template, name) {
   const base = initialState();
   if (template === 'popkids') return popkidsState(base);
+  if (template === 'nova') return novaState(base);
   if (template === 'vacia') {
     for (const k of ['products', 'orders', 'customers', 'events', 'conversations', 'deals', 'tasks', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) base[k] = [];
-    base.discounts = []; base.games = base.games.map(g => ({ ...g, active: false }));
+    base.discounts = []; base.suppliers = []; base.purchaseOrders = []; base.games = base.games.map(g => ({ ...g, active: false }));
     base.settings.storeName = name || 'Mi tienda';
   }
   return base;
@@ -47,6 +49,9 @@ export function initialState() {
     blog: [],
     integrations: {},
     abandoned: [],
+    suppliers: structuredClone(seed.seedSuppliers),
+    purchaseOrders: [],
+    views: {},
   };
 }
 
@@ -71,6 +76,8 @@ function load() {
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.
       if (!st.settings.checkout) st.settings.checkout = structuredClone(seed.defaultCheckout);
       for (const [k, v] of Object.entries(phase3Settings())) if (!st.settings[k]) st.settings[k] = v;
+      for (const k of ['suppliers', 'purchaseOrders']) if (!Array.isArray(st[k])) st[k] = [];
+      if (!st.views) st.views = {};
       return promoteScheduled(st);
     }
   } catch { /* sin almacenamiento */ }

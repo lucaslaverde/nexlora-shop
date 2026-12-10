@@ -5,7 +5,7 @@ export const uid = (p = 'id') => p + '_' + Math.random().toString(36).slice(2, 9
 const img = (id, w = 900, h = 900) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&auto=format&q=75`;
 
 export const seedProducts = [
-  { id: 'p1', title: 'Café de origen Huila', slug: 'cafe-huila', price: 42000, compareAt: 48000, cost: 21000, sku: 'CAF-HUI', stock: 120,
+  { id: 'p1', supplierId: 'sup-finca', type: 'Café', title: 'Café de origen Huila', slug: 'cafe-huila', price: 42000, compareAt: 48000, cost: 21000, sku: 'CAF-HUI', stock: 120,
     options: [{ name: 'Presentación', values: ['500 g', '1 kg'] }, { name: 'Molienda', values: ['Grano', 'Filtro', 'Espresso'] }],
     variants: [
       { id: 'v11', options: { Presentación: '500 g', Molienda: 'Grano' }, price: 42000, compareAt: 48000, stock: 40, sku: 'HUI-500-G', image: '' },
@@ -15,11 +15,17 @@ export const seedProducts = [
       { id: 'v15', options: { Presentación: '1 kg', Molienda: 'Filtro' }, price: 78000, compareAt: 89000, stock: 15, sku: 'HUI-1K-F', image: '' },
       { id: 'v16', options: { Presentación: '1 kg', Molienda: 'Espresso' }, price: 78000, compareAt: 89000, stock: 10, sku: 'HUI-1K-E', image: '' },
     ], status: 'activo', collection: 'cafes', tags: ['origen', 'suave'], image: img('1587734195503-904fca47e0e9'), description: 'Notas de panela, durazno y cacao. Tostión media, ideal para filtrados.', vendor: 'Café Aurora' },
-  { id: 'p2', title: 'Café de origen Nariño 500 g', slug: 'cafe-narino', price: 46000, compareAt: null, cost: 23000, sku: 'CAF-NAR-500', stock: 64, limited: { enabled: true, total: 300, label: 'Microlote · edición numerada' }, status: 'activo', collection: 'cafes', tags: ['origen', 'frutal'], image: img('1447933601403-0c6688de566e'), description: 'Acidez brillante, notas cítricas y de frutos rojos.', vendor: 'Café Aurora' },
-  { id: 'p3', title: 'Blend Espresso Aurora 1 kg', slug: 'blend-espresso', price: 78000, compareAt: 89000, cost: 38000, sku: 'BLE-ESP-1K', stock: 35, status: 'activo', collection: 'cafes', tags: ['espresso'], image: img('1610889556528-9a770e32642f'), description: 'Cuerpo alto y crema persistente. Pensado para máquinas de espresso.', vendor: 'Café Aurora' },
-  { id: 'p4', title: 'Kit de filtrado Chemex', slug: 'kit-filtrado', price: 95000, compareAt: null, cost: 52000, sku: 'ACC-PRE-600', stock: 18, status: 'activo', collection: 'accesorios', tags: ['accesorio'], image: img('1442512595331-e89e73853f31'), description: 'Cafetera de vidrio, hervidor de cuello de cisne y 100 filtros.', vendor: 'Café Aurora' },
-  { id: 'p5', title: 'Set barista para espresso', slug: 'set-barista', price: 120000, compareAt: 140000, cost: 64000, sku: 'ACC-MOL-01', stock: 9, status: 'activo', collection: 'accesorios', tags: ['accesorio'], image: img('1511920170033-f8396924c348'), description: 'Portafiltro, tamper y jarra para leche. Todo para tu espresso en casa.', vendor: 'Café Aurora' },
-  { id: 'p6', title: 'Taza de vidrio doble pared', slug: 'taza-vidrio', price: 38000, compareAt: null, cost: 15000, sku: 'ACC-TAZ-01', stock: 0, status: 'borrador', collection: 'accesorios', tags: ['merch'], image: img('1521302080334-4bebac2763a6'), description: 'Taza de 350 ml que mantiene el calor.', vendor: 'Café Aurora' },
+  { id: 'p2', supplierId: 'sup-finca', type: 'Café', title: 'Café de origen Nariño 500 g', slug: 'cafe-narino', price: 46000, compareAt: null, cost: 23000, sku: 'CAF-NAR-500', stock: 64, limited: { enabled: true, total: 300, label: 'Microlote · edición numerada' }, status: 'activo', collection: 'cafes', tags: ['origen', 'frutal'], image: img('1447933601403-0c6688de566e'), description: 'Acidez brillante, notas cítricas y de frutos rojos.', vendor: 'Café Aurora' },
+  { id: 'p3', supplierId: 'sup-finca', type: 'Café', title: 'Blend Espresso Aurora 1 kg', slug: 'blend-espresso', price: 78000, compareAt: 89000, cost: 38000, sku: 'BLE-ESP-1K', stock: 35, status: 'activo', collection: 'cafes', tags: ['espresso'], image: img('1610889556528-9a770e32642f'), description: 'Cuerpo alto y crema persistente. Pensado para máquinas de espresso.', vendor: 'Café Aurora' },
+  { id: 'p4', supplierId: 'sup-barista', type: 'Accesorios', title: 'Kit de filtrado Chemex', slug: 'kit-filtrado', price: 95000, compareAt: null, cost: 52000, sku: 'ACC-PRE-600', stock: 18, status: 'activo', collection: 'accesorios', tags: ['accesorio'], image: img('1442512595331-e89e73853f31'), description: 'Cafetera de vidrio, hervidor de cuello de cisne y 100 filtros.', vendor: 'Café Aurora' },
+  { id: 'p5', supplierId: 'sup-barista', type: 'Accesorios', title: 'Set barista para espresso', slug: 'set-barista', price: 120000, compareAt: 140000, cost: 64000, sku: 'ACC-MOL-01', stock: 9, status: 'activo', collection: 'accesorios', tags: ['accesorio'], image: img('1511920170033-f8396924c348'), description: 'Portafiltro, tamper y jarra para leche. Todo para tu espresso en casa.', vendor: 'Café Aurora' },
+  { id: 'p6', supplierId: 'sup-barista', type: 'Tazas', title: 'Taza de vidrio doble pared', slug: 'taza-vidrio', price: 38000, compareAt: null, cost: 15000, sku: 'ACC-TAZ-01', stock: 0, status: 'borrador', collection: 'accesorios', tags: ['merch'], image: img('1521302080334-4bebac2763a6'), description: 'Taza de 350 ml que mantiene el calor.', vendor: 'Café Aurora' },
+];
+
+// Proveedores de EJEMPLO para Café Aurora (no son empresas reales).
+export const seedSuppliers = [
+  { id: 'sup-finca', name: 'Finca La Esperanza (ejemplo)', kind: 'nacional', contact: 'Don Jorge', phone: '', email: 'finca@ejemplo.com', city: 'Pitalito', country: 'Colombia', leadDays: 5, minOrder: 500000, payTerms: 'Contado', currency: 'COP', rating: 5, notes: 'Café de origen en pergamino y tostado por lotes.', color: '#a2845e' },
+  { id: 'sup-barista', name: 'Accesorios Barista (ejemplo)', kind: 'nacional', contact: 'Paula', phone: '', email: 'ventas@ejemplo.com', city: 'Bogotá', country: 'Colombia', leadDays: 3, minOrder: 300000, payTerms: 'Crédito 30 días', currency: 'COP', rating: 4, notes: 'Cafeteras, molinos y tazas.', color: '#5856d6' },
 ];
 
 export const seedCollections = [

@@ -4,6 +4,7 @@ import { useStore, money, fmtDate } from '../store.jsx';
 import { orderRisk, orderProfit, attributedSource, sourceLabel } from '../commerce/pricing.js';
 import { onOrderPaid, log, render } from '../crm/engine.js';
 import { Card, Badge, PageHead, Tabs, Btn, Soon, Empty, statusTone } from '../ui.jsx';
+import IndexFilters, { opt, daysAgo } from './IndexFilters.jsx';
 
 export default function Orders({ id }) {
   if (id === 'borradores' || id === 'abandonados') return <OrderList view={id} />;
@@ -24,54 +25,82 @@ function waLink(state, o) {
 
 function OrderList({ view }) {
   const { state } = useStore();
-  const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('f') || 'todos';
-  const [tab, setTab] = useState(q0);
-  const [q, setQ] = useState('');
+  const S = state.settings;
+  const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('f');
   const setView = v => { location.hash = v === 'pedidos' ? '#/pedidos' : '#/pedidos/' + v; };
-  const filters = {
-    todos: () => true,
-    'por-confirmar': o => o.codStatus === 'por-confirmar',
-    'sin-preparar': o => o.fulfillment === 'sin preparar' && o.codStatus !== 'por-confirmar' && o.codStatus !== 'rechazado',
-    'sin-pagar': o => o.payment === 'pendiente' && o.paymentMethod !== 'contraentrega',
-    preparados: o => o.fulfillment === 'preparado',
-    enviados: o => o.fulfillment === 'enviado',
-  };
   const cust = id => state.customers.find(c => c.id === id);
-  const list = [...state.orders].filter(filters[tab] || filters.todos)
-    .filter(o => !q || String(o.number).includes(q) || cust(o.customerId)?.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const porConfirmar = state.orders.filter(filters['por-confirmar']).length;
-
+  const prod = id => state.products.find(p => p.id === id);
+  const codOf = o => (o.paymentMethod === 'contraentrega' ? o.codStatus || 'por-confirmar' : 'no');
+  const riskOf = o => (o.paymentMethod === 'contraentrega' && o.codStatus === 'por-confirmar' ? orderRisk(state, o).level : 'ninguno');
+  const units = o => o.items.reduce((a, i) => a + i.qty, 0);
+  const filters = [
+    { key: 'payment', label: 'Estado del pago', options: opt(() => state.orders.map(o => o.payment), v => ({ pagado: 'Pagado', pendiente: 'Pendiente', reembolsado: 'Reembolsado' }[v] || v)), test: (o, v) => v.includes(o.payment) },
+    { key: 'fulfillment', label: 'Estado de preparación', options: opt(() => ['sin preparar', 'preparado', 'enviado'], v => v[0].toUpperCase() + v.slice(1)), test: (o, v) => v.includes(o.fulfillment) },
+    { key: 'cod', label: 'Contra entrega', options: () => [{ value: 'por-confirmar', label: 'Por confirmar' }, { value: 'confirmado', label: 'Confirmado' }, { value: 'rechazado', label: 'Rechazado' }, { value: 'no', label: 'No es contra entrega' }], test: (o, v) => v.includes(codOf(o)) },
+    { key: 'method', label: 'Método de pago', options: opt(() => state.orders.map(o => o.paymentMethod), v => PAY_NAMES[v] || v), test: (o, v) => v.includes(o.paymentMethod) },
+    { key: 'channel', label: 'Canal de venta', options: opt(() => state.orders.map(o => o.channel)), test: (o, v) => v.includes(o.channel) },
+    { key: 'date', label: 'Fecha', single: true, options: () => [{ value: 1, label: 'Hoy' }, { value: 7, label: 'Últimos 7 días' }, { value: 30, label: 'Últimos 30 días' }, { value: 90, label: 'Últimos 90 días' }], test: (o, v) => daysAgo(o.createdAt) <= (v[0] === 1 ? new Date().getHours() / 24 + 0.0001 : v[0]) },
+    { key: 'product', label: 'Producto', options: () => state.products.map(p => ({ value: p.id, label: p.title })), test: (o, v) => o.items.some(i => v.includes(i.productId)) },
+    { key: 'supplier', label: 'Proveedor', options: () => (state.suppliers || []).map(x => ({ value: x.id, label: x.name, dot: x.color })), test: (o, v) => o.items.some(i => v.includes(prod(i.productId)?.supplierId)) },
+    { key: 'city', label: 'Ciudad', options: opt(() => state.orders.map(o => o.city || cust(o.customerId)?.city)), test: (o, v) => v.includes(o.city || cust(o.customerId)?.city) },
+    { key: 'risk', label: 'Riesgo de devolución', options: () => [{ value: 'alto', label: 'Alto' }, { value: 'medio', label: 'Medio' }, { value: 'bajo', label: 'Bajo' }], test: (o, v) => v.includes(riskOf(o)) },
+    { key: 'total', label: 'Total', single: true, options: () => [{ value: 'a', label: `Menos de ${money(100000, S)}` }, { value: 'b', label: `${money(100000, S)} – ${money(300000, S)}` }, { value: 'c', label: `Más de ${money(300000, S)}` }], test: (o, v) => v.includes(o.total < 100000 ? 'a' : o.total <= 300000 ? 'b' : 'c') },
+    { key: 'tags', label: 'Etiquetas', options: opt(() => state.orders.flatMap(o => o.tags || [])), test: (o, v) => v.some(t => (o.tags || []).includes(t)) },
+  ];
+  const sorts = [
+    { key: 'date', label: 'Fecha', get: o => o.createdAt, asc: 'Más antiguos', desc: 'Más recientes', dir: 'desc' },
+    { key: 'number', label: 'Número de pedido', get: o => o.number, asc: 'Menor a mayor', desc: 'Mayor a menor', dir: 'desc' },
+    { key: 'total', label: 'Total', get: o => o.total, asc: 'Menor a mayor', desc: 'Mayor a menor', dir: 'desc' },
+    { key: 'customer', label: 'Cliente', get: o => cust(o.customerId)?.name || '', asc: 'A-Z', desc: 'Z-A', dir: 'asc' },
+    { key: 'items', label: 'Artículos', get: units, asc: 'Menos', desc: 'Más', dir: 'desc' },
+  ];
+  const views = [
+    { id: 'por-confirmar', label: 'Por confirmar', applied: { cod: ['por-confirmar'] } },
+    { id: 'sin-preparar', label: 'Por preparar', applied: { fulfillment: ['sin preparar'] } },
+    { id: 'sin-pagar', label: 'Sin pagar', applied: { payment: ['pendiente'] } },
+    { id: 'preparados', label: 'Preparados', applied: { fulfillment: ['preparado'] } },
+    { id: 'enviados', label: 'Enviados', applied: { fulfillment: ['enviado'] } },
+  ];
+  const paid = state.orders.filter(o => o.payment === 'pagado');
+  const last30 = state.orders.filter(o => daysAgo(o.createdAt) <= 30);
   return (
     <div className="page">
       <PageHead title="Pedidos" actions={<Btn icon={FilePlus} onClick={() => setView('borradores')}>Crear pedido</Btn>} />
       <Tabs className="subnav-tabs" value={view} onChange={setView} tabs={[{ id: 'pedidos', label: 'Pedidos', count: state.orders.length }, { id: 'borradores', label: 'Borradores' }, { id: 'abandonados', label: 'Checkouts sin terminar', count: (state.events || []).filter(e => e.type === 'checkout_iniciado').length }]} />
-      {view === 'pedidos' && (
-        <Card pad={false}>
-          <div className="toolbar">
-            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'todos', label: 'Todos' }, { id: 'por-confirmar', label: 'Por confirmar (contra entrega)', count: porConfirmar }, { id: 'sin-preparar', label: 'Por preparar' }, { id: 'sin-pagar', label: 'Sin pagar' }, { id: 'preparados', label: 'Preparados' }, { id: 'enviados', label: 'Enviados' }]} />
-            <input className="input" placeholder="Buscar por número o cliente" value={q} onChange={e => setQ(e.target.value)} />
-          </div>
-          {tab === 'por-confirmar' && <div className="card-b tip-row"><ShieldAlert size={16} /> Confirma por WhatsApp antes de despachar: es lo que más baja las devoluciones de contra entrega. Empieza por los de riesgo alto.</div>}
-          {list.length ? (
-            <div className="table-wrap"><table className="table">
-              <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Canal</th><th>Pago</th><th>Estado</th><th className="r">Total</th></tr></thead>
-              <tbody>{list.map(o => {
-                const r = o.paymentMethod === 'contraentrega' && o.codStatus === 'por-confirmar' ? orderRisk(state, o) : null;
-                return (
-                  <tr key={o.id} onClick={() => (location.hash = '#/pedidos/' + o.id)}>
-                    <td><b>#{o.number}</b></td><td className="muted">{fmtDate(o.createdAt)}</td><td>{cust(o.customerId)?.name}</td>
-                    <td className="muted">{o.channel}{attributedSource(o) && <div className="sm">vía {sourceLabel(o.utm.source)}</div>}</td>
-                    <td>{o.paymentMethod === 'contraentrega' ? <Badge tone={o.codStatus === 'confirmado' ? 'green' : o.codStatus === 'rechazado' ? 'gray' : 'yellow'}>{o.codStatus === 'confirmado' ? 'contra entrega ✓' : o.codStatus === 'rechazado' ? 'rechazado' : 'por confirmar'}</Badge> : <Badge tone={statusTone(o.payment)}>{o.payment}</Badge>}</td>
-                    <td>{r ? <Badge tone={riskTone(r.level)}>riesgo {r.level}</Badge> : <Badge tone={statusTone(o.fulfillment)}>{o.fulfillment}</Badge>}</td>
-                    <td className="r">{money(o.total, state.settings)}</td>
-                  </tr>
-                );
-              })}</tbody>
-            </table></div>
-          ) : <Empty title="No hay pedidos aquí" text="Cuando entren pedidos con este estado aparecerán en esta lista." />}
+      {view === 'pedidos' && <>
+        <div className="stat-strip">
+          <div><span>Pedidos (30 días)</span><b>{last30.length}</b></div>
+          <div><span>Artículos pedidos</span><b>{last30.reduce((a, o) => a + units(o), 0)}</b></div>
+          <div><span>Ventas pagadas</span><b>{money(paid.reduce((a, o) => a + o.total, 0), S)}</b></div>
+          <div><span>Por preparar</span><b>{state.orders.filter(o => o.fulfillment === 'sin preparar').length}</b></div>
+          <div><span>Por confirmar</span><b>{state.orders.filter(o => codOf(o) === 'por-confirmar').length}</b></div>
+        </div>
+        <Card pad={false} className="ix-card">
+          <IndexFilters entity="pedidos" items={state.orders} filters={filters} sorts={sorts} views={views} initialView={q0} placeholder="Buscar por número, cliente, producto o ciudad"
+            search={o => ['#' + o.number, o.number, cust(o.customerId)?.name, cust(o.customerId)?.phone, o.city, o.channel, ...o.items.map(i => i.title), ...(o.tags || [])].join(' ')}>
+            {list => list.length ? (
+              <div className="table-wrap"><table className="table ix-table">
+                <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Artículos</th><th>Canal</th><th>Pago</th><th>Preparación</th><th className="r">Total</th></tr></thead>
+                <tbody>{list.map(o => {
+                  const r = riskOf(o) !== 'ninguno' ? riskOf(o) : null;
+                  return (
+                    <tr key={o.id} onClick={() => (location.hash = '#/pedidos/' + o.id)}>
+                      <td className="nowrap"><b>#{o.number}</b>{(o.tags || []).length > 0 && <span className="tag-dot" title={o.tags.join(', ')}>★</span>}</td>
+                      <td className="muted nowrap">{fmtDate(o.createdAt)}</td>
+                      <td><div>{cust(o.customerId)?.name || '—'}</div><div className="muted sm">{o.city || cust(o.customerId)?.city}</div></td>
+                      <td><div className="thumbs">{o.items.slice(0, 3).map((i, k) => <img key={k} src={i.image || prod(i.productId)?.image} alt="" title={i.title} loading="lazy" />)}<span className="muted sm">{units(o)} {units(o) === 1 ? 'artículo' : 'artículos'}</span></div></td>
+                      <td className="muted nowrap">{o.channel}{attributedSource(o) && <div className="sm">vía {sourceLabel(o.utm.source)}</div>}</td>
+                      <td>{o.paymentMethod === 'contraentrega' ? <Badge tone={o.codStatus === 'confirmado' ? 'green' : o.codStatus === 'rechazado' ? 'gray' : 'yellow'}>{o.codStatus === 'confirmado' ? 'contra entrega ✓' : o.codStatus === 'rechazado' ? 'rechazado' : 'por confirmar'}</Badge> : <Badge tone={statusTone(o.payment)}>{o.payment}</Badge>}<div className="muted sm">{PAY_NAMES[o.paymentMethod] || o.paymentMethod}</div></td>
+                      <td>{r ? <Badge tone={riskTone(r)}>riesgo {r}</Badge> : <Badge tone={statusTone(o.fulfillment)}>{o.fulfillment}</Badge>}</td>
+                      <td className="r"><b>{money(o.total, S)}</b></td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table></div>
+            ) : <Empty title="Ningún pedido coincide" text="Prueba quitando un filtro o cambiando la búsqueda." />}
+          </IndexFilters>
         </Card>
-      )}
+      </>}
       {view === 'borradores' && <Card><Soon icon={FilePlus} title="Pedidos manuales" text="Mientras tanto: los pedidos por chat se crean desde Conversaciones y la tarea «Validar pago»." /></Card>}
       {view === 'abandonados' && <Abandoned />}
     </div>

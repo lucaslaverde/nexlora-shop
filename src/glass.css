@@ -48,6 +48,7 @@ button, input, select, textarea, .btn, .input, .tabs button { font-family: var(-
 .sidebar a[href="#/pedidos"] > svg { background: #ff9500; }
 .sidebar a[href="#/productos"] > svg { background: #34c759; }
 .sidebar a[href="#/clientes"] > svg { background: #5856d6; }
+.sidebar a[href="#/proveedores"] > svg { background: #a2845e; }
 .sidebar a[href="#/descuentos"] > svg { background: #ff2d55; }
 .sidebar a[href="#/contenido"] > svg { background: #a2845e; }
 .sidebar a[href="#/analiticas"] > svg { background: #30b0c7; }

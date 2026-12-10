@@ -11,6 +11,7 @@ import './storefront/phase4.css';
 import './admin/phase4.css';
 import './admin/phase3-admin.css';
 import './glass.css';
+import './admin/pro.css';
 
 startLiquid();
 
