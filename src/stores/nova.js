@@ -82,7 +82,7 @@ export function novaState(base) {
     C('nc5', 'Valentina Ríos', 'Bucaramanga', ['juego-ruleta'], 'Ruleta de bienvenida', 25), C('nc6', 'Santiago Mejía', 'Pereira', ['gamer'], 'TikTok', 22),
     C('nc7', 'Daniela Ospina', 'Bogotá', ['creadora'], 'Instagram', 18), C('nc8', 'Mateo Cárdenas', 'Medellín', [], 'Tienda online', 15),
     C('nc9', 'Sara Londoño', 'Cali', ['vip'], 'Tienda online', 12), C('nc10', 'Felipe Rojas', 'Bogotá', ['oficina'], 'Google', 9),
-    { ...C('nc11', 'Mariana Duque', 'Medellín', ['lead', 'juego-ruleta'], 'Ruleta de bienvenida', 1), email: '' },
+    { ...C('nc11', 'Mariana Duque', 'Medellín', ['lead', 'juego-ruleta', 'espera-cargador-inalambrico'], 'Ruleta de bienvenida', 1), email: '' },
     { ...C('nc12', 'Usuario de Instagram', '', ['lead', 'anuncio-sin-producto'], 'Anuncio Meta · Instagram', 0, false), phone: '', email: '', handle: '@tecno.ana' },
   ];
   st.settings.email = 'hola@ejemplo.com';

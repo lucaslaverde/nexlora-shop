@@ -8,6 +8,7 @@ import { hasVariants, totalStock, priceRange, variantLabel } from '../commerce/p
 import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
 import { Toggle } from '../ui.jsx';
 import IndexFilters, { opt } from './IndexFilters.jsx';
+import WaitList from './WaitList.jsx';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
 
 const SUBTABS = [{ id: 'todos', label: 'Productos' }, { id: 'colecciones', label: 'Colecciones' }, { id: 'inventario', label: 'Inventario' }, { id: 'tarjetas', label: 'Tarjetas de regalo' }];
@@ -180,6 +181,7 @@ function ProductEdit({ id }) {
           </Card>
         </div>
         <div className="stack">
+          {!isNew && <WaitList productIds={[p.id]} title="Esperan que vuelva" compact />}
           <Card title="Estado"><select className="input" value={p.status} onChange={e => set('status', e.target.value)}><option value="activo">Activo</option><option value="borrador">Borrador</option><option value="archivado">Archivado</option></select></Card>
           <Card title="Organización">
             <Field label="Colección"><select className="input" value={p.collection} onChange={e => set('collection', e.target.value)}>{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></Field>

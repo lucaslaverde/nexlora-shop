@@ -10,6 +10,7 @@ import { uid } from '../seed.js';
 import { hasVariants, totalStock, variantLabel } from '../commerce/pricing.js';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Empty } from '../ui.jsx';
 import IndexFilters from './IndexFilters.jsx';
+import WaitList from './WaitList.jsx';
 
 export const KIND = { nacional: 'Nacional', importacion: 'Importación', dropshipping: 'Dropshipping' };
 const PO_STATUS = { borrador: ['Borrador', 'gray'], enviada: ['Enviada', 'blue'], parcial: ['Recibida en parte', 'yellow'], recibida: ['Recibida', 'green'], cancelada: ['Cancelada', 'gray'] };
@@ -367,6 +368,7 @@ function PurchaseOrder({ id }) {
               </div>
             </Card>
           )}
+          <WaitList productIds={po.items.map(i => i.productId)} title="Clientes esperando estos productos" compact />
         </div>
         <div className="stack">
           <Card title="Proveedor">{sup ? <a className="row" href={'#/proveedores/' + sup.id}><span className="sup-av sm" style={{ background: sup.color }}>{short(sup.name)[0]}</span><div><b>{short(sup.name)}</b><div className="muted sm">{sup.contact} · {sup.payTerms}</div></div></a> : <p className="muted">Proveedor eliminado</p>}</Card>
@@ -379,7 +381,7 @@ function PurchaseOrder({ id }) {
           <Card title="Fechas">
             <Field label="Llegada esperada"><input className="input" type="date" value={po.expectedAt ? po.expectedAt.slice(0, 10) : ''} onChange={e => edit(p => { p.expectedAt = e.target.value ? new Date(e.target.value + 'T12:00').toISOString() : null; })} /></Field>
             {po.sentAt && <p className="muted sm">Enviada el {fmtDate(po.sentAt)}{po.sentVia ? ' por ' + po.sentVia : ''}.</p>}
-            {po.receivedAt && <p className="muted sm">Recibida el {fmtDate(po.receivedAt)}.</p>}
+            {po.receivedAt && <p className="muted sm">Recibida el {fmtDate(po.receivedAt)}</p>}
           </Card>
           <Card title="Notas"><textarea className="input" rows={3} value={po.notes || ''} onChange={e => edit(p => { p.notes = e.target.value; })} placeholder="Referencia de pago, guía de envío…" /></Card>
         </div>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Paintbrush, Package, CreditCard, Truck, Globe, CheckCircle2, Circle, ChevronRight } from 'lucide-react';
 import { totalStock } from '../commerce/pricing.js';
 import { useStore, money, fmtDate } from '../store.jsx';
+import { readyToNotify } from './WaitList.jsx';
 import { Card, Badge, PageHead, LinkBtn, statusTone } from '../ui.jsx';
 
 export function salesByDay(orders, days = 14) {
@@ -89,6 +90,7 @@ export default function Dashboard() {
     [lowStock.length, 'productos con poco stock', '#/proveedores/reponer', '#ff9f0a'],
     [incoming.length, 'órdenes de compra en camino', '#/proveedores/ordenes', '#a2845e'],
     [reviews, 'reseñas por aprobar', '#/apps', '#af52de'],
+    ...(readyToNotify(state) ? [[readyToNotify(state), 'clientes esperan un producto que ya volvió', '#/productos', '#30b0c7']] : []),
   ];
   const S = settings;
   return (

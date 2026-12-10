@@ -192,3 +192,5 @@ td .input.num { margin-left: 6px; }
 .stars-sm { color: #ff9f0a; letter-spacing: 1px; font-size: 13px; }
 .rv-thumb { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; vertical-align: middle; margin-right: 8px; }
 .inbox-search { margin: 8px; width: calc(100% - 16px); }
+.sm-btn { padding: 5px 11px; font-size: 13px; gap: 5px; display: inline-flex; align-items: center; }
+.card-h h3 svg { vertical-align: -2px; color: #30b0c7; }
