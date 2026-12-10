@@ -40,7 +40,7 @@ function ProductList() {
   exportCsv = () => {
     const rows = [['titulo', 'sku', 'precio', 'costo', 'stock', 'estado', 'proveedor', 'tipo', 'coleccion'], ...state.products.map(p => [p.title, p.sku, p.price, p.cost, totalStock(p), p.status, sup(p.supplierId)?.name || '', p.type || '', col(p.collection)?.title || ''])];
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
+    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = 'productos.csv'; a.click();
   };
   const bulk = st => { mutate(s => s.products.forEach(p => { if (sel.includes(p.id)) p.status = st; })); setSel([]); };

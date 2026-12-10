@@ -56,7 +56,7 @@ export default function Customers({ id }) {
   const exportCsv = () => {
     const rows = [['nombre', 'correo', 'celular', 'ciudad', 'origen', 'etiquetas', 'pedidos', 'pagado', 'ultima_compra', 'acepta_marketing'], ...state.customers.map(c => [c.name, c.email, c.phone, c.city, c.source, c.tags.join(' '), st[c.id].n, st[c.id].spent, (st[c.id].last || '').slice(0, 10), c.marketing ? 'si' : 'no'])];
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
+    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = 'clientes.csv'; a.click();
   };
   const ini = n => (n || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();

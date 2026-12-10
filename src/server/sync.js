@@ -218,7 +218,9 @@ export function ingest(st, { orders, inbox, stock }) {
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
     } else if (it.type === 'contacto') {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, source: it.source || 'Tienda online', marketing: !!it.marketing });
-      if (it.tag) addTag(st, c.id, String(it.tag).slice(0, 60));
+      // Solo la etiqueta «espera-<producto>» del botón «Avísame», y de un producto que exista.
+      const tg = String(it.tag || '');
+      if (/^espera-[a-z0-9-]{1,60}$/.test(tg) && st.products.some(p => 'espera-' + p.slug === tg)) addTag(st, c.id, tg);
       log(st, 'contacto_web', c.id, { mensaje: it.message });
     }
   }
