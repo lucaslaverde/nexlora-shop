@@ -223,3 +223,162 @@ textarea.input { height: auto; padding-top: 9px; }
 .sf-tile-label i { font-style: normal; }
 @media (max-width: 760px) { .sf-tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .sf-tiles .sf-tile:first-child { grid-column: 1 / -1; aspect-ratio: 16 / 10; } .sf-glass .sf-hero { margin: -60px 0 0; border-radius: 0 0 28px 28px; } }
 @media (prefers-reduced-motion: reduce) { .sf-glass .sf-card, .sf-tile img, .sw-menu, .ios-sheet { transition: none; animation: none; } }
+
+/* =========================================================================
+   Liquid Glass 2 · más transparente, con borde de luz, lente (refracción),
+   brillo que sigue al puntero y movimiento "líquido" en los controles.
+   ========================================================================= */
+html:root:root {
+  --glass: rgba(255,255,255,.42); --glass-strong: rgba(255,255,255,.58); --glass-line: rgba(255,255,255,.55);
+  /* Borde de luz: arriba-izquierda más brillante, abajo-derecha tenue, y un resplandor interno abajo */
+  --glass-hi: inset 1px 1px 0 rgba(255,255,255,.95), inset -1px -1px 0 rgba(255,255,255,.35), inset 0 0 0 .5px rgba(255,255,255,.45), inset 0 -14px 24px -18px rgba(255,255,255,.75);
+  --glass-shadow: 0 1px 1px rgba(0,0,0,.03), 0 12px 36px rgba(40,50,110,.12);
+  --blur: blur(22px) saturate(210%) brightness(1.04);
+  --spec: radial-gradient(280px circle at var(--mx, -999px) var(--my, -999px), rgba(255,255,255,.6), rgba(255,255,255,0) 70%);
+  --spring: cubic-bezier(.34,1.56,.64,1);
+}
+/* Fondo vivo: manchas de color que se mueven despacio, para que el vidrio tenga algo que mostrar */
+body { background: #eef0f8; }
+body::before { content: ''; position: fixed; inset: -20vmax; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38vmax 30vmax at 12% 18%, rgba(90,160,255,.55), transparent 62%),
+    radial-gradient(34vmax 28vmax at 88% 12%, rgba(255,120,190,.45), transparent 62%),
+    radial-gradient(40vmax 30vmax at 70% 88%, rgba(70,220,180,.42), transparent 62%),
+    radial-gradient(30vmax 26vmax at 22% 90%, rgba(255,190,90,.40), transparent 62%),
+    radial-gradient(28vmax 22vmax at 52% 48%, rgba(170,130,255,.30), transparent 62%);
+  filter: blur(10px); animation: nxDrift 38s ease-in-out infinite alternate; }
+@keyframes nxDrift { 0% { transform: translate3d(0,0,0) rotate(0deg) scale(1); } 50% { transform: translate3d(3vmax,-2vmax,0) rotate(8deg) scale(1.06); } 100% { transform: translate3d(-3vmax,2vmax,0) rotate(-6deg) scale(1.02); } }
+.shell, .main, .gate { background: transparent !important; }
+
+/* Superficies de vidrio con borde de luz y brillo del puntero */
+.topbar, .sidebar, .card, .kpi, .ios-list, .soon, .settings-nav, .gate-card { border: 1px solid var(--glass-line); box-shadow: var(--glass-hi), var(--glass-shadow); background-image: var(--spec); }
+.topbar, .sidebar { background-color: var(--glass); }
+.card, .kpi, .ios-list, .soon, .settings-nav, .gate-card { background-color: var(--glass-strong); }
+.card .card, .card .kpi { background-color: rgba(255,255,255,.45); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.6); }
+.sw-btn { background: rgba(255,255,255,.5) var(--spec) !important; }
+.sw-menu, .search-res { background: rgba(250,250,253,.72) !important; backdrop-filter: blur(30px) saturate(200%); -webkit-backdrop-filter: blur(30px) saturate(200%); border: 1px solid rgba(255,255,255,.7) !important; box-shadow: var(--glass-hi), 0 24px 60px rgba(30,30,80,.22) !important; }
+.ios-sheet { background: rgba(246,246,252,.74); box-shadow: var(--glass-hi), 0 -10px 50px rgba(0,0,0,.2); }
+.table tbody tr:hover { background: rgba(255,255,255,.45); }
+.input, select.input, textarea.input { background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 .5px rgba(60,60,67,.12); }
+.input:focus { background: rgba(255,255,255,.9); }
+.tabs, .ios-seg { background: rgba(118,118,128,.14); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.5); }
+
+/* El contenido pasa por debajo de la barra de arriba (así se ve el vidrio) */
+@media (min-width: 901px) {
+  .shell { grid-template-rows: 74px 1fr; }
+  .topbar { grid-row: 1; grid-column: 1 / -1; align-self: start; height: 56px; position: relative; }
+  .sidebar { grid-row: 2; grid-column: 1; }
+  .main { grid-row: 1 / -1; grid-column: 2; padding-top: 74px; scroll-padding-top: 80px; }
+}
+
+/* Movimiento líquido: los controles se "aplastan" al tocarlos y rebotan */
+.btn, .sf-btn, .sf-chip, .ios-mini, .icon-btn, .sw-btn, .sf-tabbar a, .sf-tabbar button, .tabs button, .ios-seg button { transition: transform .35s var(--spring), background-color .2s, box-shadow .2s, color .2s; }
+.btn:active, .sf-btn:active, .sf-chip:active, .ios-mini:active, .icon-btn:active, .sw-btn:active, .sf-tabbar a:active, .sf-tabbar button:active { transform: scale(.94); transition-duration: .12s; }
+.tabs button:active, .ios-seg button:active { transform: scale(.96); }
+.btn.primary { background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.08), 0 8px 20px rgba(0,122,255,.32); }
+.toggle { box-shadow: inset 0 0 0 .5px rgba(0,0,0,.04); transition: background .25s; }
+.toggle i { transition: left .38s var(--spring), width .25s var(--spring), transform .25s; }
+.toggle:active i { width: 34px; transform: scale(1.06); }
+.toggle.on:active i { left: 15px; }
+.ios-row { transition: background .2s; }
+.ios-row:active { background: rgba(0,0,0,.06); }
+.tabs button.on, .ios-seg button.on { box-shadow: 0 3px 10px rgba(0,0,0,.12), inset 0 0 0 .5px rgba(255,255,255,.9); animation: nxPop .4s var(--spring); }
+@keyframes nxPop { 0% { transform: scale(.9); } 100% { transform: none; } }
+.sidebar a { transition: background .2s, color .2s, transform .3s var(--spring); }
+.sidebar a:active { transform: scale(.97); }
+.sidebar a.on { background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 60%); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 6px 16px rgba(0,122,255,.30); }
+.sidebar nav > a > svg, .sidebar .nav-bottom > svg, .ios-ic, .sw-dot { background-image: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 60%) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.08), 0 1px 3px rgba(0,0,0,.12); }
+
+/* Lente (refracción) en navegadores Chromium: dobla el fondo en los bordes del vidrio */
+html.nx-refract .topbar, html.nx-refract .sidebar, html.nx-refract .ios-sheet, html.nx-refract .sw-menu { backdrop-filter: url(#nx-lens) brightness(1.04); -webkit-backdrop-filter: url(#nx-lens) brightness(1.04); }
+html.nx-refract .sf-glass .sf-header, html.nx-refract .sf-tile-label, html.nx-refract .sf-tabbar, html.nx-refract .sf-filters,
+html.nx-refract .sf-glass .sf-hero .sf-btn.ghost, html.nx-refract .sf-glass .sf-hero .sf-btn + .sf-btn, html.nx-refract .sf-glass .sf-badge { backdrop-filter: url(#nx-lens-sm) brightness(1.05); -webkit-backdrop-filter: url(#nx-lens-sm) brightness(1.05); }
+
+/* ---------- Catálogo con filtros (todas las tiendas) ---------- */
+.sf-filters { position: sticky; top: 8px; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px; margin-bottom: 26px; border-radius: 22px;
+  background: color-mix(in srgb, var(--sf-bg, #fff) 82%, transparent); border: 1px solid rgba(127,127,127,.16); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); }
+.sf-search { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; max-width: 320px; height: 40px; padding: 0 12px; border-radius: 999px; background: rgba(118,118,128,.12); color: rgba(60,60,67,.6); }
+.sf-search input { flex: 1; min-width: 0; border: 0 !important; background: none !important; outline: none; font: inherit; font-size: 15px; color: var(--sf-text, #111); padding: 0 !important; box-shadow: none !important; }
+.sf-search button { border: 0; width: 20px; height: 20px; border-radius: 50%; background: rgba(60,60,67,.3); color: #fff; cursor: pointer; line-height: 1; font-size: 15px; display: grid; place-items: center; padding: 0; }
+.sf-chips { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; flex: 1 1 300px; min-width: 0; padding: 2px; mask-image: linear-gradient(90deg, #000 92%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); }
+.sf-chips::-webkit-scrollbar { display: none; }
+.sf-chip { flex: none; height: 34px; padding: 0 14px; border-radius: 999px; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--sf-text, #111); background: rgba(118,118,128,.12); }
+.sf-chip small { opacity: .6; font-size: 12px; }
+.sf-chip:hover { background: rgba(118,118,128,.2); }
+.sf-chip.on { background: var(--sf-text, #111); color: var(--sf-bg, #fff); }
+.sf-chip-sep { flex: none; width: 1px; height: 20px; background: rgba(127,127,127,.25); margin: 0 4px; }
+.sf-filters-end { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.sf-count { font-size: 13px; opacity: .6; white-space: nowrap; }
+.sf-clear { border: 0; background: none; color: #007aff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 4px; }
+.sf-sort { height: 36px; border-radius: 999px; border: 0; padding: 0 30px 0 14px; font: inherit; font-size: 14px; font-weight: 500; color: var(--sf-text, #111); cursor: pointer; appearance: none; -webkit-appearance: none;
+  background: rgba(118,118,128,.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.sf-empty { text-align: center; padding: 70px 20px; display: grid; gap: 8px; justify-items: center; }
+.sf-empty b { font-size: 19px; }
+@media (max-width: 760px) {
+  .sf-filters { top: 4px; padding: 8px; gap: 8px; margin-left: -6px; margin-right: -6px; }
+  .sf-search { max-width: none; flex-basis: 100%; }
+  .sf-chips { flex-basis: 100%; }
+  .sf-filters-end { width: 100%; }
+  .sf-sort { margin-left: auto; }
+}
+
+/* ---------- Tienda de vidrio: más transparente, encabezado que se achica ---------- */
+.sf-glass { background: radial-gradient(60vw 40vw at 10% 0%, #eaf2ff, transparent 60%), radial-gradient(50vw 40vw at 100% 30%, #fff0f6, transparent 60%), #fbfaff; }
+.sf-glass .sf-header { top: 10px; background: rgba(255,255,255,.38) var(--spec); border: 1px solid rgba(255,255,255,.6); box-shadow: var(--glass-hi), 0 10px 34px rgba(20,20,60,.12);
+  transition: width .5s var(--spring), top .4s, background-color .3s; }
+.sf-glass .sf-header-in { transition: height .4s var(--spring); }
+html.nx-scrolled .sf-glass .sf-header { background-color: rgba(255,255,255,.55); width: min(calc(var(--sf-width, 1200px) - 120px), calc(100% - 24px)); }
+html.nx-scrolled .sf-glass .sf-header-in { height: 56px; }
+.sf-glass .sf-cart-btn { background-image: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,0) 60%); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 12px rgba(0,0,0,.18); }
+.sf-glass .sf-btn { background-image: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,0) 55%), var(--spec); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 8px 20px rgba(0,0,0,.16); }
+.sf-glass .sf-hero .sf-btn { background-color: rgba(255,255,255,.88); }
+.sf-glass .sf-hero .sf-btn.ghost, .sf-glass .sf-hero .sf-btn + .sf-btn { background-color: rgba(255,255,255,.16); box-shadow: inset 1px 1px 0 rgba(255,255,255,.7), inset -1px -1px 0 rgba(255,255,255,.25), 0 8px 24px rgba(0,0,0,.18); }
+.sf-glass .sf-tile-label { background: rgba(255,255,255,.16) var(--spec); box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), inset -1px -1px 0 rgba(255,255,255,.25), 0 8px 24px rgba(0,0,0,.18); }
+.sf-glass .sf-card { background: rgba(255,255,255,.7) var(--spec); box-shadow: var(--glass-hi), 0 10px 30px rgba(20,20,60,.07); }
+.sf-glass .sf-filters { background: rgba(255,255,255,.45) var(--spec); border: 1px solid rgba(255,255,255,.65); box-shadow: var(--glass-hi), 0 10px 30px rgba(20,20,60,.10); top: 92px; }
+html.nx-scrolled .sf-glass .sf-filters { top: 80px; }
+.sf-glass .sf-chip.on { background: #111; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px rgba(0,0,0,.18); }
+.sf-glass .sf-drawer { background: rgba(250,250,253,.7); box-shadow: var(--glass-hi), -20px 0 60px rgba(0,0,0,.15); }
+.sf-glass .sf-toast { background: rgba(30,30,36,.72); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 10px 30px rgba(0,0,0,.25); }
+
+/* Barra de pestañas flotante (solo teléfono) */
+.sf-tabbar { display: none; }
+@media (max-width: 760px) {
+  .sf-glass .sf-tabbar { display: flex; position: fixed; z-index: 70; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(360px, calc(100% - 28px)); height: 64px; padding: 5px; gap: 2px; border-radius: 999px;
+    background: rgba(255,255,255,.42) var(--spec); backdrop-filter: blur(20px) saturate(200%); -webkit-backdrop-filter: blur(20px) saturate(200%); border: 1px solid rgba(255,255,255,.65); box-shadow: var(--glass-hi), 0 12px 36px rgba(20,20,60,.18);
+    transition: width .5s var(--spring), height .5s var(--spring), bottom .4s; }
+  .sf-tabbar a, .sf-tabbar button { flex: 1; position: relative; display: grid; place-items: center; align-content: center; gap: 1px; border: 0; background: none; border-radius: 999px; color: #1c1c1e; font: 600 10.5px var(--font); cursor: pointer; text-decoration: none; }
+  .sf-tabbar .on { color: #007aff; background: rgba(118,118,128,.14); }
+  .sf-tabbar em { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff3b30; color: #fff; font: 700 11px/18px var(--font); font-style: normal; }
+  .sf-tabbar span { transition: opacity .25s, max-height .3s; max-height: 14px; }
+  html.nx-down .sf-glass .sf-tabbar { width: min(230px, calc(100% - 28px)); height: 50px; }
+  html.nx-down .sf-tabbar span { opacity: 0; max-height: 0; }
+  .sf-glass .sf-wa-fab, .sf-glass .sf-preview-bar { bottom: 92px !important; }
+  .sf-glass .sf-toast { bottom: 96px; }
+  .sf-glass .sf-footer { padding-bottom: 96px; }
+  .sf-glass .sf-filters { top: 78px; }
+  html.nx-scrolled .sf-glass .sf-filters { top: 72px; }
+}
+@media (prefers-reduced-motion: reduce) { body::before, .tabs button.on, .ios-seg button.on { animation: none; } .sf-glass .sf-header, .sf-tabbar { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { html:root:root { --glass: rgba(255,255,255,.94); --glass-strong: #fff; } .sf-glass .sf-header, .sf-glass .sf-filters, .sf-tabbar { background-color: rgba(255,255,255,.96) !important; } }
+/* El encabezado se queda arriba: lo fijamos en su sección (el contenedor que sí recorre la página) */
+.sf-glass .sec-header { position: sticky; top: 10px; z-index: 40; padding: 0 !important; margin: 10px 0 0 !important; background: none !important; }
+.sf-glass .sec-header .sf-header { position: relative; top: 0; margin: 0 auto; background-color: rgba(255,255,255,.5); }
+html.nx-refract .sf-glass .sf-header { backdrop-filter: url(#nx-lens-md) brightness(1.06); -webkit-backdrop-filter: url(#nx-lens-md) brightness(1.06); }
+html.nx-scrolled .sf-glass .sec-header .sf-header { background-color: rgba(255,255,255,.62); }
+/* Etiquetas sobre fotos: vidrio oscuro para que el texto blanco siempre se lea */
+.sf-glass .sf-tile-label { background: rgba(18,18,28,.34) var(--spec); text-shadow: 0 1px 3px rgba(0,0,0,.45); }
+/* Filtros en dos filas: buscador y orden arriba, chips de filtro abajo */
+.sf-filters .sf-search { order: 1; }
+.sf-filters .sf-filters-end { order: 2; }
+.sf-filters .sf-chips { order: 3; flex-basis: 100%; }
+.sf-sort { width: auto; flex: none; }
+@media (max-width: 760px) {
+  .sf-glass .gm-teaser, .sf-glass .ch-bubble, .sf-glass .sf-social { bottom: 92px !important; }
+  .sf-glass .sf-preview-bar { bottom: 146px !important; }
+  .sf-filters, .sf-glass .sf-filters, html.nx-scrolled .sf-glass .sf-filters { position: relative; top: 0; }
+  .sf-filters .sf-filters-end { order: 3; }
+  .sf-filters .sf-chips { order: 2; }
+}
+/* La portada empieza detrás del encabezado flotante (sin franja blanca) */
+.sf-glass .sf-hero, .sf-glass .sf-hero:is(*) { margin-top: -80px !important; }

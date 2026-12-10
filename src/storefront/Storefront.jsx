@@ -65,6 +65,7 @@ export default function Storefront({ path, preview }) {
     let inner;
     if (parts[0] === 'producto') inner = <ProductPage key={parts[1]} slug={parts[1]} add={add} />;
     else if (parts[0] === 'coleccion') inner = <CollectionPage id={parts[1]} />;
+    else if (parts[0] === 'buscar') inner = <CollectionPage search />;
     else if (parts[0] === 'checkout') inner = <Checkout lines={lines} onDone={() => setCart([])} />;
     else if (parts[0] === 'gracias') inner = <Thanks number={parts[1]} />;
     else inner = <NotFound />;
@@ -80,6 +81,7 @@ export default function Storefront({ path, preview }) {
         {body}
         {drawer && <CartDrawer lines={lines} setCart={setCart} close={() => setDrawer(false)} />}
         {toast && <div className="sf-toast">{toast}</div>}
+        {state.theme.glass && !inCheckout && <TabBar path={path} count={count} openCart={() => setDrawer(true)} />}
         {!preview && !inCheckout && <GameHost path={path} />}
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
@@ -217,21 +219,102 @@ function ProductPage({ slug, add }) {
   );
 }
 
-function CollectionPage({ id }) {
+const minPrice = p => (p.variants?.length ? Math.min(...p.variants.map(v => v.price)) : p.price);
+const niceRound = n => { const m = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1); return Math.round(n / m) * m; };
+const SORTS = [['destacados', 'Destacados'], ['nuevos', 'Lo más nuevo'], ['precio-asc', 'Precio: menor a mayor'], ['precio-desc', 'Precio: mayor a menor'], ['nombre', 'Nombre A-Z']];
+
+// Catálogo con filtros: buscador, categoría, disponibilidad, rango de precio, opciones (talla,
+// tamaño…) y orden. Todo se combina y se puede limpiar con un toque.
+function CollectionPage({ id, search }) {
   const { state } = useStore();
+  const S = state.settings;
   const c = state.collections.find(x => x.id === id);
   const [sort, setSort] = useState('destacados');
-  let list = state.products.filter(p => p.status === 'activo' && (!c || p.collection === id));
-  if (sort === 'precio-asc') list = [...list].sort((a, b) => a.price - b.price);
-  if (sort === 'precio-desc') list = [...list].sort((a, b) => b.price - a.price);
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
+  const [avail, setAvail] = useState(false);
+  const [price, setPrice] = useState('');
+  const [opts, setOpts] = useState({});
+  const qRef = useRef(null);
+  useEffect(() => { if (search) qRef.current?.focus(); }, [search]);
+  useEffect(() => { setCat(''); setPrice(''); setOpts({}); setQ(''); setAvail(false); }, [id]);
+
+  const base = state.products.filter(p => p.status === 'activo' && (!c || p.collection === id));
+  const cats = c ? [] : state.collections.filter(col => base.some(p => p.collection === col.id));
+  // Tres rangos de precio a partir de los precios reales, redondeados.
+  const prices = base.map(minPrice).sort((x, y) => x - y);
+  const t1 = prices.length > 2 ? niceRound(prices[Math.floor(prices.length / 3)]) : 0;
+  const t2 = prices.length > 2 ? niceRound(prices[Math.floor(prices.length * 2 / 3)]) : 0;
+  const ranges = t1 && t2 > t1 ? [['a', `Hasta ${money(t1, S)}`, x => x <= t1], ['b', `${money(t1, S)} – ${money(t2, S)}`, x => x > t1 && x <= t2], ['c', `Más de ${money(t2, S)}`, x => x > t2]] : [];
+  // Opciones presentes en los productos (por ejemplo Talla: 2, 4, 6).
+  const optMap = {};
+  base.forEach(p => (p.options || []).forEach(o => { optMap[o.name] = optMap[o.name] || []; o.values.forEach(v => { if (!optMap[o.name].includes(v)) optMap[o.name].push(v); }); }));
+  const toggleOpt = (n, v) => setOpts(o => { const cur = o[n] || []; const nx = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; return { ...o, [n]: nx }; });
+
+  const norm = t => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  let list = base.filter(p => {
+    if (cat && p.collection !== cat) return false;
+    if (words.length) { const hay = norm([p.title, p.description, (p.tags || []).join(' '), state.collections.find(x => x.id === p.collection)?.title].join(' ')); if (!words.every(w => hay.includes(w))) return false; }
+    if (price) { const r = ranges.find(x => x[0] === price); if (r && !r[2](minPrice(p))) return false; }
+    const want = Object.entries(opts).filter(([, v]) => v.length);
+    if (want.length) {
+      if (!p.variants?.length) return false;
+      return p.variants.some(v => want.every(([n, vals]) => vals.includes(v.options?.[n])) && (!avail || v.stock > 0));
+    }
+    if (avail && totalStock(p) <= 0) return false;
+    return true;
+  });
+  if (sort === 'precio-asc') list = [...list].sort((a, b) => minPrice(a) - minPrice(b));
+  if (sort === 'precio-desc') list = [...list].sort((a, b) => minPrice(b) - minPrice(a));
+  if (sort === 'nombre') list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+  if (sort === 'nuevos') list = [...list].reverse();
+  const active = !!(q || cat || avail || price || Object.values(opts).some(v => v.length));
+  const clear = () => { setQ(''); setCat(''); setAvail(false); setPrice(''); setOpts({}); };
+
   return (
-    <div style={{ padding: '48px 0 80px' }}>
-      <div className="sf-row" style={{ justifyContent: 'space-between', alignItems: 'end', marginBottom: 28 }}>
-        <div><h1 className="sf-h2">{c?.title || 'Todos los productos'}</h1><p className="sf-muted">{c?.description}</p></div>
-        <select value={sort} onChange={e => setSort(e.target.value)} className="sf-cart-btn"><option value="destacados">Destacados</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option></select>
+    <div className="sf-catalog" style={{ padding: '40px 0 80px' }}>
+      <div className="sf-row" style={{ justifyContent: 'space-between', alignItems: 'end', marginBottom: 18 }}>
+        <div><h1 className="sf-h2">{search ? 'Buscar' : c?.title || 'Todos los productos'}</h1>{c?.description && <p className="sf-muted">{c.description}</p>}</div>
       </div>
-      <div className="sf-grid" style={{ '--cols': 4 }}>{list.map(p => <ProductCard key={p.id} p={p} />)}</div>
+      <div className="sf-filters">
+        <label className="sf-search">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" d="M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.3-2.2L21 21" /></svg>
+          <input ref={qRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar productos" aria-label="Buscar productos" />
+          {q && <button onClick={() => setQ('')} aria-label="Borrar búsqueda">×</button>}
+        </label>
+        <div className="sf-chips" role="group" aria-label="Filtros">
+          {cats.map(col => <button key={col.id} className={'sf-chip' + (cat === col.id ? ' on' : '')} aria-pressed={cat === col.id} onClick={() => setCat(cat === col.id ? '' : col.id)}>{col.title}</button>)}
+          {!!cats.length && <i className="sf-chip-sep" />}
+          <button className={'sf-chip' + (avail ? ' on' : '')} aria-pressed={avail} onClick={() => setAvail(!avail)}>Disponible</button>
+          {ranges.map(r => <button key={r[0]} className={'sf-chip' + (price === r[0] ? ' on' : '')} aria-pressed={price === r[0]} onClick={() => setPrice(price === r[0] ? '' : r[0])}>{r[1]}</button>)}
+          {Object.entries(optMap).map(([n, vals]) => <React.Fragment key={n}><i className="sf-chip-sep" />{vals.map(v => { const on = (opts[n] || []).includes(v); return <button key={v} className={'sf-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggleOpt(n, v)}><small>{n}</small> {v}</button>; })}</React.Fragment>)}
+        </div>
+        <div className="sf-filters-end">
+          <span className="sf-count">{list.length} {list.length === 1 ? 'producto' : 'productos'}</span>
+          {active && <button className="sf-clear" onClick={clear}>Limpiar</button>}
+          <select value={sort} onChange={e => setSort(e.target.value)} className="sf-sort" aria-label="Ordenar">{SORTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+        </div>
+      </div>
+      {list.length
+        ? <div className="sf-grid" style={{ '--cols': 4 }}>{list.map(p => <ProductCard key={p.id} p={p} />)}</div>
+        : <div className="sf-empty"><b>No encontramos productos con esos filtros.</b><p className="sf-muted">Prueba quitando alguno.</p>{active && <button className="sf-btn" onClick={clear}>Limpiar filtros</button>}</div>}
     </div>
+  );
+}
+
+// Barra de pestañas flotante de vidrio (solo en el teléfono y con el tema de vidrio).
+// Se encoge al bajar y vuelve al subir, como en iOS.
+function TabBar({ path, count, openCart }) {
+  const at = path.split('/').filter(Boolean)[0] || '';
+  const ic = d => <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>;
+  return (
+    <nav className="sf-tabbar" aria-label="Navegación">
+      <a href="#/tienda" className={!at ? 'on' : ''}>{ic('M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z')}<span>Inicio</span></a>
+      <a href="#/tienda/coleccion/todo" className={at === 'coleccion' || at === 'producto' ? 'on' : ''}>{ic('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z')}<span>Tienda</span></a>
+      <a href="#/tienda/buscar" className={at === 'buscar' ? 'on' : ''}>{ic('M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.3-2.2L21 21')}<span>Buscar</span></a>
+      <button onClick={openCart}>{ic('M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0')}{!!count && <em>{count}</em>}<span>Carrito</span></button>
+    </nav>
   );
 }
 
