@@ -1,3 +1,4 @@
+import { productImages } from './media.js';
 import React, { useState } from 'react';
 import { Plus, Trash2, Layers } from 'lucide-react';
 import { useStore, money } from '../store.jsx';
@@ -20,7 +21,7 @@ export default function VariantsEditor({ p, setP }) {
   const addOpt = () => { if (opts.length >= 3) return; const names = ['Color', 'Talla', 'Material']; setDraft([...draft, '']); apply([...opts, { name: names.find(n => !opts.some(o => o.name === n)) || 'Opción', values: [] }]); };
   const delOpt = i => { setDraft(draft.filter((_, j) => j !== i)); apply(opts.filter((_, j) => j !== i)); };
   const setV = (id, k, v) => setP({ ...p, variants: p.variants.map(x => (x.id === id ? { ...x, [k]: v } : x)) });
-  const images = [...new Set([p.image, ...state.products.map(x => x.image), ...(state.files || []).map(f => f.url)].filter(Boolean))].slice(0, 10);
+  const images = [...new Set([...productImages(p).map(i => i.src), ...(p.variants || []).map(v => v.image), ...(state.files || []).map(f => f.url)].filter(Boolean))].slice(0, 20);
   const vs = p.variants || [];
   return (
     <Card title="Variantes" actions={opts.length < 3 && <Btn icon={Plus} onClick={addOpt}>{opts.length ? 'Agregar opción' : 'Agregar tallas, colores…'}</Btn>}>
@@ -42,7 +43,7 @@ export default function VariantsEditor({ p, setP }) {
               <td><input className="input" type="number" value={v.compareAt || ''} onChange={e => setV(v.id, 'compareAt', e.target.value ? Number(e.target.value) : null)} aria-label="Precio antes" /></td>
               <td><input className="input" type="number" min="0" value={v.stock} onChange={e => setV(v.id, 'stock', Math.max(0, Number(e.target.value)))} aria-label="Stock" /></td>
               <td><input className="input" value={v.sku || ''} onChange={e => setV(v.id, 'sku', e.target.value)} aria-label="SKU" /></td>
-              <td><select className="input" value={v.image || ''} onChange={e => setV(v.id, 'image', e.target.value)} aria-label="Imagen"><option value="">La del producto</option>{images.map((u, k) => <option key={u} value={u}>Imagen {k + 1}</option>)}</select></td>
+              <td><div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>{v.image && <img className="var-thumb" src={v.image} alt="" />}<select className="input" value={v.image || ''} onChange={e => setV(v.id, 'image', e.target.value)} aria-label="Imagen"><option value="">La del producto</option>{images.map((u, k) => <option key={u} value={u}>Foto {k + 1}{k < productImages(p).length ? '' : ' (otra)'}</option>)}</select></div></td>
             </tr>
           ))}</tbody>
         </table></div>

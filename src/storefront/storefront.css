@@ -161,3 +161,21 @@
 .sf-restock form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .sf-restock form .sf-input { flex: 1 1 140px; }
 .sf-restock form .sf-btn { flex: 0 0 auto; }
+
+/* Galería de la ficha */
+.sf-gal { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.sf-gal-main { position: relative; }
+.sf-gal-ph { aspect-ratio: 1; border-radius: var(--sf-radius); background: rgba(127,127,127,.12); }
+.sf-gal-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 24px; line-height: 1; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.12); color: #111; opacity: 0; transition: opacity .2s; }
+.sf-gal-main:hover .sf-gal-nav, .sf-gal-nav:focus-visible { opacity: 1; }
+.sf-gal-nav.prev { left: 12px; } .sf-gal-nav.next { right: 12px; }
+.sf-gal-count { position: absolute; right: 12px; bottom: 12px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; padding: 3px 9px; border-radius: 20px; }
+.sf-gal-thumbs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.sf-gal-thumbs button { flex: 0 0 72px; height: 72px; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; cursor: pointer; background: none; }
+.sf-gal-thumbs button.on { border-color: var(--sf-primary); }
+.sf-product .sf-gal-thumbs img { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; object-fit: cover; }
+@media (hover: none) { .sf-gal-nav { opacity: 1; } }
+/* Segunda foto al pasar el mouse */
+.sf-card-img { position: relative; }
+.sf-card-alt { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s ease; }
+@media (hover: hover) { .sf-card:hover .sf-card-alt { opacity: 1; } }

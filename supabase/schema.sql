@@ -454,3 +454,21 @@ do $$ begin
     alter publication supabase_realtime add table public.records;
   end if;
 end $$;
+
+-- ── Fotos de productos (Supabase Storage) ─────────────────────────────────────
+-- Carpeta pública «media»: cualquiera puede ver las fotos; solo el dueño sube o borra en la carpeta de su tienda
+-- (la primera parte de la ruta es el id de la tienda). Se omite donde no existe Storage (pruebas locales).
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    execute $q$insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+      values ('media', 'media', true, 5242880, array['image/webp', 'image/jpeg', 'image/png', 'image/gif'])
+      on conflict (id) do nothing$q$;
+    execute 'drop policy if exists nx_media_insert on storage.objects';
+    execute 'drop policy if exists nx_media_delete on storage.objects';
+    execute $q$create policy nx_media_insert on storage.objects for insert to authenticated
+      with check (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;
+    execute $q$create policy nx_media_delete on storage.objects for delete to authenticated
+      using (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;
+  end if;
+end $$;

@@ -5,6 +5,7 @@ import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariant
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
 import { restockAt, restockText } from '../commerce/restock.js';
+import { productImages } from '../admin/media.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
@@ -159,6 +160,25 @@ function LimitedEdition({ p }) {
   );
 }
 
+// Galería de la ficha: foto grande + miniaturas; al elegir una variante con foto, salta a esa foto.
+function Gallery({ p0, v, title }) {
+  const base = productImages(p0);
+  const imgs = [...base, ...(p0.variants || []).map(x => x.image).filter(src => src && !base.some(b => b.src === src)).map(src => ({ src, alt: '' }))];
+  const [i, setI] = useState(0);
+  React.useEffect(() => { if (v?.image) { const k = imgs.findIndex(x => x.src === v.image); if (k >= 0) setI(k); } }, [v?.id]);
+  const cur = imgs[i] || imgs[0];
+  if (!cur) return <div className="sf-gal"><div className="sf-gal-ph" /></div>;
+  return (
+    <div className="sf-gal">
+      <div className="sf-gal-main">
+        <img src={cur.src} alt={cur.alt || title} />
+        {imgs.length > 1 && <><button className="sf-gal-nav prev" aria-label="Foto anterior" onClick={() => setI((i - 1 + imgs.length) % imgs.length)}>‹</button><button className="sf-gal-nav next" aria-label="Foto siguiente" onClick={() => setI((i + 1) % imgs.length)}>›</button><span className="sf-gal-count">{i + 1} / {imgs.length}</span></>}
+      </div>
+      {imgs.length > 1 && <div className="sf-gal-thumbs">{imgs.map((im, k) => <button key={im.src + k} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Ver foto ${k + 1}`}><img src={im.src} alt="" loading="lazy" /></button>)}</div>}
+    </div>
+  );
+}
+
 // Agotado: dice cuándo vuelve (si hay una orden de compra en camino) y guarda a quien quiere que le avisen.
 function BackInStock({ p0, v }) {
   const { state, mutate, server } = useStore();
@@ -217,7 +237,7 @@ function ProductPage({ slug, add }) {
   return (
     <>
       <div className="sf-product">
-        <img src={p.image} alt={p.title} />
+        <Gallery p0={p0} v={v} title={p.title} />
         <div>
           <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>
           <h1 className="sf-h2">{p.title}</h1>

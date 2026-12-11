@@ -113,7 +113,7 @@ export function StoreProvider({ children }) {
   const sync = useRef(null);
   useEffect(() => {
     if (MODE !== 'demo' || EMBED) return;
-    const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* lleno o bloqueado */ } }, 250);
+    const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('No se pudo guardar en este navegador:', e?.message); } }, 250);
     return () => clearTimeout(t);
   }, [state]);
 

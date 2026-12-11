@@ -9,18 +9,25 @@ import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
 import { Toggle } from '../ui.jsx';
 import IndexFilters, { opt } from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
+import ProductMedia from './ProductMedia.jsx';
+import BulkEditor from './BulkEditor.jsx';
+import ImportProducts from './ImportProducts.jsx';
+import { productsCsv, download } from './csv.js';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
 
 const SUBTABS = [{ id: 'todos', label: 'Productos' }, { id: 'colecciones', label: 'Colecciones' }, { id: 'inventario', label: 'Inventario' }, { id: 'tarjetas', label: 'Tarjetas de regalo' }];
 const slugify = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 export default function Products({ sub }) {
+  const [imp, setImp] = useState(false);
+  if (sub === 'masivo') return <BulkEditor />;
   if (sub && !['colecciones', 'inventario', 'tarjetas'].includes(sub)) return <ProductEdit id={sub} />;
   const tab = sub || 'todos';
   return (
     <div className="page">
-      <PageHead title="Productos" actions={<><Btn icon={Upload} onClick={() => alert('Importar CSV llega en la próxima fase.')}>Importar</Btn><Btn icon={Download} onClick={() => exportCsv()}>Exportar</Btn><LinkBtn variant="primary" icon={Plus} href="#/productos/nuevo">Agregar producto</LinkBtn></>} />
+      <PageHead title="Productos" actions={<><LinkBtn href="#/productos/masivo">Editar en masa</LinkBtn><Btn icon={Upload} onClick={() => setImp(true)}>Importar</Btn><Btn icon={Download} onClick={() => exportCsv()}>Exportar</Btn><LinkBtn variant="primary" icon={Plus} href="#/productos/nuevo">Agregar producto</LinkBtn></>} />
       <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/productos' + (t === 'todos' ? '' : '/' + t))} tabs={SUBTABS} />
+      {imp && <ImportProducts onClose={() => setImp(false)} />}
       {tab === 'todos' && <ProductList />}
       {tab === 'colecciones' && <Collections />}
       {tab === 'inventario' && <Inventory />}
@@ -38,13 +45,23 @@ function ProductList() {
   const [open, setOpen] = useState([]);
   const sup = id => (state.suppliers || []).find(x => x.id === id);
   const col = id => state.collections.find(c => c.id === id);
-  exportCsv = () => {
-    const rows = [['titulo', 'sku', 'precio', 'costo', 'stock', 'estado', 'proveedor', 'tipo', 'coleccion'], ...state.products.map(p => [p.title, p.sku, p.price, p.cost, totalStock(p), p.status, sup(p.supplierId)?.name || '', p.type || '', col(p.collection)?.title || ''])];
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
-    a.download = 'productos.csv'; a.click();
-  };
+  exportCsv = () => download(sel.length ? 'productos-seleccionados.csv' : 'productos.csv', productsCsv(state, sel.length ? state.products.filter(p => sel.includes(p.id)) : state.products));
+
   const bulk = st => { mutate(s => s.products.forEach(p => { if (sel.includes(p.id)) p.status = st; })); setSel([]); };
+  const [act, setAct] = useState(null); const [actVal, setActVal] = useState('');
+  const runAct = () => {
+    const tags = actVal.split(',').map(t => t.trim()).filter(Boolean);
+    mutate(s => s.products.forEach(p => {
+      if (!sel.includes(p.id)) return;
+      if (act === 'addTags') p.tags = [...new Set([...(p.tags || []), ...tags])];
+      if (act === 'removeTags') p.tags = (p.tags || []).filter(t => !tags.includes(t));
+      if (act === 'collection' && actVal) p.collection = actVal;
+      if (act === 'supplier') p.supplierId = actVal || undefined;
+    }));
+    setAct(null); setActVal(''); setSel([]);
+  };
+  const duplicate = () => { mutate(s => { for (const id of sel) { const p = s.products.find(x => x.id === id); if (!p) continue; const c = structuredClone(p); c.id = uid('p'); c.title = p.title + ' (copia)'; c.slug = p.slug + '-copia-' + c.id.slice(-4); c.status = 'borrador'; c.sku = p.sku ? p.sku + '-C' : ''; c.variants = c.variants?.map(v => ({ ...v, id: uid('v'), sku: v.sku ? v.sku + '-C' : '' })); s.products.unshift(c); } }); setSel([]); };
+  const del = () => { if (confirm(`¿Eliminar ${sel.length} producto${sel.length === 1 ? '' : 's'}? No se puede deshacer.`)) { mutate(s => { s.products = s.products.filter(p => !sel.includes(p.id)); }); setSel([]); } };
   const stockLevel = p => { const n = totalStock(p); return n <= 0 ? 'agotado' : n < 10 ? 'bajo' : 'ok'; };
   const margin = p => (p.price > 0 ? Math.round(((p.price - (p.cost || 0)) / p.price) * 100) : 0);
   const prices = [...state.products.map(p => p.price)].sort((a, b) => a - b);
@@ -82,7 +99,22 @@ function ProductList() {
       <IndexFilters entity="productos" items={state.products} filters={filters} sorts={sorts} views={views} initialView={v0} placeholder="Buscar por título, SKU, etiqueta o proveedor"
         search={p => [p.title, p.sku, p.type, p.vendor, (p.tags || []).join(' '), sup(p.supplierId)?.name, ...(p.variants || []).map(v => v.sku)].join(' ')}>
         {list => <>
-          {sel.length > 0 && <div className="bulk">{sel.length} seleccionados <Btn onClick={() => bulk('activo')}>Activar</Btn><Btn onClick={() => bulk('borrador')}>Pasar a borrador</Btn><Btn onClick={() => bulk('archivado')}>Archivar</Btn><Btn onClick={() => setSel([])}>Quitar selección</Btn></div>}
+          {sel.length > 0 && <div className="bulk bulk2">
+            <b>{sel.length} seleccionado{sel.length === 1 ? '' : 's'}</b>
+            <LinkBtn variant="primary" href={'#/productos/masivo?ids=' + sel.join(',')}>Editar en masa</LinkBtn>
+            <Btn onClick={() => bulk('activo')}>Activar</Btn><Btn onClick={() => bulk('borrador')}>Borrador</Btn><Btn onClick={() => bulk('archivado')}>Archivar</Btn>
+            <select className="input bulk-more" value="" onChange={e => { const v = e.target.value; if (v === 'dup') duplicate(); else if (v === 'del') del(); else { setAct(v); setActVal(v === 'collection' ? state.collections[0]?.id || '' : ''); } }} aria-label="Más acciones">
+              <option value="">Más acciones…</option><option value="addTags">Agregar etiquetas</option><option value="removeTags">Quitar etiquetas</option><option value="collection">Mover a colección</option><option value="supplier">Asignar proveedor</option><option value="dup">Duplicar</option><option value="del">Eliminar</option>
+            </select>
+            {act && <span className="row bulk-act">
+              {act === 'collection' ? <select className="input" value={actVal} onChange={e => setActVal(e.target.value)} aria-label="Colección">{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
+                : act === 'supplier' ? <select className="input" value={actVal} onChange={e => setActVal(e.target.value)} aria-label="Proveedor"><option value="">Sin proveedor</option>{(state.suppliers || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                : <input className="input" autoFocus value={actVal} onChange={e => setActVal(e.target.value)} onKeyDown={e => e.key === 'Enter' && runAct()} placeholder="oferta, navidad" aria-label="Etiquetas" list="nx-all-tags" />}
+              <datalist id="nx-all-tags">{[...new Set(state.products.flatMap(p => p.tags || []))].map(t => <option key={t} value={t} />)}</datalist>
+              <Btn variant="primary" onClick={runAct}>Aplicar</Btn><Btn onClick={() => setAct(null)}>Cancelar</Btn>
+            </span>}
+            <Btn onClick={() => setSel([])}>Quitar selección</Btn>
+          </div>}
           {list.length ? (
             <div className="table-wrap"><table className="table ix-table">
               <thead><tr><th style={{ width: 32 }}><input type="checkbox" checked={sel.length > 0 && list.every(p => sel.includes(p.id))} onChange={e => setSel(e.target.checked ? list.map(p => p.id) : [])} /></th><th>Producto</th><th>Estado</th><th>Inventario</th><th>Proveedor</th><th>Tipo</th><th className="r">Margen</th><th className="r">Precio</th></tr></thead>
@@ -151,9 +183,7 @@ function ProductEdit({ id }) {
               <AiError error={ai.error} />
             </AiGate>
           </Card>
-          <Card title="Imagen">
-            <div className="media-row">{p.image ? <img src={p.image} alt="" className="media" /> : <div className="media ph">Sin imagen</div>}<Field label="URL de la imagen" hint="Subida de archivos: próxima fase"><input className="input" value={p.image} onChange={e => set('image', e.target.value)} placeholder="https://…" /></Field></div>
-          </Card>
+          <ProductMedia p={p} setP={np => { setP(np); setSaved(false); }} />
           <Card title="Precio">
             <div className="grid-3">
               <Field label="Precio"><input className="input" type="number" value={p.price} onChange={e => set('price', e.target.value)} /></Field>

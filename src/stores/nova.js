@@ -15,7 +15,8 @@ export const novaSuppliers = [
   { id: 'sup-drop', name: 'Dropshipping Colombia (ejemplo)', kind: 'dropshipping', contact: 'Soporte', phone: '', email: 'soporte@ejemplo.com', city: 'Cali', country: 'Colombia', leadDays: 2, minOrder: 0, payTerms: 'Pagas cuando vendes', currency: 'COP', rating: 4, notes: 'Envían directo al cliente con tu marca. Mochilas, termos y accesorios de viaje.', color: '#af52de' },
 ];
 
-const P = (o) => ({ status: 'activo', compareAt: null, tags: [], vendor: 'NOVA', ...o });
+// Fotos: la principal + las de cada variante (para la galería y la segunda foto al pasar el mouse).
+const P = (o) => ({ status: 'activo', compareAt: null, tags: [], vendor: 'NOVA', ...o, images: [...new Set([o.image, ...(o.variants || []).map(x => x.image)].filter(Boolean))].map(src => ({ src, alt: o.title })) });
 export const novaProducts = [
   P({ id: 'n1', title: 'Audífonos Over-Ear Bass Pro', slug: 'audifonos-bass-pro', price: 189900, compareAt: 249900, cost: 92000, sku: 'NV-AUD-BP', collection: 'audio', type: 'Audífonos', supplierId: 'sup-andina', tags: ['bluetooth', 'cancelación de ruido', 'más vendido'], image: ph('1505740420928-5e560c06d30e'),
     description: 'Bluetooth 5.3, cancelación activa de ruido y 40 horas de batería. Almohadillas suaves para usarlos todo el día.',

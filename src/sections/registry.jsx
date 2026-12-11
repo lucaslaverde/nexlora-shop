@@ -106,6 +106,7 @@ export function ProductCard({ p }) {
     <div className="sf-card">
       <a href={'#/tienda/producto/' + p.slug} className="sf-card-img">
         <Img src={p.image} alt={p.title} />
+        {p.images?.[1]?.src && <img className="sf-card-alt" src={p.images[1].src} alt="" loading="lazy" />}
         {tier && <span className="sf-badge">Hasta -{tier.best}%</span>}
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
         {stock <= 0 && <span className="sf-badge out">Agotado</span>}
