@@ -8,7 +8,7 @@ export const EVENT_LABELS = {
   lead_creado: 'Nuevo contacto', juego_jugado: 'Jugó', premio_entregado: 'Recibió premio', chat_recibido: 'Escribió',
   chat_respondido: 'Le respondimos', checkout_iniciado: 'Empezó el checkout', pedido_creado: 'Hizo un pedido',
   pedido_contraentrega: 'Pedido contra entrega', contraentrega_confirmada: 'Confirmó contra entrega', contraentrega_rechazada: 'Rechazó contra entrega',
-  pedido_pagado: 'Pagó', whatsapp_enviado: 'WhatsApp enviado', email_enviado: 'Email enviado', etiqueta: 'Etiqueta', etapa: 'Cambió de etapa', tarea_creada: 'Tarea creada', tarea_completada: 'Tarea completada',
+  pedido_pagado: 'Pagó', pedido_enviado: 'Pedido enviado', pedido_cancelado: 'Pedido cancelado', pedido_reembolsado: 'Reembolso', whatsapp_enviado: 'WhatsApp enviado', email_enviado: 'Email enviado', etiqueta: 'Etiqueta', etapa: 'Cambió de etapa', tarea_creada: 'Tarea creada', tarea_completada: 'Tarea completada',
 };
 
 export const TRIGGERS = {

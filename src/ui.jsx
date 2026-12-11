@@ -46,4 +46,4 @@ export const Soon = ({ icon: Icon = Sparkles, title, text, tag = 'Próximamente'
   <div className="soon"><div className="soon-ic"><Icon size={20} /></div><div><b>{title}</b><p className="muted">{text}</p></div><Badge tone="purple">{tag}</Badge></div>
 );
 
-export const statusTone = s => ({ pagado: 'green', pendiente: 'yellow', reembolsado: 'gray', enviado: 'green', preparado: 'blue', 'sin preparar': 'yellow', activo: 'green', borrador: 'gray', archivado: 'gray' }[s] || 'gray');
+export const statusTone = s => ({ pagado: 'green', pendiente: 'yellow', reembolsado: 'gray', 'reembolso parcial': 'yellow', cancelado: 'red', entregado: 'green', enviado: 'green', preparado: 'blue', 'sin preparar': 'yellow', activo: 'green', borrador: 'gray', archivado: 'gray' }[s] || 'gray');
