@@ -85,7 +85,7 @@ function AdminShell({ path }) {
     case 'pedidos': page = <Orders id={seg[1]} sub={seg[2]} />; break;
     case 'productos': page = <Products sub={seg[1]} id={seg[2]} />; break;
     case 'proveedores': page = <Suppliers sub={seg[1]} id={seg[2]} />; break;
-    case 'clientes': page = <Customers id={seg[1]} />; break;
+    case 'clientes': page = <Customers id={seg[1]} sub={seg[2]} />; break;
     case 'marketing': page = <Marketing />; break;
     case 'descuentos': page = <Discounts sub={seg[1]} />; break;
     case 'contenido': page = <Content sub={seg[1]} />; break;

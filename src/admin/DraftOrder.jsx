@@ -22,13 +22,16 @@ function emptyDraft(state) {
 export default function DraftOrder({ id }) {
   const { state, mutate } = useStore();
   const S = state.settings;
-  const from = new URLSearchParams(location.hash.split('?')[1] || '').get('de');
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const from = qs.get('de'), forC = qs.get('cliente');
   const [d, setD] = useState(() => {
     const saved = (state.draftOrders || []).find(x => x.id === id);
     if (saved) return structuredClone(saved);
     const base = emptyDraft(state);
     const o = from && state.orders.find(x => x.id === from);
     if (o) Object.assign(base, { items: o.items.filter(i => state.products.some(p => p.id === i.productId)).map(i => ({ productId: i.productId, variantId: i.variantId || null, qty: i.qty })), contactId: o.customerId || '', department: o.department || '', city: o.city || '', address: o.address || '', paymentMethod: o.paymentMethod || 'contraentrega', channel: o.channel || 'WhatsApp', notes: `Repite el pedido #${o.number}` });
+    const fc = !o && forC && state.customers.find(x => x.id === forC);
+    if (fc) { const a0 = (fc.addresses || [])[0] || {}; Object.assign(base, { contactId: fc.id, city: a0.city || fc.city || '', department: a0.department || fc.department || '', address: a0.address || base.address || '' }); }
     return base;
   });
   const [q, setQ] = useState('');
@@ -56,7 +59,7 @@ export default function DraftOrder({ id }) {
   };
   const qty = (k, n) => set({ items: d.items.map((i, j) => (j === k ? { ...i, qty: Math.max(1, n) } : i)) });
   const cResults = cq.trim() ? state.customers.filter(c => norm([c.name, c.phone, c.email].join(' ')).includes(norm(cq))).slice(0, 6) : [];
-  const pickContact = c => { set({ contactId: c.id, city: d.city || c.city || '', department: d.department || c.department || '' }); setCq(''); };
+  const pickContact = c => { const a0 = (c.addresses || [])[0] || {}; set({ contactId: c.id, city: d.city || a0.city || c.city || '', department: d.department || a0.department || c.department || '', address: d.address || a0.address || '' }); setCq(''); };
   const save = () => { mutate(st => { st.draftOrders ||= []; const i = st.draftOrders.findIndex(x => x.id === d.id); const v = { ...d, updatedAt: new Date().toISOString(), total: pr.total }; if (i >= 0) st.draftOrders[i] = v; else st.draftOrders.unshift(v); }); setDone({ draft: true }); };
   const phoneOf = () => (contact?.phone || d.newContact.phone || '').replace(/\D/g, '');
   const summary = () => `Hola ${(contact?.name || d.newContact.name || '').split(' ')[0]}, este es tu pedido en ${S.storeName}:\n${lines.map(l => `• ${l.qty} × ${l.p.title} — ${money(l.p.price * l.qty, S)}`).join('\n')}\n${pr.discount ? `Descuento: −${money(pr.discount, S)}\n` : ''}Envío: ${pr.shipping ? money(pr.shipping, S) : 'gratis'}\n*Total: ${money(pr.total, S)}*\nPago: ${METHODS.find(m => m[0] === d.paymentMethod)?.[1]}.\n¿Me confirmas para despacharlo?`;
