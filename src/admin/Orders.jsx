@@ -20,7 +20,7 @@ export default function Orders({ id, sub }) {
 }
 
 const riskTone = l => ({ bajo: 'green', medio: 'yellow', alto: 'red' }[l]);
-export const PAY_NAMES = { contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordar por WhatsApp', tarjeta: 'Tarjeta' };
+export const PAY_NAMES = { contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordar por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo', 'tarjeta de regalo': 'Tarjeta de regalo' };
 
 function waLink(state, o) {
   const c = state.customers.find(x => x.id === o.customerId);
@@ -199,6 +199,8 @@ function OrderDetail({ id }) {
             {(o.codeDiscount > 0 || (o.discount > 0 && !o.tierDiscount)) && <div className="sum"><span>Código {o.code}</span><span>−{money(o.codeDiscount ?? o.discount, S)}</span></div>}
             <div className="sum"><span>Envío{o.department ? ` (${o.department})` : ''}</span><span>{o.shipping ? money(o.shipping, S) : 'Gratis'}</span></div>
             <div className="sum total"><span>Total</span><span>{money(o.total, S)}</span></div>
+            {o.giftCard && <div className="sum"><span>Pagado con tarjeta de regalo ••••{o.giftCard.last4}</span><span>−{money(o.giftCard.amount, S)}</span></div>}
+            {o.giftCard && o.giftCard.amount < o.total && <div className="sum"><span>Por cobrar</span><span>{money(o.total - o.giftCard.amount, S)}</span></div>}
             {(o.refunds || []).map((r, k) => <div key={k} className="sum refund-row"><span>Reembolsado {fmtDate(r.at)}{r.reason ? ` · ${r.reason}` : ''}</span><span>−{money(r.amount, S)}</span></div>)}
             {o.refunded > 0 && <div className="sum total"><span>Neto</span><span>{money(o.total - o.refunded, S)}</span></div>}
             <div className="row end">{o.payment === 'pendiente' && <Btn variant="primary" onClick={markPaid}>{o.paymentMethod === 'contraentrega' ? 'Marcar como cobrado' : 'Marcar como pagado'}</Btn>}{['pagado', 'reembolso parcial'].includes(o.payment) && <Btn icon={RotateCcw} onClick={() => setRf(true)}>Reembolsar</Btn>}</div>

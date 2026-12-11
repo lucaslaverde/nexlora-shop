@@ -3,6 +3,7 @@ import { useStore, money } from '../store.jsx';
 import { CodeFrame, scanCode } from '../community/code.jsx';
 import { productTier, liveTierDiscounts, priceRange, totalStock, hasVariants } from '../commerce/pricing.js';
 import { GamePlayer } from '../games/GameHost.jsx';
+import { inCollection } from '../commerce/collections.js';
 import { Stars } from '../storefront/StoreApps.jsx';
 
 // ---------- Contextos ----------
@@ -131,7 +132,7 @@ export function ProductCard({ p }) {
 function Featured({ s }) {
   const { state } = useStore();
   let list = state.products.filter(p => p.status === 'activo');
-  if (s.collection && s.collection !== 'todas') list = list.filter(p => p.collection === s.collection);
+  if (s.collection && s.collection !== 'todas') list = list.filter(p => inCollection(state, p, s.collection));
   list = list.slice(0, Number(s.count) || 4);
   return (
     <div className="sf-wrap">

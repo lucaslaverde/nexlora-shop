@@ -1,6 +1,7 @@
 // Operaciones sobre pedidos (como en Shopify): historial, envío con guía, cancelar y reembolsar
 // devolviendo el inventario. Todo funciona dentro de mutate(st => …).
 import { log } from '../crm/engine.js';
+import { logStock } from './Inventory.jsx';
 
 export const CARRIERS = ['Servientrega', 'Interrapidísimo', 'Coordinadora', 'Envía', 'TCC', 'Deprisa', '99 Minutos', 'Mensajero propio', 'Otra'];
 
@@ -9,7 +10,7 @@ export function note(order, text, by = 'Tú') {
 }
 
 // Devuelve unidades al inventario (producto o variante).
-export function restock(st, items) {
+export function restock(st, items, ref = '') {
   for (const it of items) {
     const p = st.products.find(x => x.id === it.productId);
     if (!p || !(it.qty > 0)) continue;
@@ -17,7 +18,8 @@ export function restock(st, items) {
       const v = p.variants.find(x => x.id === it.variantId);
       if (v) v.stock = (Number(v.stock) || 0) + it.qty;
       p.stock = p.variants.reduce((a, x) => a + (Number(x.stock) || 0), 0);
-    } else p.stock = (Number(p.stock) || 0) + it.qty;
+      logStock(st, { productId: p.id, variantId: it.variantId, delta: it.qty, after: v?.stock, reason: 'Devolución', ref: ref });
+    } else { p.stock = (Number(p.stock) || 0) + it.qty; logStock(st, { productId: p.id, delta: it.qty, after: p.stock, reason: 'Devolución', ref }); }
   }
 }
 
@@ -34,7 +36,7 @@ export function cancel(st, id, { reason = '', putBack = true } = {}) {
   const o = st.orders.find(x => x.id === id);
   if (!o || o.fulfillment === 'cancelado') return;
   const canPutBack = putBack && o.fulfillment !== 'enviado';
-  if (canPutBack) restock(st, o.items.map(it => ({ ...it, qty: it.qty - (it.refunded || 0) })));
+  if (canPutBack) restock(st, o.items.map(it => ({ ...it, qty: it.qty - (it.refunded || 0) })), 'Pedido #' + o.number + ' cancelado');
   o.fulfillment = 'cancelado'; o.cancelledAt = new Date().toISOString(); o.cancelReason = reason;
   if (o.payment === 'pendiente') o.payment = 'cancelado';
   note(o, `Pedido cancelado${reason ? ': ' + reason : ''}.${canPutBack ? ' Se devolvió el inventario.' : ''}`);
@@ -46,7 +48,7 @@ export function refund(st, id, { lines = [], amount = 0, putBack = true, reason 
   const o = st.orders.find(x => x.id === id);
   if (!o) return;
   const back = lines.filter(l => l.qty > 0).map(l => ({ ...o.items[l.index], qty: l.qty }));
-  if (putBack) restock(st, back);
+  if (putBack) restock(st, back, 'Reembolso pedido #' + o.number);
   for (const l of lines) if (l.qty > 0) o.items[l.index].refunded = (o.items[l.index].refunded || 0) + l.qty;
   const amt = Math.max(0, Math.min(Number(amount) || 0, o.total - (o.refunded || 0)));
   (o.refunds ||= []).push({ at: new Date().toISOString(), amount: amt, items: back.map(b => ({ title: b.title, qty: b.qty })), reason, restocked: putBack });

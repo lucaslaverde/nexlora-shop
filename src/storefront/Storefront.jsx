@@ -9,6 +9,7 @@ import { productImages } from '../admin/media.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
+import { inCollection } from '../commerce/collections.js';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
 
 const CART_KEY = 'nexlora-shop-cart';
@@ -297,8 +298,8 @@ function CollectionPage({ id, search }) {
   useEffect(() => { if (search) qRef.current?.focus(); }, [search]);
   useEffect(() => { setCat(''); setPrice(''); setOpts({}); setQ(''); setAvail(false); }, [id]);
 
-  const base = state.products.filter(p => p.status === 'activo' && (!c || p.collection === id));
-  const cats = c ? [] : state.collections.filter(col => base.some(p => p.collection === col.id));
+  const base = state.products.filter(p => p.status === 'activo' && (!c || inCollection(state, p, id)));
+  const cats = c ? [] : state.collections.filter(col => base.some(p => inCollection(state, p, col.id)));
   // Tres rangos de precio a partir de los precios reales, redondeados.
   const prices = base.map(minPrice).sort((x, y) => x - y);
   const t1 = prices.length > 2 ? niceRound(prices[Math.floor(prices.length / 3)]) : 0;
@@ -312,7 +313,7 @@ function CollectionPage({ id, search }) {
   const norm = t => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const words = norm(q).split(/\s+/).filter(Boolean);
   let list = base.filter(p => {
-    if (cat && p.collection !== cat) return false;
+    if (cat && !inCollection(state, p, cat)) return false;
     if (words.length) { const hay = norm([p.title, p.description, (p.tags || []).join(' '), state.collections.find(x => x.id === p.collection)?.title].join(' ')); if (!words.every(w => hay.includes(w))) return false; }
     if (price) { const r = ranges.find(x => x[0] === price); if (r && !r[2](minPrice(p))) return false; }
     const want = Object.entries(opts).filter(([, v]) => v.length);

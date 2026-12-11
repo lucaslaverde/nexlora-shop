@@ -11,6 +11,9 @@ import IndexFilters, { opt } from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
 import ProductMedia from './ProductMedia.jsx';
 import BulkEditor from './BulkEditor.jsx';
+import Inventory from './Inventory.jsx';
+import GiftCards from './GiftCards.jsx';
+import { CollectionList, CollectionEdit } from './Collections.jsx';
 import ImportProducts from './ImportProducts.jsx';
 import { productsCsv, download } from './csv.js';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
@@ -18,9 +21,10 @@ import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTo
 const SUBTABS = [{ id: 'todos', label: 'Productos' }, { id: 'colecciones', label: 'Colecciones' }, { id: 'inventario', label: 'Inventario' }, { id: 'tarjetas', label: 'Tarjetas de regalo' }];
 const slugify = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-export default function Products({ sub }) {
+export default function Products({ sub, id }) {
   const [imp, setImp] = useState(false);
   if (sub === 'masivo') return <BulkEditor />;
+  if (sub === 'colecciones' && id) return <CollectionEdit id={id} />;
   if (sub && !['colecciones', 'inventario', 'tarjetas'].includes(sub)) return <ProductEdit id={sub} />;
   const tab = sub || 'todos';
   return (
@@ -29,9 +33,9 @@ export default function Products({ sub }) {
       <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/productos' + (t === 'todos' ? '' : '/' + t))} tabs={SUBTABS} />
       {imp && <ImportProducts onClose={() => setImp(false)} />}
       {tab === 'todos' && <ProductList />}
-      {tab === 'colecciones' && <Collections />}
+      {tab === 'colecciones' && <CollectionList />}
       {tab === 'inventario' && <Inventory />}
-      {tab === 'tarjetas' && <Card><Soon icon={Gift} title="Tarjetas de regalo" text="Vende saldo prepagado con código único y saldo consultable." /></Card>}
+      {tab === 'tarjetas' && <GiftCards />}
     </div>
   );
 }
@@ -203,7 +207,15 @@ function ProductEdit({ id }) {
             <div className="row between setting-row"><div><b>Mostrar «Tu unidad sería la N.º 001 / 500»</b><p className="muted sm">Crea urgencia real: cuenta las unidades vendidas y las que quedan.</p></div><Toggle checked={!!p.limited?.enabled} onChange={v => set('limited', { total: 500, label: 'Edición limitada', ...(p.limited || {}), enabled: v })} /></div>
             {p.limited?.enabled && <div className="grid-2"><Field label="Unidades de la edición"><input className="input" type="number" min="1" value={p.limited.total} onChange={e => set('limited', { ...p.limited, total: Math.max(1, +e.target.value) })} /></Field><Field label="Texto"><input className="input" value={p.limited.label} onChange={e => set('limited', { ...p.limited, label: e.target.value })} /></Field></div>}
           </Card>
-          <Card title="Envío"><Soon icon={Truck} title="Peso y dimensiones" text="Para calcular tarifas reales con transportadoras." /></Card>
+          <Card title="Envío">
+            <div className="row between setting-row"><div><b>Es un producto físico</b><p className="muted sm">Apágalo para servicios o productos digitales: no pide dirección de envío.</p></div><Toggle checked={p.physical !== false} onChange={v => set('physical', v)} /></div>
+            {p.physical !== false && <div className="grid-3">
+              <Field label="Peso (kg)"><input className="input" type="number" min="0" step="0.05" value={p.weight ?? ''} onChange={e => set('weight', e.target.value === '' ? null : Number(e.target.value))} placeholder="0,5" /></Field>
+              <Field label="Medidas del paquete (cm)"><input className="input" value={p.dims || ''} onChange={e => set('dims', e.target.value)} placeholder="20 × 15 × 10" /></Field>
+              <Field label="Código aduanero (opcional)"><input className="input" value={p.hs || ''} onChange={e => set('hs', e.target.value)} placeholder="8518.30" /></Field>
+            </div>}
+            <p className="muted sm" style={{ margin: 0 }}>Sirve para cotizar con la transportadora y sale en la lista de empaque.</p>
+          </Card>
           <Card title="Vista previa en buscadores">
             <div className="serp"><div className="serp-t">{p.seoTitle || p.title || 'Título del producto'}</div><div className="serp-u">tutienda.com/productos/{p.slug || slugify(p.title || 'producto')}</div><div className="serp-d">{p.seoDesc || p.description?.slice(0, 150)}</div></div>
             <Field label="Título SEO"><input className="input" value={p.seoTitle || ''} onChange={e => set('seoTitle', e.target.value)} /></Field>
@@ -226,43 +238,3 @@ function ProductEdit({ id }) {
   );
 }
 
-function Collections() {
-  const { state, mutate } = useStore();
-  const [title, setTitle] = useState('');
-  const add = () => { if (!title.trim()) return; mutate(st => st.collections.push({ id: slugify(title) || uid('col'), title: title.trim(), description: '' })); setTitle(''); };
-  return (
-    <Card pad={false}>
-      <div className="toolbar"><input className="input" placeholder="Nombre de la nueva colección" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} /><Btn variant="primary" icon={Plus} onClick={add}>Crear colección</Btn></div>
-      <table className="table"><thead><tr><th>Colección</th><th>Productos</th><th>Descripción</th><th /></tr></thead>
-        <tbody>{state.collections.map(c => (
-          <tr key={c.id}>
-            <td><b>{c.title}</b></td><td>{state.products.filter(p => p.collection === c.id).length}</td>
-            <td><input className="input" value={c.description} onChange={e => mutate(st => { st.collections.find(x => x.id === c.id).description = e.target.value; })} /></td>
-            <td className="r"><a className="link" href={'#/tienda/coleccion/' + c.id} target="_blank" rel="noreferrer">Ver</a></td>
-          </tr>
-        ))}</tbody></table>
-      <div className="card-b"><Soon title="Colecciones automáticas" text="Reglas como 'precio menor a X' o 'etiqueta = oferta' que se llenan solas." /></div>
-    </Card>
-  );
-}
-
-function Inventory() {
-  const { state, mutate } = useStore();
-  return (
-    <Card pad={false}>
-      <table className="table"><thead><tr><th>Producto</th><th>SKU</th><th>Disponible</th><th>Ajustar</th></tr></thead>
-        <tbody>{state.products.flatMap(p => (hasVariants(p) ? p.variants.map(v => ({ p, v })) : [{ p, v: null }])).map(({ p, v }) => {
-          const adj = n => mutate(st => { const x = st.products.find(y => y.id === p.id); if (v) { const vv = x.variants.find(y => y.id === v.id); vv.stock = Math.max(0, vv.stock + n); x.stock = totalStock(x); } else x.stock = Math.max(0, x.stock + n); });
-          const stock = v ? v.stock : p.stock;
-          return (
-            <tr key={p.id + (v?.id || '')}>
-              <td><div className="prod"><img src={v?.image || p.image} alt="" /><div><b>{p.title}</b>{v && <div className="muted sm">{variantLabel(v)}</div>}</div></div></td><td className="muted">{v?.sku || p.sku}</td>
-              <td className={stock < 10 ? 'warn' : ''}><b>{stock}</b></td>
-              <td><div className="row"><Btn onClick={() => adj(-1)}>−1</Btn><Btn onClick={() => adj(1)}>+1</Btn><Btn onClick={() => adj(10)}>+10</Btn></div></td>
-            </tr>
-          );
-        })}</tbody></table>
-      <div className="card-b row between"><span className="muted sm">¿Algo se está acabando? Pídeselo a tu proveedor con la cantidad sugerida.</span><LinkBtn href="#/proveedores/reponer">Ver qué reponer</LinkBtn></div>
-    </Card>
-  );
-}

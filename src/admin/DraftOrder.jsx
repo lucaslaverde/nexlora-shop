@@ -9,6 +9,7 @@ import { priceCart, resolveLine, hasVariants, variantLabel } from '../commerce/p
 import { createOrder, ensureContact } from '../crm/engine.js';
 import { Card, PageHead, Btn, Empty, Badge } from '../ui.jsx';
 import { note } from './orderOps.js';
+import { findGift, giftStatus, chargeGift } from './GiftCards.jsx';
 
 const CHANNELS = ['WhatsApp', 'Instagram', 'Teléfono', 'Tienda física', 'TikTok', 'Otro'];
 const METHODS = [['contraentrega', 'Contra entrega'], ['transferencia', 'Transferencia'], ['tarjeta', 'Tarjeta / datáfono'], ['efectivo', 'Efectivo']];
@@ -38,6 +39,9 @@ export default function DraftOrder({ id }) {
   const lines = d.items.map(i => resolveLine(state, i)).filter(Boolean);
   const pr = priceCart(state, lines, { code: d.code, department: d.department, contactId: d.contactId });
   const contact = state.customers.find(c => c.id === d.contactId);
+  const gift = d.gift ? findGift(state, d.gift) : null;
+  const giftOk = gift && giftStatus(gift)[0] === 'activa';
+  const giftUse = giftOk ? Math.min(gift.balance, pr.total) : 0;
   // Buscador de productos y variantes.
   const results = useMemo(() => {
     if (!q.trim()) return [];
@@ -65,8 +69,10 @@ export default function DraftOrder({ id }) {
     let order;
     mutate(st => {
       const cid = d.contactId || ensureContact(st, { ...d.newContact, city: d.city, source: 'Pedido manual · ' + d.channel, lead: false }).id;
-      order = createOrder(st, { contactId: cid, items: d.items, department: d.department, city: d.city, address: d.address, paymentMethod: d.paymentMethod, channel: d.channel, code: d.code, notes: d.notes, paid: d.paid });
+      const coveredByGift = giftOk && giftUse >= pr.total;
+      order = createOrder(st, { contactId: cid, items: d.items, department: d.department, city: d.city, address: d.address, paymentMethod: coveredByGift ? 'tarjeta de regalo' : d.paymentMethod, channel: d.channel, code: d.code, notes: d.notes, paid: d.paid || coveredByGift });
       const o = st.orders.find(x => x.id === order.id); note(o, `Pedido creado a mano (${d.channel}).`);
+      if (giftOk) { const used = chargeGift(st, d.gift, giftUse, 'Pedido #' + o.number); o.giftCard = { last4: gift.code.slice(-4), amount: used }; note(o, `Pagó ${money(used, S)} con tarjeta de regalo ••••${gift.code.slice(-4)}.`); }
       st.draftOrders = (st.draftOrders || []).filter(x => x.id !== d.id);
     });
     location.hash = '#/pedidos/' + order.id;
@@ -96,6 +102,9 @@ export default function DraftOrder({ id }) {
             {d.code && pr.codeError && <p className="ai-err sm">{pr.codeError}</p>}
             <div className="sum"><span>Envío{d.department ? ` (${d.department})` : ''}</span><span>{pr.shipping ? money(pr.shipping, S) : d.department ? 'Gratis' : 'Elige el departamento'}</span></div>
             <div className="sum total"><span>Total</span><span>{money(pr.total, S)}</span></div>
+            <div className="sum"><span><input className="input do-code" value={d.gift || ''} onChange={e => set({ gift: e.target.value.toUpperCase() })} placeholder="Tarjeta de regalo" aria-label="Tarjeta de regalo" /></span><span>{giftUse ? '−' + money(giftUse, S) : ''}</span></div>
+            {d.gift && !giftOk && <p className="ai-err sm">{gift ? `Esta tarjeta está ${giftStatus(gift)[0]}.` : 'No existe una tarjeta con ese código.'}</p>}
+            {giftOk && <p className="muted sm" style={{ margin: 0 }}>Saldo de la tarjeta: {money(gift.balance, S)}{giftUse >= pr.total ? ' · cubre todo el pedido' : ` · faltan ${money(pr.total - giftUse, S)} por cobrar`}</p>}
             <div className="grid-2" style={{ marginTop: 10 }}>
               <label className="field"><span>Método de pago</span><select className="input" value={d.paymentMethod} onChange={e => set({ paymentMethod: e.target.value })}>{METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
               <label className="field"><span>Canal de venta</span><select className="input" value={d.channel} onChange={e => set({ channel: e.target.value })}>{CHANNELS.map(c => <option key={c}>{c}</option>)}</select></label>

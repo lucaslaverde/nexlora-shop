@@ -11,6 +11,7 @@ import { hasVariants, totalStock, variantLabel } from '../commerce/pricing.js';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Empty } from '../ui.jsx';
 import IndexFilters from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
+import { logStock } from './Inventory.jsx';
 
 export const KIND = { nacional: 'Nacional', importacion: 'Importación', dropshipping: 'Dropshipping' };
 const PO_STATUS = { borrador: ['Borrador', 'gray'], enviada: ['Enviada', 'blue'], parcial: ['Recibida en parte', 'yellow'], recibida: ['Recibida', 'green'], cancelada: ['Cancelada', 'gray'] };
@@ -315,6 +316,7 @@ function PurchaseOrder({ id }) {
         const prod = st.products.find(x => x.id === it.productId);
         if (!prod) return;
         if (it.variantId) { const v = prod.variants?.find(x => x.id === it.variantId); if (v) { v.stock = (v.stock || 0) + n; } prod.stock = totalStock(prod); } else prod.stock = (prod.stock || 0) + n;
+        logStock(st, { productId: prod.id, variantId: it.variantId || null, delta: n, after: it.variantId ? prod.variants?.find(x => x.id === it.variantId)?.stock : prod.stock, reason: 'Recibido', ref: 'OC-' + p.number });
         if (it.cost) prod.cost = it.cost;
       });
       const done = p.items.every(i => (i.received || 0) >= i.qty);

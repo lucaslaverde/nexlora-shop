@@ -83,7 +83,7 @@ function AdminShell({ path }) {
   switch (seg[0]) {
     case undefined: page = <Dashboard />; break;
     case 'pedidos': page = <Orders id={seg[1]} sub={seg[2]} />; break;
-    case 'productos': page = <Products sub={seg[1]} />; break;
+    case 'productos': page = <Products sub={seg[1]} id={seg[2]} />; break;
     case 'proveedores': page = <Suppliers sub={seg[1]} id={seg[2]} />; break;
     case 'clientes': page = <Customers id={seg[1]} />; break;
     case 'marketing': page = <Marketing />; break;
