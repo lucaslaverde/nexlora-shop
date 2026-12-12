@@ -21,7 +21,7 @@ export function cleanQuote(st, raw = {}) {
 export function submitQuote(st, contact, raw) {
   const q = cleanQuote(st, raw);
   if (!st.pipelines?.some(p => p.id === 'cotiz')) (st.pipelines ||= []).unshift(structuredClone(PIPE));
-  const c = ensureContact(st, { name: contact.name, phone: contact.phone, email: contact.email, city: contact.city, source: 'Cotizador 3D', tags: ['cotizacion-3d'] });
+  const c = ensureContact(st, { name: contact.name, phone: contact.phone, email: contact.email, city: contact.city, source: 'Cotizador 3D', tags: ['cotizacion-3d'], untrusted: !!contact.untrusted });
   addTag(st, c.id, 'cotizacion-3d');
   st.quotes ||= [];
   const item = { id: uid('q'), contactId: c.id, at: new Date().toISOString(), status: 'nueva', ...q };

@@ -193,7 +193,7 @@ export function ingest(st, { orders, inbox, stock }) {
     const known = st.orders.find(x => x.id === o.id);
     if (known && !known.pending) continue;
     const cu = o.customer || {};
-    const c = ensureContact(st, { name: cu.name, email: cu.email, phone: cu.phone, city: cu.city || o.city, source: o.utm ? `Anuncio ${o.utm.source}` : 'Tienda online', lead: false });
+    const c = ensureContact(st, { name: cu.name, email: cu.email, phone: cu.phone, city: cu.city || o.city, source: o.utm ? `Anuncio ${o.utm.source}` : 'Tienda online', lead: false, untrusted: true });
     o.customerId = c.id; delete o.pending;
     st.orders = st.orders.filter(x => x.id !== o.id); st.orders.push(o);
     if (o.code) { const d = st.discounts.find(x => x.code && x.code.toUpperCase() === o.code.toUpperCase()); if (d) d.uses = (d.uses || 0) + 1; }
@@ -206,7 +206,7 @@ export function ingest(st, { orders, inbox, stock }) {
       const g = (st.games || []).find(x => x.id === it.game);
       const prize = g?.prizes.find(p => p.id === it.prize);
       const ct = it.contact || {};
-      const c = ensureContact(st, { name: ct.name || (ct.email ? ct.email.split('@')[0] : 'Jugador'), email: ct.email, phone: ct.phone, source: g?.name || 'Juego', tags: ['juego-' + (g?.type || 'tienda')], marketing: !!ct.marketing });
+      const c = ensureContact(st, { name: ct.name || (ct.email ? ct.email.split('@')[0] : 'Jugador'), email: ct.email, phone: ct.phone, source: g?.name || 'Juego', tags: ['juego-' + (g?.type || 'tienda')], marketing: !!ct.marketing, untrusted: true });
       if (it.tag) addTag(st, c.id, it.tag);
       if (g) { g.stats.leads++; if (it.code) g.stats.wins++; }
       log(st, 'juego_jugado', c.id, { juego: g?.name, premio: it.code ? prize?.label : 'sin premio', respuesta: it.answer || undefined });
@@ -219,16 +219,16 @@ export function ingest(st, { orders, inbox, stock }) {
       const moderate = st.apps?.reviews?.moderate !== false;
       (st.reviews ||= []).unshift({ id: uid('rv'), productId: it.productId, name: String(it.name || '').slice(0, 40), stars: Math.min(5, Math.max(1, +it.stars || 5)), text: String(it.text || '').slice(0, 600), at: it.at, status: moderate ? 'pendiente' : 'aprobada' });
     } else if (it.type === 'checkout') {
-      const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, city: it.city, source: 'Checkout', lead: false });
+      const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, city: it.city, source: 'Checkout', lead: false, untrusted: true });
       log(st, 'checkout_iniciado', c.id, { productos: it.productos, total: it.total });
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
     } else if (it.type === 'contacto' && it.quote) {
-      submitQuote(st, { name: String(it.name || '').slice(0, 80), phone: String(it.phone || '').slice(0, 20), email: String(it.email || '').slice(0, 120), city: String(it.city || '').slice(0, 60) }, it.quote);
+      submitQuote(st, { untrusted: true, name: String(it.name || '').slice(0, 80), phone: String(it.phone || '').slice(0, 20), email: String(it.email || '').slice(0, 120), city: String(it.city || '').slice(0, 60) }, it.quote);
     } else if (it.type === 'contacto' && it.formId) {
       const f = (st.forms || []).find(x => x.id === it.formId);
-      if (f && it.data && typeof it.data === 'object') submitForm(st, f.id, it.data, { page: String(it.page || '').slice(0, 120) });
+      if (f && it.data && typeof it.data === 'object') submitForm(st, f.id, it.data, { page: String(it.page || '').slice(0, 120), untrusted: true });
     } else if (it.type === 'contacto') {
-      const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, source: it.source || 'Tienda online', marketing: !!it.marketing });
+      const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, source: it.source || 'Tienda online', marketing: !!it.marketing, untrusted: true });
       // Solo la etiqueta «espera-<producto>» del botón «Avísame», y de un producto que exista.
       const tg = String(it.tag || '');
       if (/^espera-[a-z0-9-]{1,60}$/.test(tg) && st.products.some(p => 'espera-' + p.slug === tg)) addTag(st, c.id, tg);

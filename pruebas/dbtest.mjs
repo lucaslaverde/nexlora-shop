@@ -153,6 +153,16 @@ ok((await as(A, () => q(`select count(*)::int n from records where kind='inbox' 
 ok(await as('anon', async () => (await q('select public.submit_inbox($1,$2,$3) r', ['cafe-aurora', 'resena', { productId: 'p1', name: 'Ana', stars: 5, text: 'Delicioso' }])).rows[0].r), 'reseña enviada a la bandeja');
 ok(/no válido/.test(await err(() => as('anon', () => q('select public.submit_inbox($1,$2,$3)', ['cafe-aurora', 'hack', {}])))), 'tipo de bandeja inventado rechazado');
 
+// ---------- 4c) Límite de una promoción automática: lo cuenta el servidor ----------
+await as(A, () => q(`update shop_admin set data = jsonb_set(data, '{discounts}', data->'discounts' || $1::jsonb) where shop_id = $2`, [JSON.stringify([{ id: 'dlim', auto: true, title: 'Solo 1', type: 'fijo', value: 50000, scope: 'todo', uses: 0, limit: 1, active: true }]), sid]));
+const al1 = await place([{ productId: 'p4', qty: 1 }], {}, { ...cust, email: 'lim1@x.co', phone: '3207770001' });
+const al1row = (await as(A, () => q(`select data from records where kind='orders' and data->>'number' = $1`, [String(al1.number)]))).rows[0].data;
+ok(al1row.autoId === 'dlim', 'la primera compra recibe la promoción automática con límite 1');
+const al2 = await place([{ productId: 'p4', qty: 1 }], {}, { ...cust, email: 'lim2@x.co', phone: '3207770002' });
+const al2row = (await as(A, () => q(`select data from records where kind='orders' and data->>'number' = $1`, [String(al2.number)]))).rows[0].data;
+ok(al2row.autoId !== 'dlim', 'la segunda ya no la recibe aunque el panel no haya contado el uso (contador del servidor)');
+ok((await as(A, () => q(`select uses from codes where code = 'AUTO:dlim'`))).rows[0]?.uses === 1, 'el servidor lleva la cuenta de usos de la promoción');
+
 // ---------- 5) Concurrencia de guardado ----------
 const v0 = (await as(A, () => q('select version from shop_admin'))).rows[0].version;
 const u1 = await as(A, () => q('update shop_admin set data = data, version = version + 1 where shop_id = $1 and version = $2 returning version', [sid, v0]));

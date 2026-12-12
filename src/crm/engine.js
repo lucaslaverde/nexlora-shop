@@ -41,12 +41,14 @@ export function log(st, type, contactId, data = {}) {
 // ---------- Contactos ----------
 // Busca primero por correo Y celular, luego por celular (en Colombia el WhatsApp es la identidad
 // principal) y por último por correo. Así no se duplica a la misma persona.
-export function findContact(st, { email, phone, docNumber }) {
+export function findContact(st, { email, phone, docNumber, untrusted }) {
   const e = norm(email); const p = digits(phone); const dn = String(docNumber || '').replace(/[.\s-]/g, '').toUpperCase();
   const byE = c => e && norm(c.email) === e;
   const byP = c => p && p.length >= 7 && digits(c.phone) === p;
   const byD = c => dn.length >= 5 && String(c.docNumber || '').replace(/[.\s-]/g, '').toUpperCase() === dn;
-  return st.customers.find(c => byE(c) && byP(c)) || st.customers.find(byP) || st.customers.find(byE) || st.customers.find(byD);
+  // Con datos que llegan de la tienda (sin verificar), el documento NO basta para unir contactos:
+  // cualquiera podría escribir el documento de otra persona.
+  return st.customers.find(c => byE(c) && byP(c)) || st.customers.find(byP) || st.customers.find(byE) || (untrusted ? null : st.customers.find(byD));
 }
 // Campos que se completan sin pisar lo que ya había (el dato nuevo solo llena huecos).
 const FILL = ['email', 'phone', 'city', 'department', 'docType', 'docNumber', 'birthday', 'gender'];
@@ -58,10 +60,11 @@ export function ensureContact(st, info) {
     if (info.phone && !c.phone) c.phone = info.phone;
     for (const k of FILL) if (info[k] && !c[k]) c[k] = info[k];
     if (info.address && !(c.addresses || []).some(a => a.address === info.address)) (c.addresses ||= []).push({ label: c.addresses?.length ? 'Otra' : 'Principal', address: info.address, city: info.city || c.city || '', department: info.department || c.department || '' });
-    if (info.fields) c.fields = { ...(c.fields || {}), ...info.fields };
+    if (info.fields) c.fields = info.untrusted ? { ...info.fields, ...(c.fields || {}) } : { ...(c.fields || {}), ...info.fields };
     for (const t of info.tags || []) if (!c.tags.includes(t)) c.tags.push(t);
-    if (info.marketing) c.marketing = true;
-    if (info.whatsappOk) c.whatsappOk = true;
+    // Un envío sin verificar no puede dar permisos de marketing en nombre de un contacto que ya existe.
+    if (info.marketing && !info.untrusted) c.marketing = true;
+    if (info.whatsappOk && !info.untrusted) c.whatsappOk = true;
     return c;
   }
   c = { id: uid('c'), name: info.name || 'Sin nombre', email: info.email || '', phone: info.phone || '', city: info.city || '', tags: [...(info.tags || [])], marketing: !!info.marketing, whatsappOk: !!info.whatsappOk, source: info.source || 'Tienda online', createdAt: new Date().toISOString() };

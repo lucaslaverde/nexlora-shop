@@ -64,7 +64,22 @@ export function validate(form, data) {
 export function submitForm(st, formId, data, meta = {}) {
   const form = st.forms.find(f => f.id === formId);
   if (!form) return null;
-  const info = { source: 'Formulario: ' + form.name, tags: [...(form.tags || []), 'form-' + form.id], lead: false, fields: {} };
+  const untrusted = !!meta.untrusted;
+  if (untrusted) {
+    // Lo que llega de la tienda publicada: solo formularios activos, valores de texto/booleanos cortos y validados igual que en el navegador.
+    if (!form.active || !data || typeof data !== 'object') return null;
+    const clean = {};
+    for (const f of form.fields) {
+      const v = data[f.id];
+      if (v === undefined || v === null || v === '') continue;
+      if (f.kind === 'document') { if (typeof v === 'object' && typeof v.number === 'string') clean[f.id] = { type: String(v.type || 'CC').slice(0, 4), number: v.number.slice(0, 20) }; continue; }
+      if (typeof v === 'boolean') clean[f.id] = v;
+      else if (typeof v === 'string' || typeof v === 'number') clean[f.id] = String(v).slice(0, 300);
+    }
+    if (!validate(form, clean).ok) return null;
+    data = clean;
+  }
+  const info = { source: 'Formulario: ' + form.name, tags: [...(form.tags || []), 'form-' + form.id], lead: false, fields: {}, untrusted };
   for (const f of form.fields) {
     const v = data[f.id];
     if (v === undefined || v === '' || v === null) continue;
@@ -76,9 +91,12 @@ export function submitForm(st, formId, data, meta = {}) {
   }
   const isNew = !(st.customers || []).some(c => (info.email && c.email?.toLowerCase() === info.email.toLowerCase()) || (info.phone && c.phone && c.phone.replace(/\D/g, '').endsWith(info.phone.replace(/\D/g, '').slice(-10))));
   const c = ensureContact(st, info);
-  // Lo nuevo que respondió en el formulario sí actualiza (es el dato más reciente que dio).
-  for (const k of ['city', 'birthday', 'gender']) if (info[k]) c[k] = info[k];
-  if (info.docNumber) { c.docType = info.docType; c.docNumber = info.docNumber; }
+  // En el panel o el demo, lo último que respondió actualiza la ficha. Desde la tienda pública
+  // (sin verificar quién escribe) solo se llenan huecos: nadie puede cambiar datos de otra persona.
+  if (!untrusted) {
+    for (const k of ['city', 'birthday', 'gender']) if (info[k]) c[k] = info[k];
+    if (info.docNumber) { c.docType = info.docType; c.docNumber = info.docNumber; }
+  }
   let code = null;
   if (form.offer?.on && !hasPurchased(st, c.id)) {
     const prev = st.discounts.find(d => d.contactId === c.id && d.origin === 'form:' + form.id);
