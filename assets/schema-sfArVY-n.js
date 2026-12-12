@@ -229,7 +229,8 @@ begin\r
   for d in select value from jsonb_array_elements(coalesce(doc->'discounts', '[]'))\r
       where coalesce((value->>'auto')::boolean, false) and value->>'type' in ('porcentaje', 'fijo', 'bxgy') and public.nx_live(value, now()) loop\r
     if subtotal < coalesce(nullif(d->>'minSubtotal', '')::numeric, 0) then continue; end if;\r
-    if coalesce(nullif(d->>'limit', '')::int, 0) > 0 and coalesce((d->>'uses')::int, 0) >= (d->>'limit')::int then continue; end if;\r
+    if coalesce(nullif(d->>'limit', '')::int, 0) > 0 and greatest(coalesce((d->>'uses')::int, 0),\r
+         coalesce((select c.uses from public.codes c where c.shop_id = p_shop and c.code = 'AUTO:' || (d->>'id')), 0)) >= (d->>'limit')::int then continue; end if;\r
     rr := public.nx_rule(d, lines, tier_lines, any_noncomb);\r
     if (rr->>'amount')::numeric > auto_disc then auto_disc := (rr->>'amount')::numeric; auto := d; end if;\r
   end loop;\r
@@ -349,7 +350,7 @@ create or replace function public.place_order(p_slug text, p_items jsonb, p_cust
 language plpgsql volatile security definer set search_path = public as $$\r
 declare\r
   s public.shops; doc jsonb; lines jsonb; pr jsonb; l jsonb; st int; num int; oid text; ord jsonb; contact jsonb;\r
-  pay text := coalesce(p_opts->>'pay', 'transferencia'); recent int; k text;\r
+  pay text := coalesce(p_opts->>'pay', 'transferencia'); recent int; k text; used int; ad jsonb;\r
 begin\r
   select * into s from public.shops where slug = lower(p_slug);\r
   if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
@@ -386,7 +387,17 @@ begin\r
   if pr->'code' is not null and jsonb_typeof(pr->'code') = 'object' then\r
     k := upper(pr->'code'->>'code');\r
     insert into public.codes (shop_id, code, uses) values (s.id, k, coalesce((pr->'code'->>'uses')::int, 0) + 1)\r
-      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((pr->'code'->>'uses')::int, 0)) + 1;\r
+      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((pr->'code'->>'uses')::int, 0)) + 1\r
+      returning uses into used;\r
+    if coalesce(nullif(pr->'code'->>'limit', '')::int, 0) > 0 and used > (pr->'code'->>'limit')::int then raise exception 'Este código ya se usó'; end if;\r
+  end if;\r
+  -- Uso de la promoción automática (con el mismo control de límite).\r
+  if pr->'auto' is not null and jsonb_typeof(pr->'auto') = 'object' and coalesce(pr->'auto'->>'id', '') <> '' then\r
+    select value into ad from jsonb_array_elements(coalesce(doc->'discounts', '[]')) where value->>'id' = pr->'auto'->>'id' limit 1;\r
+    insert into public.codes (shop_id, code, uses) values (s.id, 'AUTO:' || (pr->'auto'->>'id'), coalesce((ad->>'uses')::int, 0) + 1)\r
+      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((ad->>'uses')::int, 0)) + 1\r
+      returning uses into used;\r
+    if coalesce(nullif(ad->>'limit', '')::int, 0) > 0 and used > (ad->>'limit')::int then raise exception 'Esta promoción ya se agotó. Vuelve a cargar el carrito.'; end if;\r
   end if;\r
 \r
   update public.shops set order_seq = greatest(order_seq,\r
