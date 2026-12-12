@@ -306,3 +306,36 @@ td .input.num { margin-left: 6px; }
 /* Clientes: formulario y direcciones */
 .addr-row { display: grid; grid-template-columns: 110px 2fr 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 @media (max-width: 760px) { .addr-row { grid-template-columns: 1fr 1fr; } .addr-row > :nth-child(2) { grid-column: 1 / -1; } }
+
+/* Descuentos: editor tipo Shopify */
+.seg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.seg-pick.three { grid-template-columns: repeat(3, 1fr); }
+.seg-pick button, .type-pick button { text-align: left; border: 1.5px solid var(--line, #e3e3e8); background: var(--card, #fff); border-radius: 12px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font: inherit; color: inherit; }
+.seg-pick button span, .type-pick button span { font-size: 12px; color: var(--muted, #6b7280); }
+.seg-pick button.on, .type-pick button.on { border-color: var(--accent, #0a84ff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #0a84ff) 18%, transparent); }
+.type-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.type-pick button svg { color: var(--accent, #0a84ff); }
+.input-affix { display: flex; align-items: center; gap: 6px; max-width: 220px; }
+.input-affix span { color: var(--muted, #6b7280); font-weight: 600; }
+.radio-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.radio-list label, label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+label.check { margin: 6px 0; }
+.sum-list { margin: 0 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sf-auto-hint { font-size: 13px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--sf-accent, #0a84ff) 10%, transparent); margin: 6px 0; }
+@media (max-width: 760px) { .seg-pick.three { grid-template-columns: 1fr; } }
+
+/* Filtros siempre visibles: los principales como botones fijos */
+.ix-chip.pin { border-style: solid; border-color: rgba(60,60,67,.16); background: rgba(255,255,255,.7); color: var(--text-2, #3c3c43); }
+.ix-chip.pin:hover { background: #fff; border-color: rgba(60,60,67,.3); }
+.ix-chip svg { flex: none; opacity: .7; }
+.ix-chip.add { border-style: dashed; color: var(--brand); }
+.ix-search { min-width: 220px; }
+.ix-range { min-width: 280px; }
+.ix-range-in { display: flex; align-items: flex-end; gap: 8px; padding: 4px 2px; }
+.ix-range-in label { flex: 1; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.ix-range-in .input { width: 100%; height: 34px; }
+.ix-range-in i { padding-bottom: 8px; color: var(--muted); font-style: normal; }
+.ix-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ix-presets button { border: 0; background: rgba(118,118,128,.12); border-radius: 99px; padding: 5px 10px; font: 500 12.5px var(--font); cursor: pointer; color: var(--text); }
+.ix-presets button:hover { background: rgba(0,122,255,.12); color: #0058c0; }
+@media (max-width: 700px) { .ix-bar { flex-direction: column; align-items: stretch; } .ix-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } .ix-pop { position: fixed; left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px; max-width: none; } }

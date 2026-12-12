@@ -40,7 +40,7 @@ const NAV = [
   { to: '/clientes', label: 'Clientes', icon: Users, sub: [['/clientes/segmentos', 'Segmentos']] },
   { to: '/descuentos', label: 'Descuentos', icon: Percent, sub: [['/descuentos/codigos', 'Códigos'], ['/descuentos/personales', 'Códigos personales']] },
   { to: '/contenido', label: 'Contenido', icon: FileText, sub: [['/contenido/metaobjetos', 'Metaobjetos'], ['/contenido/archivos', 'Archivos'], ['/contenido/menus', 'Menús'], ['/contenido/blog', 'Blog']] },
-  { to: '/analiticas', label: 'Analíticas', icon: BarChart3, sub: [['/analiticas/anuncios', 'Anuncios y atribución'], ['/analiticas/crm', 'CRM, WhatsApp y juegos'], ['/analiticas/utm', 'Enlaces con UTM']] },
+  { to: '/analiticas', label: 'Analíticas', icon: BarChart3, sub: [['/analiticas/tableros', 'Tableros'], ['/analiticas/informes', 'Informes'], ['/analiticas/resumen', 'Resumen y preguntas'], ['/analiticas/anuncios', 'Anuncios y atribución'], ['/analiticas/crm', 'CRM, WhatsApp y juegos'], ['/analiticas/utm', 'Enlaces con UTM']] },
   { sep: 'CRM y ventas por chat' },
   { to: '/conversaciones', label: 'Conversaciones', icon: MessagesSquare, badge: 'chats' },
   { to: '/pipelines', label: 'Pipelines y tareas', icon: KanbanSquare, badge: 'tasks', sub: [['/pipelines/chat', 'Ventas por chat'], ['/pipelines/leads', 'Leads'], ['/pipelines/post', 'Postventa'], ['/pipelines/tareas', 'Tareas']] },
@@ -53,7 +53,7 @@ const NAV = [
   { to: '/asistente', label: 'Asistente de chat', icon: Bot },
   { sep: 'Más' },
   { to: '/comunidad', label: 'Comunidad de código', icon: Code2, badge: 'community', sub: [['/comunidad/enviar', 'Enviar código'], ['/comunidad/revision', 'Revisión del equipo']] },
-  { to: '/apps', label: 'Apps', icon: Puzzle, sub: [['/apps/tienda', 'Tienda de apps'], ['/apps/conexiones', 'Conexiones externas']] },
+  { to: '/apps', label: 'Apps', icon: Puzzle, sub: [['/apps/formularios', 'Formularios'], ['/apps/tienda', 'Tienda de apps'], ['/apps/conexiones', 'Conexiones externas']] },
 ];
 
 export default function App() {
@@ -87,11 +87,11 @@ function AdminShell({ path }) {
     case 'proveedores': page = <Suppliers sub={seg[1]} id={seg[2]} />; break;
     case 'clientes': page = <Customers id={seg[1]} sub={seg[2]} />; break;
     case 'marketing': page = <Marketing />; break;
-    case 'descuentos': page = <Discounts sub={seg[1]} />; break;
+    case 'descuentos': page = <Discounts sub={seg[1]} id={seg[2]} />; break;
     case 'contenido': page = <Content sub={seg[1]} />; break;
-    case 'analiticas': page = <Analytics sub={seg[1]} />; break;
+    case 'analiticas': page = <Analytics sub={seg[1]} id={seg[2]} />; break;
     case 'tienda-online': page = seg[1] === 'secciones' ? <Sections pageId={seg[2]} /> : <OnlineStore sub={seg[1]} />; break;
-    case 'apps': page = <Apps sub={seg[1]} />; break;
+    case 'apps': page = <Apps sub={seg[1]} id={seg[2]} sub2={seg[3]} />; break;
     case 'comunidad': page = <Community sub={seg[1]} />; break;
     case 'conversaciones': page = <Inbox id={seg[1]} />; break;
     case 'pipelines': page = <Pipelines sub={seg[1]} />; break;
@@ -112,7 +112,7 @@ function AdminShell({ path }) {
         <div className="row top-actions">
           <a className="icon-btn" href="#/tienda" target="_blank" rel="noreferrer" title="Ver tienda"><ExternalLink size={18} /></a>
           <a className="icon-btn" title="Asistente de chat" href="#/asistente"><Bot size={18} /></a>
-          <button className="icon-btn" title="Notificaciones"><Bell size={18} />{pending > 0 && <i className="dot" />}</button>
+          <Notifications pending={pending} />
           <div className="avatar">{state.settings.storeName.slice(0, 2).toUpperCase()}</div>
         </div>
       </header>
@@ -149,6 +149,30 @@ function GlobalSearch() {
       <Search size={16} />
       <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar productos, pedidos, clientes, páginas…" onBlur={() => setTimeout(() => setQ(''), 200)} />
       {res.length > 0 && <div className="search-res">{res.map((r, i) => <a key={i} href={r.to}><em>{r.k}</em>{r.label}</a>)}</div>}
+    </div>
+  );
+}
+
+// Campana: avisos de los flujos («Avisar al equipo») y lo urgente del día.
+function Notifications({ pending }) {
+  const { state, mutate } = useStore();
+  const [open, setOpen] = useState(false);
+  const list = (state.notifications || []).slice(0, 30);
+  const unread = list.filter(n => !n.read).length;
+  const tasks = (state.tasks || []).filter(t => !t.done).length;
+  const chats = (state.conversations || []).filter(c => c.unread > 0).length;
+  const urgent = [pending > 0 && { text: `${pending} pedido${pending === 1 ? '' : 's'} por preparar`, to: '#/pedidos' }, tasks > 0 && { text: `${tasks} tarea${tasks === 1 ? '' : 's'} abierta${tasks === 1 ? '' : 's'}`, to: '#/pipelines/tareas' }, chats > 0 && { text: `${chats} chat${chats === 1 ? '' : 's'} sin leer`, to: '#/conversaciones' }].filter(Boolean);
+  const markAll = () => mutate(st => (st.notifications || []).forEach(n => { n.read = true; }));
+  useEffect(() => { if (!open) return; const f = e => { if (!e.target.closest('.notif')) setOpen(false); }; document.addEventListener('mousedown', f); return () => document.removeEventListener('mousedown', f); }, [open]);
+  return (
+    <div className="notif">
+      <button className="icon-btn" title="Notificaciones" aria-label={`Notificaciones${unread ? `: ${unread} sin leer` : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}><Bell size={18} />{(unread > 0 || pending > 0) && <i className="dot">{unread || ''}</i>}</button>
+      {open && <div className="notif-pop" role="dialog" aria-label="Notificaciones">
+        <div className="row between notif-h"><b>Notificaciones</b>{unread > 0 && <button className="link sm" onClick={markAll}>Marcar todo como leído</button>}</div>
+        {urgent.map(u => <a key={u.to} className="notif-it urgent" href={u.to} onClick={() => setOpen(false)}>{u.text}</a>)}
+        {list.map(n => <a key={n.id} className={'notif-it' + (n.read ? '' : ' new')} href={n.to || '#/'} onClick={() => { mutate(st => { const x = st.notifications.find(y => y.id === n.id); if (x) x.read = true; }); setOpen(false); }}><span>{n.text}</span><small>{new Date(n.at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small></a>)}
+        {!list.length && !urgent.length && <p className="muted sm" style={{ padding: 12, margin: 0 }}>Todo al día. Los flujos con «Avisar al equipo» dejan sus avisos aquí.</p>}
+      </div>}
     </div>
   );
 }

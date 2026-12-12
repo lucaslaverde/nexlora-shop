@@ -1,13 +1,16 @@
+import { newToken } from './commerce/tracking.js';
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import { currentStore, storageKey } from './stores/registry.js';
 import { popkidsState } from './stores/popkids.js';
 import { novaState } from './stores/nova.js';
+import { print3dState } from './stores/print3d.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
 import { runDue } from './crm/engine.js';
 import { seedSegments, seedCampaigns } from './crm/segments.js';
+import { seedForms } from './crm/forms.js';
 
 // v3: datos de prueba de la fase 3 (la demo arranca completa aunque el navegador tenga datos viejos).
 const BASE_KEY = 'nexlora-shop-v5';
@@ -18,6 +21,7 @@ export function templateState(template, name) {
   const base = initialState();
   if (template === 'popkids') return popkidsState(base);
   if (template === 'nova') return novaState(base);
+  if (template === 'print3d') return print3dState(base);
   if (template === 'vacia') {
     for (const k of ['products', 'orders', 'customers', 'events', 'conversations', 'deals', 'tasks', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) base[k] = [];
     base.discounts = []; base.suppliers = []; base.purchaseOrders = []; base.games = base.games.map(g => ({ ...g, active: false }));
@@ -52,6 +56,8 @@ export function initialState() {
     suppliers: structuredClone(seed.seedSuppliers),
     purchaseOrders: [],
     views: {},
+    forms: structuredClone(seedForms),
+    formSubmissions: [],
   };
 }
 
@@ -78,10 +84,29 @@ function load() {
       for (const [k, v] of Object.entries(phase3Settings())) if (!st.settings[k]) st.settings[k] = v;
       for (const k of ['suppliers', 'purchaseOrders']) if (!Array.isArray(st[k])) st[k] = [];
       if (!st.views) st.views = {};
+      demoProfiles(st);
+      for (const o of st.orders) if (!o.token) o.token = newToken();
       return promoteScheduled(st);
     }
   } catch { /* sin almacenamiento */ }
-  return STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name);
+  return demoProfiles(STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name));
+}
+
+// Demo: a los clientes de prueba que compraron les damos cédula y cumpleaños de ejemplo
+// (números ficticios y estables) para que la ficha, los filtros y el RFM se vean completos.
+function demoProfiles(st) {
+  if (st._demoProfiles) return st;
+  const h = s => [...String(s)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const buyers = new Set(st.orders.map(o => o.customerId));
+  st.customers.forEach((c, i) => {
+    const x = h(c.id);
+    if (buyers.has(c.id) && !c.docNumber && i % 5 !== 4) { c.docType = x % 9 === 0 ? 'CE' : 'CC'; c.docNumber = String(1000000000 + (x % 99999999)); }
+    if (buyers.has(c.id) && !c.birthday && i % 3 !== 2) { const m = (x % 12) + 1, d = (x % 27) + 1; c.birthday = `${1975 + (x % 30)}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
+  });
+  for (const o of st.orders || []) if (!o.token) o.token = newToken();
+  if (st.settings?.checkout && st.settings.checkout.document === undefined) Object.assign(st.settings.checkout, { document: 'opcional', birthday: true, consent: true });
+  st._demoProfiles = true;
+  return st;
 }
 
 // Publicación programada: si ya llegó la hora, la versión programada pasa a estar en vivo.

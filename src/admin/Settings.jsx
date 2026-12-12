@@ -66,7 +66,13 @@ export default function SettingsPage({ tab }) {
             <Field label="Texto extra en la página de gracias"><input className="input" value={ck.thanksText || ''} onChange={e => setCk('thanksText', e.target.value)} /></Field>
             <a className="link" href="#/tienda/checkout" target="_blank" rel="noreferrer">Ver el checkout →</a>
           </Card>
-          <Soon icon={ShoppingCart} title="Campos personalizados y venta adicional en el checkout" text="Pide datos extra (NIT, fecha de entrega) y ofrece un producto más antes de pagar." />
+          <Card title="Datos que le pides al cliente">
+            <p className="muted sm">Con el documento puedes facturar, validar contra entrega y no duplicar clientes. Pide solo lo que vas a usar: cada campo de más baja un poco la conversión.</p>
+            <Field label="Documento de identidad (cédula, NIT, pasaporte…)"><select className="input" value={ck.document || 'no'} onChange={e => setCk('document', e.target.value)}><option value="no">No pedirlo</option><option value="opcional">Opcional</option><option value="obligatorio">Obligatorio</option></select></Field>
+            <div className="row between setting-row"><div><b>Fecha de cumpleaños</b><p className="muted sm">Opcional para el cliente. Activa el flujo de cumpleaños con un regalo.</p></div><Toggle checked={!!ck.birthday} onChange={v => setCk('birthday', v)} /></div>
+            <div className="row between setting-row"><div><b>Casillas de permiso de marketing</b><p className="muted sm">«Quiero recibir ofertas por WhatsApp» y «por correo». Sin marcar por defecto, como exige la ley de datos.</p></div><Toggle checked={ck.consent !== false} onChange={v => setCk('consent', v)} /></div>
+            <p className="muted sm" style={{ margin: 0 }}>¿Más datos (talla, cómo nos conociste, empresa)? Créalos en <a className="link" href="#/apps/formularios">Apps → Formularios</a>.</p>
+          </Card>
         </>
       );
       break;

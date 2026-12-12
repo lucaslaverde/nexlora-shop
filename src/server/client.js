@@ -8,11 +8,12 @@
 const params = new URLSearchParams(location.search);
 
 export function getConfig() {
-  // 1) En el enlace de la tienda (?srv=<proyecto>&k=<clave>), 2) nx-config.js publicado, 3) lo que guardó el dueño.
+  // 1) En el enlace de la tienda (?srv=<proyecto>&k=<clave>), 2) lo que guardó el dueño, 3) nx-config.js publicado.
   const srv = params.get('srv'); const k = params.get('k');
   if (srv && k) return { url: srv.startsWith('http') ? srv : `https://${srv}.supabase.co`, key: k };
-  try { const w = window.NX_SERVER; if (w?.url && w?.key) return w; } catch { /* */ }
+  // Lo que el dueño conectó a mano en Configuración gana sobre el archivo publicado.
   try { const c = JSON.parse(localStorage.getItem('nx-server') || 'null'); if (c?.url && c?.key) return c; } catch { /* */ }
+  try { const w = window.NX_SERVER; if (w?.url && w?.key) return w; } catch { /* */ }
   return null;
 }
 export function saveConfig(c) {
@@ -61,7 +62,7 @@ export async function rpc(name, args) {
 export function publicLink(slug) {
   const c = getConfig();
   const base = location.origin + location.pathname;
-  const inConfigFile = (() => { try { return !!window.NX_SERVER?.url; } catch { return false; } })();
+  const inConfigFile = (() => { try { return !!window.NX_SERVER?.url && window.NX_SERVER.url === getConfig()?.url; } catch { return false; } })();
   const ref = c?.url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] || c?.url;
   return `${base}?tienda=${slug}${inConfigFile ? '' : `&srv=${encodeURIComponent(ref)}&k=${encodeURIComponent(c?.key || '')}`}#/tienda`;
 }

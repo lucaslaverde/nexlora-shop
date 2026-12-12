@@ -7,6 +7,8 @@ import { Card, PageHead, Tabs, Btn, Field, Badge } from '../ui.jsx';
 import { askData } from '../ai/features.js';
 import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
 import { BarChart, salesByDay } from './Dashboard.jsx';
+import Dashboards from './Dashboards.jsx';
+import Reports from './Reports.jsx';
 
 // Reglas de los números (las mismas de los tableros en GHL):
 // · «Tienda ·» = pedidos de la tienda · «Anuncios ·» = lo que reportan/cuestan los anuncios · «Juntas ·» = mezcla de las dos.
@@ -15,14 +17,16 @@ import { BarChart, salesByDay } from './Dashboard.jsx';
 export const isReal = o => o.payment === 'pagado';
 const overdue = o => o.payment === 'pendiente' && o.codStatus !== 'rechazado' && (Date.now() - new Date(o.createdAt)) / 864e5 > 3;
 
-export default function Analytics({ sub }) {
-  const tab = ['anuncios', 'crm', 'utm'].includes(sub) ? sub : 'tablero';
-  const setTab = t => { location.hash = t === 'tablero' ? '#/analiticas' : '#/analiticas/' + t; };
+export default function Analytics({ sub, id }) {
+  const tab = ['anuncios', 'crm', 'utm', 'resumen', 'informes'].includes(sub) ? sub : 'tableros';
+  const setTab = t => { location.hash = t === 'tableros' ? '#/analiticas' : '#/analiticas/' + t; };
   return (
     <div className="page">
       <PageHead title="Analíticas" subtitle="Números honestos: cada tarjeta dice de dónde sale. Ventas reales = pagadas." />
-      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'tablero', label: 'Tablero principal' }, { id: 'anuncios', label: 'Anuncios y atribución' }, { id: 'crm', label: 'CRM, WhatsApp y juegos' }, { id: 'utm', label: 'Enlaces con UTM' }]} />
-      {tab === 'tablero' && <Main />}
+      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'tableros', label: 'Tableros' }, { id: 'informes', label: 'Informes' }, { id: 'resumen', label: 'Resumen y preguntas' }, { id: 'anuncios', label: 'Anuncios y atribución' }, { id: 'crm', label: 'CRM, WhatsApp y juegos' }, { id: 'utm', label: 'Enlaces con UTM' }]} />
+      {tab === 'tableros' && <Dashboards id={id} />}
+      {tab === 'informes' && <Reports id={id} />}
+      {tab === 'resumen' && <Main />}
       {tab === 'anuncios' && <Ads />}
       {tab === 'crm' && <Crm />}
       {tab === 'utm' && <UtmBuilder />}

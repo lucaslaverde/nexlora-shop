@@ -23,6 +23,16 @@ export function restock(st, items, ref = '') {
   }
 }
 
+// Entregado: cierra el envío. En contra entrega, "y cobrado" registra el pago.
+export function deliver(st, id, { collect = false } = {}) {
+  const o = st.orders.find(x => x.id === id);
+  if (!o || !['enviado', 'preparado'].includes(o.fulfillment)) return;
+  o.fulfillment = 'entregado'; o.deliveredAt = new Date().toISOString();
+  note(o, collect ? 'Entregado y cobrado.' : 'Entregado.');
+  log(st, 'pedido_entregado', o.customerId, { pedido: o.number, orderId: o.id });
+  if (collect && o.payment !== 'pagado') { o.payment = 'pagado'; if (o.codStatus) o.codStatus = 'confirmado'; log(st, 'pedido_pagado', o.customerId, { pedido: o.number, total: o.total, orderId: o.id }); }
+}
+
 export function ship(st, id, { carrier, tracking }) {
   const o = st.orders.find(x => x.id === id);
   if (!o) return;
@@ -35,7 +45,7 @@ export function ship(st, id, { carrier, tracking }) {
 export function cancel(st, id, { reason = '', putBack = true } = {}) {
   const o = st.orders.find(x => x.id === id);
   if (!o || o.fulfillment === 'cancelado') return;
-  const canPutBack = putBack && o.fulfillment !== 'enviado';
+  const canPutBack = putBack && !['enviado', 'entregado'].includes(o.fulfillment);
   if (canPutBack) restock(st, o.items.map(it => ({ ...it, qty: it.qty - (it.refunded || 0) })), 'Pedido #' + o.number + ' cancelado');
   o.fulfillment = 'cancelado'; o.cancelledAt = new Date().toISOString(); o.cancelReason = reason;
   if (o.payment === 'pendiente') o.payment = 'cancelado';

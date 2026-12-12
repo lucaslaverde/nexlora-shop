@@ -8,8 +8,9 @@ import { DEPARTAMENTOS } from '../seed2.js';
 import { findContact, log } from '../crm/engine.js';
 import { Card, PageHead, Btn, Toggle } from '../ui.jsx';
 import { parseCsv } from './csv.js';
+import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
 
-const blank = () => ({ id: uid('c'), name: '', email: '', phone: '', city: '', department: '', tags: [], marketing: false, whatsappOk: false, note: '', birthday: '', addresses: [], source: 'Agregado a mano', createdAt: new Date().toISOString() });
+const blank = () => ({ id: uid('c'), name: '', email: '', phone: '', docType: 'CC', docNumber: '', gender: '', city: '', department: '', tags: [], marketing: false, whatsappOk: false, note: '', birthday: '', addresses: [], source: 'Agregado a mano', createdAt: new Date().toISOString() });
 
 export function CustomerForm({ id }) {
   const { state, mutate } = useStore();
@@ -21,11 +22,12 @@ export function CustomerForm({ id }) {
   const save = () => {
     if (!c.name.trim()) return setErr('Escribe el nombre.');
     if (c.email && !/^\S+@\S+\.\S+$/.test(c.email)) return setErr('El correo no se ve bien.');
+    if (c.docNumber) { const e = checkDoc(c.docType || 'CC', c.docNumber); if (e) return setErr('Documento: ' + e); }
     const dup = findContact({ customers: state.customers.filter(x => x.id !== c.id) }, c);
     if (dup) return setErr(`Ya existe un cliente con ese correo o celular: ${dup.name}.`);
     mutate(st => {
       const i = st.customers.findIndex(x => x.id === c.id);
-      const clean = { ...c, name: c.name.trim(), email: c.email.trim(), phone: c.phone.trim(), tags: c.tags.filter(Boolean) };
+      const clean = { ...c, name: c.name.trim(), email: c.email.trim(), phone: c.phone.trim(), docType: c.docNumber ? c.docType || 'CC' : '', docNumber: c.docNumber ? cleanDoc(c.docType || 'CC', c.docNumber) : '', tags: c.tags.filter(Boolean) };
       if (i >= 0) st.customers[i] = clean; else { st.customers.push(clean); log(st, 'lead_creado', clean.id, { fuente: clean.source }); }
     });
     location.hash = '#/clientes/' + c.id;
@@ -42,6 +44,8 @@ export function CustomerForm({ id }) {
               <label className="field"><span>Nombre completo</span><input className="input" value={c.name} onChange={e => set({ name: e.target.value })} autoFocus={isNew} /></label>
               <label className="field"><span>Celular / WhatsApp</span><input className="input" value={c.phone} onChange={e => set({ phone: e.target.value })} placeholder="300 000 0000" /></label>
               <label className="field"><span>Correo</span><input className="input" type="email" value={c.email} onChange={e => set({ email: e.target.value })} /></label>
+              <label className="field"><span>Documento</span><div className="doc-in"><select className="input" value={c.docType || 'CC'} onChange={e => set({ docType: e.target.value })} aria-label="Tipo de documento">{DOC_TYPES.map(d => <option key={d.id} value={d.id} title={d.label}>{d.id}</option>)}</select><input className="input" value={c.docNumber || ''} onChange={e => set({ docNumber: e.target.value })} placeholder="1020304050" aria-label="Número de documento" /></div></label>
+              <label className="field"><span>Género (opcional)</span><select className="input" value={c.gender || ''} onChange={e => set({ gender: e.target.value })}><option value="">Sin dato</option><option value="mujer">Mujer</option><option value="hombre">Hombre</option><option value="otro">Otro</option></select></label>
               <label className="field"><span>Cumpleaños (opcional)</span><input className="input" type="date" value={c.birthday || ''} onChange={e => set({ birthday: e.target.value })} /></label>
               <label className="field"><span>Ciudad</span><input className="input" value={c.city} onChange={e => set({ city: e.target.value })} /></label>
               <label className="field"><span>Departamento</span><select className="input" value={c.department || ''} onChange={e => set({ department: e.target.value })}><option value="">—</option>{DEPARTAMENTOS.map(d => <option key={d}>{d}</option>)}</select></label>
@@ -84,7 +88,8 @@ export function rowsToCustomers(rows) {
     if (!name && !email && !phone) { warn.push(`Fila ${i + 2}: vacía, se omite.`); return; }
     const addr = [g(r, 'Address1', 'Default Address Address1', 'direccion', 'dirección'), g(r, 'Address2', 'Default Address Address2')].filter(Boolean).join(', ');
     const city = g(r, 'City', 'Default Address City', 'ciudad'); const dep = g(r, 'Province', 'Default Address Province Code', 'departamento');
-    out.push({ name: name || (email ? email.split('@')[0] : 'Cliente'), email, phone, city, department: dep, tags: g(r, 'Tags', 'etiquetas').split(',').map(t => t.trim()).filter(Boolean),
+    const docNumber = g(r, 'documento', 'cedula', 'cédula', 'nit', 'document', 'Document Number').replace(/[.\s]/g, ''); const docType = (g(r, 'tipo_documento', 'tipo documento', 'Document Type') || (docNumber ? 'CC' : '')).toUpperCase();
+    out.push({ name: name || (email ? email.split('@')[0] : 'Cliente'), email, phone, docType, docNumber, birthday: g(r, 'cumpleaños', 'cumpleanos', 'birthday', 'fecha_nacimiento'), city, department: dep, tags: g(r, 'Tags', 'etiquetas').split(',').map(t => t.trim()).filter(Boolean),
       marketing: yes(g(r, 'Accepts Email Marketing', 'acepta_marketing', 'marketing')), whatsappOk: yes(g(r, 'Accepts SMS Marketing', 'acepta_whatsapp')), note: g(r, 'Note', 'nota'),
       addresses: addr ? [{ label: 'Principal', address: addr, city, department: dep }] : [] });
   });

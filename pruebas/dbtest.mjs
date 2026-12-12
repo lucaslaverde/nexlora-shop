@@ -40,14 +40,24 @@ const state = {
   games: structuredClone(s2.seedGames), orders: [{ number: 1012 }],
 };
 state.discounts.push({ id: 'dper', code: 'SOLOLAURA', type: 'porcentaje', value: 15, uses: 0, limit: 1, active: true, contactId: 'c9' });
+// Descuentos tipo Shopify: alcance, mínimo de unidades, lleva X y llévate Y, automáticos.
+state.discounts.push(
+  { id: 'dcol', code: 'COL15', type: 'porcentaje', value: 15, scope: 'colecciones', targets: ['accesorios'], minQty: 2, uses: 0, active: true },
+  { id: 'dprod', code: 'PROD10K', type: 'fijo', value: 10000, scope: 'productos', targets: ['p2', 'p5'], uses: 0, active: true },
+  { id: 'd2x1', code: '2X1', type: 'bxgy', buyQty: 1, getQty: 1, value: 50, uses: 0, active: true },
+  { id: 'dman', code: 'MANUAL20', type: 'porcentaje', value: 20, scope: 'colecciones', targets: ['regalos'], uses: 0, active: true },
+  { id: 'da1', auto: true, title: '3x2 en cafés', type: 'bxgy', buyQty: 2, getQty: 1, value: 100, scope: 'colecciones', targets: ['cafes'], uses: 0, active: true },
+  { id: 'da2', auto: true, title: '5 % llevando 2 accesorios', type: 'porcentaje', value: 5, scope: 'colecciones', targets: ['accesorios'], minQty: 2, uses: 0, active: true },
+  { id: 'da3', auto: true, title: 'Vencida', type: 'fijo', value: 99999, uses: 0, active: true, endsAt: '2020-01-01T00:00:00Z' });
+state.products.find(p => p.id === 'p4').collections = ['regalos'];
 
 // ---------- 1) Paridad: el servidor cobra lo mismo que muestra la tienda ----------
 const toLines = items => items.map(i => resolveLine(state, i)).filter(Boolean);
-const sqlLines = lines => lines.map(l => ({ key: l.key, price: l.p.price, collection: l.p.collection, qty: l.qty }));
+const sqlLines = lines => lines.map(l => ({ key: l.key, productId: l.p.id, price: l.p.price, collection: l.p.collection, collections: l.p.collections || [], qty: l.qty }));
 const prods = state.products.filter(p => p.status === 'activo');
-const codes = ['', '', 'BIENVENIDA10', 'ENVIOGRATIS', 'MENOS20', 'VIEJO', 'NOEXISTE', 'bienvenida10'];
+const codes = ['', '', 'BIENVENIDA10', 'ENVIOGRATIS', 'MENOS20', 'VIEJO', 'NOEXISTE', 'bienvenida10', 'COL15', 'PROD10K', '2X1', 'MANUAL20', 'col15'];
 const deps = ['Antioquia', 'Bogotá D.C.', 'Amazonas', 'Valle del Cauca', 'Nariño', ''];
-let mism = 0; const N = 400;
+let mism = 0; const N = 600; let autoHits = 0, newHits = 0;
 for (let n = 0; n < N; n++) {
   const k = 1 + Math.floor(Math.random() * 4); const items = [];
   for (let j = 0; j < k; j++) { const p = prods[Math.floor(Math.random() * prods.length)]; const v = p.variants?.length ? p.variants[Math.floor(Math.random() * p.variants.length)] : null; items.push({ productId: p.id, variantId: v?.id, qty: 1 + Math.floor(Math.random() * 4) }); }
@@ -57,10 +67,12 @@ for (let n = 0; n < N; n++) {
   const js = priceCart(state, lines, opts);
   const { rows } = await q('select public.nx_price(null, $1, $2, $3) r', [state, JSON.stringify(sqlLines(lines)), opts]);
   const r = rows[0].r;
-  const same = ['subtotal', 'tierDiscount', 'codeDiscount', 'shipping', 'total'].every(f => Number(r[f]) === js[f]) && (r.codeError || null) === (js.codeError || null) && r.cod.ok === js.cod.ok;
-  if (!same && mism++ < 3) console.log('  diferencia', JSON.stringify({ opts, merged, js: { s: js.subtotal, t: js.tierDiscount, c: js.codeDiscount, sh: js.shipping, tot: js.total, e: js.codeError, cod: js.cod.ok }, sql: { s: r.subtotal, t: r.tierDiscount, c: r.codeDiscount, sh: r.shipping, tot: r.total, e: r.codeError, cod: r.cod.ok } }));
+  if (js.autoDiscount) autoHits++; if (js.codeDiscount && /COL15|PROD10K|2X1|MANUAL20/i.test(opts.code)) newHits++;
+  const same = (r.auto?.id || null) === (js.auto?.id || null) && ['subtotal', 'tierDiscount', 'autoDiscount', 'codeDiscount', 'shipping', 'total'].every(f => Number(r[f]) === js[f]) && (r.codeError || null) === (js.codeError || null) && r.cod.ok === js.cod.ok;
+  if (!same && mism++ < 3) console.log('  diferencia', JSON.stringify({ opts, merged, js: { s: js.subtotal, t: js.tierDiscount, a: js.autoDiscount, c: js.codeDiscount, sh: js.shipping, tot: js.total, e: js.codeError, cod: js.cod.ok }, sql: { s: r.subtotal, t: r.tierDiscount, a: r.autoDiscount, c: r.codeDiscount, sh: r.shipping, tot: r.total, e: r.codeError, cod: r.cod.ok } }));
 }
 ok(mism === 0, `paridad JS ↔ servidor en ${N} carritos al azar (${mism} diferencias)`);
+ok(autoHits > 20 && newHits > 20, `los descuentos nuevos sí se probaron (automáticos ${autoHits}, códigos nuevos ${newHits})`);
 
 // ---------- 2) Crear tienda y permisos ----------
 const inv = state.products.flatMap(p => p.variants?.length ? p.variants.map(v => ({ productId: p.id, variantId: v.id, stock: v.stock })) : [{ productId: p.id, stock: p.stock }]);
@@ -108,6 +120,21 @@ ok(/espera unos minutos/.test(await err(() => place([{ productId: 'p4', qty: 1 }
 ok(/nombre/.test(await err(() => place([{ productId: 'p4', qty: 1 }], {}, { ...cust, name: '' }))), 'exige nombre');
 const qt = (await as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['cafe-aurora', JSON.stringify([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }]))).rows[0].r;
 ok(qt.total === priceCart(state, toLines([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }).total && !('code' in qt), 'cotización en vivo = tienda, sin revelar datos del código');
+
+// ---------- 3b) Seguimiento del pedido ----------
+const st1 = (tok, num = o1.number) => as('anon', async () => (await q('select public.order_status($1,$2,$3) r', ['cafe-aurora', num, tok])).rows[0].r);
+const look = (num, c) => as('anon', async () => (await q('select public.order_lookup($1,$2,$3) r', ['cafe-aurora', num, c])).rows[0].r);
+ok(typeof o1.token === 'string' && o1.token.length >= 20, 'place_order devuelve el token privado del pedido');
+const s1 = await st1(o1.token);
+ok(s1?.number === o1.number && s1.fulfillment === 'sin preparar' && s1.items.length === 2 && s1.name === 'Ana Gómez', 'order_status con token muestra el pedido');
+ok(!('cost' in s1) && !('notes' in s1) && !('utm' in s1) && !('customer' in s1) && !('tags' in s1), 'order_status no muestra datos internos');
+ok((await st1('x'.repeat(24))) === null && (await st1(o1.token.slice(0, 10))) === null, 'token equivocado o corto: nada');
+ok((await st1(o1.token, o2.number)) === null, 'token de otro pedido: nada');
+ok((await look(o1.number, 'ANA@x.co'))?.token === o1.token, 'buscar pedido por número + correo');
+ok((await look(o1.number, '+57 310 999 8877'))?.token === o1.token, 'buscar pedido por número + celular con otro formato');
+ok((await look(o1.number, 'otra@x.co')) === null && (await look(o1.number, '3000000000')) === null, 'otro correo o celular: no lo encuentra');
+await as(A, () => q(`update records set data = jsonb_set(jsonb_set(data, '{fulfillment}', '"enviado"'), '{tracking}', '"G123"') where kind='orders' and id=$1`, [o1.id]));
+ok((await st1(o1.token)).tracking === 'G123', 'cuando el dueño despacha, el cliente ve la guía');
 
 // ---------- 4) Juegos ----------
 const g = state.games.find(x => x.active && x.prizes.some(p => p.kind === 'porcentaje'));

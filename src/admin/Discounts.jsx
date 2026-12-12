@@ -3,22 +3,26 @@ import { Plus, Trash2, Layers, Copy } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { Card, Badge, PageHead, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
+import DiscountEdit, { describe, dStatus } from './DiscountEdit.jsx';
 
-const label = (d, S) => d.type === 'escalonado' ? d.tiers.map(t => `${t.qty}${t === d.tiers[d.tiers.length - 1] ? '+' : ''} = ${t.pct}%`).join(' · ') : d.type === 'porcentaje' ? `${d.value}% de descuento` : d.type === 'fijo' ? `${money(d.value, S)} de descuento` : 'Envío gratis';
+const label = (d, S) => d.type === 'escalonado' ? d.tiers.map(t => `${t.qty}${t === d.tiers[d.tiers.length - 1] ? '+' : ''} = ${t.pct}%`).join(' · ') : d.type === 'porcentaje' ? `${d.value}% de descuento` : d.type === 'fijo' ? `${money(d.value, S)} de descuento` : d.type === 'bxgy' ? `Lleva ${d.buyQty} y llévate ${d.getQty}` : 'Envío gratis';
 const live = d => d.active && (!d.startsAt || new Date(d.startsAt) <= new Date()) && (!d.endsAt || new Date(d.endsAt) >= new Date());
 const toLocal = iso => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
 
-export default function Discounts({ sub }) {
+export default function Discounts({ sub, id }) {
   const { state } = useStore();
-  const tab = ['codigos', 'personales'].includes(sub) ? sub : 'escalonados';
+  if (sub === 'nuevo') return <DiscountEdit key={location.hash} />;
+  if (sub === 'editar') return <DiscountEdit key={id} id={id} />;
+  const tab = ['codigos', 'automaticos', 'personales'].includes(sub) ? sub : 'escalonados';
   const setTab = t => { location.hash = t === 'escalonados' ? '#/descuentos' : '#/descuentos/' + t; };
   const personal = state.discounts.filter(d => d.personal);
   return (
     <div className="page">
       <PageHead title="Descuentos" subtitle="Todo lo que se muestra en la tienda es lo mismo que se cobra: un solo cálculo para tienda, carrito, checkout y chat." />
-      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'escalonados', label: 'Escalonados (automáticos)', count: state.discounts.filter(d => d.type === 'escalonado').length }, { id: 'codigos', label: 'Códigos', count: state.discounts.filter(d => !d.personal && d.type !== 'escalonado').length }, { id: 'personales', label: 'Códigos personales', count: personal.length }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'escalonados', label: 'Escalonados (automáticos)', count: state.discounts.filter(d => d.type === 'escalonado').length }, { id: 'codigos', label: 'Códigos', count: state.discounts.filter(d => !d.personal && !d.auto && d.type !== 'escalonado').length }, { id: 'automaticos', label: 'Automáticos', count: state.discounts.filter(d => d.auto && d.type !== 'escalonado').length }, { id: 'personales', label: 'Códigos personales', count: personal.length }]} />
       {tab === 'escalonados' && <Tiered />}
       {tab === 'codigos' && <Codes />}
+      {tab === 'automaticos' && <Codes auto />}
       {tab === 'personales' && <Personal />}
     </div>
   );
@@ -58,52 +62,39 @@ function Tiered() {
   );
 }
 
-function Codes() {
+function Codes({ auto = false }) {
   const { state, mutate } = useStore();
-  const [f, setF] = useState(null);
   const S = state.settings;
-  const save = () => {
-    if (!f.code.trim()) return;
-    mutate(st => st.discounts.unshift({ ...f, id: uid('d'), code: f.code.trim().toUpperCase(), value: Number(f.value) || 0, minSubtotal: Number(f.minSubtotal) || 0, limit: f.limit ? Number(f.limit) : null, uses: 0, active: true, endsAt: f.endsAt ? new Date(f.endsAt).toISOString() : null }));
-    setF(null);
-  };
-  const list = state.discounts.filter(d => !d.personal && d.type !== 'escalonado');
-  const withCode = c => state.orders.filter(o => o.code && o.code.toUpperCase() === c.toUpperCase() && o.payment !== 'cancelado');
-  const used = state.orders.filter(o => o.code && list.some(d => d.code.toUpperCase() === o.code.toUpperCase()));
-  const status = d => !d.active ? ['apagado', 'gray'] : d.endsAt && new Date(d.endsAt) < new Date() ? ['vencido', 'orange'] : d.limit && d.uses >= d.limit ? ['agotado', 'orange'] : ['activo', 'green'];
+  const list = state.discounts.filter(d => !d.personal && d.type !== 'escalonado' && !!d.auto === auto);
+  const withCode = d => state.orders.filter(o => o.payment !== 'cancelado' && (auto ? o.autoId === d.id : o.code && o.code.toUpperCase() === d.code.toUpperCase()));
+  const used = state.orders.filter(o => auto ? o.autoId && list.some(d => d.id === o.autoId) : o.code && list.some(d => d.code && d.code.toUpperCase() === o.code.toUpperCase()));
+  const given = used.reduce((a, o) => a + ((auto ? o.autoDiscount : o.codeDiscount) || 0), 0);
+  const go = d => { location.hash = '#/descuentos/editar/' + d.id; };
   return (
     <div className="stack">
       <div className="stat-strip">
-        <div><span>Códigos activos</span><b>{list.filter(d => status(d)[0] === 'activo').length}</b></div>
-        <div><span>Pedidos con código</span><b>{used.length}</b><small>{state.orders.length ? Math.round(used.length / state.orders.length * 100) : 0} % de los pedidos</small></div>
-        <div><span>Ventas con código</span><b>{money(used.reduce((a, o) => a + o.total, 0), S)}</b></div>
-        <div><span>Descuento regalado</span><b>{money(used.reduce((a, o) => a + (o.codeDiscount || 0), 0), S)}</b></div>
+        <div><span>{auto ? 'Promociones activas' : 'Códigos activos'}</span><b>{list.filter(d => dStatus(d)[0] === 'activo').length}</b></div>
+        <div><span>Pedidos con {auto ? 'promoción' : 'código'}</span><b>{used.length}</b><small>{state.orders.length ? Math.round(used.length / state.orders.length * 100) : 0} % de los pedidos</small></div>
+        <div><span>Ventas</span><b>{money(used.reduce((a, o) => a + o.total, 0), S)}</b></div>
+        <div><span>Descuento regalado</span><b>{money(given, S)}</b></div>
       </div>
-      <div className="row end"><Btn variant="primary" icon={Plus} onClick={() => setF({ code: '', type: 'porcentaje', value: 10, minSubtotal: 0, limit: '', endsAt: '' })}>Crear código</Btn></div>
-      {f && (
-        <Card title="Nuevo código">
-          <div className="grid-3">
-            <Field label="Código"><input className="input" value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="VERANO20" /></Field>
-            <Field label="Tipo"><select className="input" value={f.type} onChange={e => setF({ ...f, type: e.target.value })}><option value="porcentaje">Porcentaje</option><option value="fijo">Monto fijo</option><option value="envio">Envío gratis</option></select></Field>
-            {f.type !== 'envio' && <Field label="Valor"><input className="input" type="number" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></Field>}
-            <Field label="Compra mínima"><input className="input" type="number" value={f.minSubtotal} onChange={e => setF({ ...f, minSubtotal: e.target.value })} /></Field>
-            <Field label="Límite de usos (vacío = sin límite)"><input className="input" type="number" value={f.limit} onChange={e => setF({ ...f, limit: e.target.value })} /></Field>
-            <Field label="Vence (opcional)"><input className="input" type="datetime-local" value={f.endsAt} onChange={e => setF({ ...f, endsAt: e.target.value })} /></Field>
-          </div>
-          <div className="row end"><Btn onClick={() => setF(null)}>Cancelar</Btn><Btn variant="primary" onClick={save}>Guardar</Btn></div>
-        </Card>
-      )}
+      <div className="row between">
+        <p className="muted sm" style={{ margin: 0 }}>{auto ? 'Se aplican solas en el carrito cuando se cumplen: 3x2, % en una colección, regalo desde cierta cantidad…' : 'Para campañas, influenciadores, clientes que vuelven. Pueden ser por colección o producto, con mínimo, 2x1, una vez por cliente…'}</p>
+        <a className="btn primary" href={'#/descuentos/nuevo?tipo=' + (auto ? 'auto' : 'codigo')}><Plus size={16} />{auto ? 'Crear promoción' : 'Crear código'}</a>
+      </div>
       <Card pad={false}>
-        {list.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Código</th><th>Estado</th><th>Descuento</th><th>Condición</th><th>Usos</th><th className="r">Ventas con el código</th><th>Activo</th><th /></tr></thead>
+        {list.length ? <div className="table-wrap"><table className="table"><thead><tr><th>{auto ? 'Promoción' : 'Código'}</th><th>Estado</th><th>Descuento</th><th>Usos</th><th className="r">Ventas</th><th>Activo</th><th /></tr></thead>
           <tbody>{list.map(d => (
-            <tr key={d.id}>
-              <td><b className="mono">{d.code}</b> <button className="icon-btn" aria-label={`Copiar ${d.code}`} title="Copiar" onClick={() => navigator.clipboard?.writeText(d.code)}><Copy size={14} /></button></td><td><Badge tone={status(d)[1]}>{status(d)[0]}</Badge></td><td>{label(d, S)}</td><td className="muted">{d.minSubtotal ? `Desde ${money(d.minSubtotal, S)}` : 'Sin mínimo'}{d.endsAt ? ` · vence ${fmtDate(d.endsAt)}` : ''}</td>
-              <td>{d.uses}{d.limit ? <><span className="muted"> / {d.limit}</span><div className="mini-bar"><i style={{ width: Math.min(100, d.uses / d.limit * 100) + '%' }} /></div></> : ''}</td>
-              <td className="r">{(() => { const os = withCode(d.code); return os.length ? <><b>{money(os.reduce((a, o) => a + o.total, 0), S)}</b><div className="muted sm">{os.length} pedidos</div></> : <span className="muted">—</span>; })()}</td>
-              <td><Toggle checked={d.active} onChange={v => mutate(st => { st.discounts.find(x => x.id === d.id).active = v; })} /></td>
-              <td className="r"><button className="icon-btn" aria-label="Eliminar" onClick={() => mutate(st => { st.discounts = st.discounts.filter(x => x.id !== d.id); })}><Trash2 size={16} /></button></td>
+            <tr key={d.id} onClick={() => go(d)}>
+              <td>{auto ? <b>{d.title}</b> : <><b className="mono">{d.code}</b> <button className="icon-btn" aria-label={`Copiar ${d.code}`} title="Copiar" onClick={e => { e.stopPropagation(); navigator.clipboard?.writeText(d.code); }}><Copy size={14} /></button></>}</td>
+              <td><Badge tone={dStatus(d)[1]}>{dStatus(d)[0]}</Badge></td>
+              <td>{describe(d, state)}{d.endsAt ? <div className="muted sm">vence {fmtDate(d.endsAt)}</div> : null}</td>
+              <td>{d.uses || 0}{d.limit ? <><span className="muted"> / {d.limit}</span><div className="mini-bar"><i style={{ width: Math.min(100, (d.uses || 0) / d.limit * 100) + '%' }} /></div></> : ''}</td>
+              <td className="r">{(() => { const os = withCode(d); return os.length ? <><b>{money(os.reduce((a, o) => a + o.total, 0), S)}</b><div className="muted sm">{os.length} pedidos</div></> : <span className="muted">—</span>; })()}</td>
+              <td onClick={e => e.stopPropagation()}><Toggle checked={d.active} onChange={v => mutate(st => { st.discounts.find(x => x.id === d.id).active = v; })} /></td>
+              <td className="r" onClick={e => e.stopPropagation()}><button className="icon-btn" aria-label={'Eliminar ' + (d.code || d.title)} onClick={() => confirm('¿Eliminar este descuento?') && mutate(st => { st.discounts = st.discounts.filter(x => x.id !== d.id); })}><Trash2 size={16} /></button></td>
             </tr>
-          ))}</tbody></table></div> : <Empty title="Todavía no hay códigos" text="Crea uno para campañas, influenciadores o clientes que vuelven." />}
+          ))}</tbody></table></div> : <Empty title={auto ? 'Todavía no hay promociones automáticas' : 'Todavía no hay códigos'} text={auto ? 'Crea un 3x2 o un % para una colección y se aplicará solo.' : 'Crea uno para campañas, influenciadores o clientes que vuelven.'} />}
       </Card>
     </div>
   );

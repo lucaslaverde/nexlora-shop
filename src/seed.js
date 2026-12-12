@@ -144,6 +144,9 @@ export const defaultCheckout = {
   whatsappOrder: true,
   requirePhone: true,
   orderNotes: true,
+  document: 'opcional',
+  birthday: true,
+  consent: true,
   trustText: 'Pago seguro · Devolución gratis en 30 días · Atención por WhatsApp',
   thanksText: 'Te escribiremos por WhatsApp para coordinar la entrega.',
 };

@@ -15,6 +15,7 @@ import Inventory from './Inventory.jsx';
 import GiftCards from './GiftCards.jsx';
 import { CollectionList, CollectionEdit } from './Collections.jsx';
 import ImportProducts from './ImportProducts.jsx';
+import PrintCost from './PrintCost.jsx';
 import { productsCsv, download } from './csv.js';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
 
@@ -78,8 +79,9 @@ function ProductList() {
     { key: 'collection', label: 'Colección', options: () => state.collections.map(c => ({ value: c.id, label: c.title })), test: (p, v) => v.includes(p.collection) },
     { key: 'tags', label: 'Etiquetas', options: opt(() => state.products.flatMap(p => p.tags || [])), test: (p, v) => v.some(t => (p.tags || []).includes(t)) },
     { key: 'stock', label: 'Inventario', single: true, options: () => [{ value: 'ok', label: 'En stock (10 o más)' }, { value: 'bajo', label: 'Stock bajo (menos de 10)' }, { value: 'agotado', label: 'Agotado' }], test: (p, v) => v.includes(stockLevel(p)) },
-    { key: 'price', label: 'Precio', single: true, options: () => [{ value: 'a', label: `Hasta ${money(t1, S)}` }, { value: 'b', label: `${money(t1, S)} – ${money(t2, S)}` }, { value: 'c', label: `Más de ${money(t2, S)}` }], test: (p, v) => v.includes(p.price <= t1 ? 'a' : p.price <= t2 ? 'b' : 'c') },
-    { key: 'margin', label: 'Margen', single: true, options: () => [{ value: 'low', label: 'Bajo (menos de 40%)' }, { value: 'mid', label: 'Medio (40 a 60%)' }, { value: 'high', label: 'Alto (más de 60%)' }], test: (p, v) => v.includes(margin(p) < 40 ? 'low' : margin(p) <= 60 ? 'mid' : 'high') },
+    { key: 'price', label: 'Precio', range: true, get: p => p.price, fmt: x => money(x, S), presets: () => [{ label: `Hasta ${money(t1, S)}`, hi: t1 }, { label: `${money(t1, S)} – ${money(t2, S)}`, lo: t1, hi: t2 }, { label: `Más de ${money(t2, S)}`, lo: t2 }] },
+    { key: 'margin', label: 'Margen', range: true, unit: '%', get: margin, fmt: x => x + '%', presets: () => [{ label: 'Bajo (menos de 40%)', hi: 39 }, { label: 'Medio (40 a 60%)', lo: 40, hi: 60 }, { label: 'Alto (más de 60%)', lo: 61 }] },
+    { key: 'qty', label: 'Unidades en stock', range: true, get: p => totalStock(p), fmt: x => x + ' u.' },
     { key: 'variants', label: 'Variantes', single: true, options: () => [{ value: 'si', label: 'Con variantes' }, { value: 'no', label: 'Sin variantes' }], test: (p, v) => v.includes(hasVariants(p) ? 'si' : 'no') },
   ];
   const sorts = [
@@ -100,7 +102,7 @@ function ProductList() {
   const v0 = new URLSearchParams(location.hash.split('?')[1] || '').get('vista');
   return (
     <Card pad={false} className="ix-card">
-      <IndexFilters entity="productos" items={state.products} filters={filters} sorts={sorts} views={views} initialView={v0} placeholder="Buscar por título, SKU, etiqueta o proveedor"
+      <IndexFilters entity="productos" pinned={['status', 'supplier', 'type', 'stock', 'price']} items={state.products} filters={filters} sorts={sorts} views={views} initialView={v0} placeholder="Buscar por título, SKU, etiqueta o proveedor"
         search={p => [p.title, p.sku, p.type, p.vendor, (p.tags || []).join(' '), sup(p.supplierId)?.name, ...(p.variants || []).map(v => v.sku)].join(' ')}>
         {list => <>
           {sel.length > 0 && <div className="bulk bulk2">
@@ -196,6 +198,7 @@ function ProductEdit({ id }) {
             </div>
             <p className="muted sm">Margen: <b>{margin}%</b> · Ganancia: <b>{money(p.price - p.cost, S)}</b></p>
           </Card>
+          {(S.print3d || p.print) && <PrintCost p={p} setP={np => { setP(np); setSaved(false); }} />}
           <Card title="Inventario">
             <div className="grid-3">
               <Field label="SKU"><input className="input" value={p.sku} onChange={e => set('sku', e.target.value)} /></Field>

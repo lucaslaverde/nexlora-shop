@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { FormBody } from '../storefront/FormView.jsx';
+import { Quote3D } from '../storefront/Quote3D.jsx';
 import { useStore, money } from '../store.jsx';
 import { CodeFrame, scanCode } from '../community/code.jsx';
 import { productTier, liveTierDiscounts, priceRange, totalStock, hasVariants } from '../commerce/pricing.js';
@@ -71,6 +73,7 @@ function Header({ s }) {
         <button className="sf-burger" onClick={() => setOpen(!open)} aria-label="Menú">☰</button>
         <a href="#/tienda" className="sf-logo"><T k="logo" /></a>
         <nav className={'sf-nav' + (open ? ' open' : '')}>{menu.map((m, i) => <a key={i} href={m.link}>{m.label}</a>)}</nav>
+        <a className="sf-acct-btn" href="#/tienda/cuenta" aria-label="Mi cuenta y pedidos" title="Mis pedidos"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></a>
         <button className="sf-cart-btn" onClick={shop.open}>Carrito <b>{shop.count}</b></button>
       </div>
     </header>
@@ -120,7 +123,7 @@ export function ProductCard({ p }) {
       ) : (
         <div className="sf-price">{from}{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>
       )}
-      {hasVariants(p) && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.name.toLowerCase()}`).join(' · ')}</div>}
+      {hasVariants(p) && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : o.name.toLowerCase().replace(/([aeiouáéíóú])$/, "$1s").replace(/([^aeiouáéíóús])$/, "$1es").replace(/ñoes$/, "ños")}`).join(' · ')}</div>}
       {stock > 0 && stock < 10 && <div className="sf-stock-hint">¡Quedan {stock}!</div>}
       {hasVariants(p)
         ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? 'Agotado' : 'Elegir opciones'}</a>
@@ -434,6 +437,13 @@ function FaqCats({ s }) {
   );
 }
 
+function FormEmbed({ s }) {
+  const { state } = useStore();
+  const f = (state.forms || []).find(x => x.id === s.formId);
+  if (!f) return <div className="sf-wrap"><div className="sf-img-ph" style={{ minHeight: 120 }}>Elige un formulario en el panel derecho (Apps → Formularios).</div></div>;
+  return <div className="sf-wrap sf-form-sec"><FormBody form={f} variant="inline" preview={!f.active} /></div>;
+}
+
 function GameEmbed({ s }) {
   const { state } = useStore();
   const { editing } = useContext(EditCtx);
@@ -549,6 +559,16 @@ export const SECTIONS = {
     name: 'Preguntas por categoría', cat: 'Confianza', C: FaqCats,
     fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'items', label: 'Preguntas', type: 'items', sub: [{ key: 'cat', label: 'Categoría' }, { key: 'q', label: 'Pregunta' }, { key: 'a', label: 'Respuesta' }], blank: { cat: 'General', q: '¿Nueva pregunta?', a: 'Respuesta.' } }],
     defaults: { title: 'Preguntas frecuentes', subtitle: 'Si no encuentras tu respuesta, escríbenos por el chat.', items: [{ cat: 'Pedidos', q: '¿Cómo hago un pedido?', a: 'En la tienda o por el chat: te lo armamos ahí mismo.' }, { cat: 'Pedidos', q: '¿Puedo pagar contra entrega?', a: 'Sí, en la mayoría del país, en pedidos de hasta $400.000.' }, { cat: 'Envíos', q: '¿Cuánto cuesta el envío?', a: 'Depende del departamento. Lo ves exacto en el checkout y es gratis desde $150.000.' }, { cat: 'Cambios', q: '¿Puedo devolver un producto?', a: 'Sí, si está sin abrir, dentro de 30 días.' }] },
+  },
+  'form-embed': {
+    name: 'Formulario (captura datos)', cat: 'Marketing', C: FormEmbed,
+    fields: [{ key: 'formId', label: 'Formulario', type: 'form' }],
+    defaults: { formId: 'fm-mayoristas' },
+  },
+  'quote-3d': {
+    name: 'Cotizador de impresión 3D', cat: 'Marketing', C: ({ s }) => <Quote3D title={s.title} text={s.text} />,
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }],
+    defaults: { title: '¿Tienes una idea? Cotízala ahora', text: 'Precio aproximado al instante. Te confirmamos por WhatsApp.' },
   },
   'game-embed': {
     name: 'Juego con premio (en la página)', cat: 'Marketing', C: GameEmbed,

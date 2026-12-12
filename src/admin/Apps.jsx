@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Star, MessageCircle, Users, ShoppingCart, Gift, Bot, CreditCard, Truck, Boxes, Package, Mail, Instagram, Search, BarChart3, Receipt, Globe, Check, Trash2, Sparkles } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
 import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
+import Forms from './Forms.jsx';
+import { FileText } from 'lucide-react';
 
 // Apps propias de Nexlora: se instalan con un clic y funcionan en la tienda sin código.
 export const NATIVE_APPS = [
@@ -11,6 +13,7 @@ export const NATIVE_APPS = [
   { id: 'upsell', icon: ShoppingCart, name: 'Venta cruzada en el carrito', cat: 'Conversión', text: 'Sugiere un producto complementario dentro del carrito, con un clic para agregarlo.' },
 ];
 const BUILT_IN = [
+  { icon: FileText, name: 'Formularios', to: '#/apps/formularios', text: 'Ventanas, paneles y páginas que capturan celular, documento y cumpleaños.' },
   { icon: Gift, name: 'Juegos con premio', to: '#/juegos', text: 'Ruleta, raspa y gana, caja y cuestionario.' },
   { icon: Bot, name: 'Asistente de chat', to: '#/asistente', text: 'Lía vende por chat y crea pedidos.' },
   { icon: Sparkles, name: 'IA de Nexlora', to: '#/configuracion/ia', text: 'Páginas, textos, segmentos y análisis con Claude.' },
@@ -31,7 +34,8 @@ const EXTERNAL = [
   { cat: 'Operación', icon: Globe, name: 'Dominio propio', text: 'tutienda.com con SSL.' },
 ];
 
-export default function Apps({ sub }) {
+export default function Apps({ sub, id, sub2 }) {
+  if (sub === 'formularios') return <Forms id={id} sub={sub2} />;
   const tab = ['tienda', 'conexiones'].includes(sub) ? sub : 'instaladas';
   const setTab = t => { location.hash = t === 'instaladas' ? '#/apps' : '#/apps/' + t; };
   const { state } = useStore();

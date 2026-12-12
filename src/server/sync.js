@@ -9,6 +9,8 @@ import { restockAt } from '../commerce/restock.js';
 import { sb } from './client.js';
 import { ensureContact, log, addTag, moveDeal, onOrderCreated } from '../crm/engine.js';
 import { uid } from '../seed.js';
+import { submitQuote } from '../crm/quotes.js';
+import { submitForm } from '../crm/forms.js';
 import { currentShopId, setCurrentShopId } from '../stores/registry.js';
 
 const stockKey = (p, v) => p + (v ? '::' + v : '');
@@ -46,8 +48,11 @@ export function publicDoc(st) {
     settings, theme: st.theme, menus: st.menus, collections: st.collections, blog: st.blog || [], files: st.files || [],
     pages: st.pages.filter(p => p.published).map(p => ({ ...p, sections: p.published.sections, versions: [], scheduled: undefined, draftAb: undefined })),
     products: st.products.filter(p => p.status === 'activo').map(({ cost, supplierId, ...p }) => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
-    discounts: st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
+    // Escalonados y promociones automáticas son públicos (la tienda los muestra); los códigos no.
+    discounts: [...st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
+      ...st.discounts.filter(d => d.auto && d.type !== 'escalonado').map(({ code, contactId, ...d }) => d)],
     games: (st.games || []).filter(g => g.active).map(g => ({ ...g, stats: { views: 0, plays: 0, leads: 0, wins: 0, redeemed: 0, revenue: 0 } })),
+    forms: (st.forms || []).filter(f => f.active).map(({ stats, ...f }) => ({ ...f, stats: { views: 0, submits: 0, closes: 0 } })),
     apps: st.apps, reviews: (st.reviews || []).filter(r => r.status === 'aprobada'),
     community: (st.community || []).filter(c => c.status === 'aprobado'),
     // Prueba social: solo nombre de pila, ciudad y producto de compras pagadas.
@@ -193,6 +198,7 @@ export function ingest(st, { orders, inbox, stock }) {
     st.orders = st.orders.filter(x => x.id !== o.id); st.orders.push(o);
     if (o.code) { const d = st.discounts.find(x => x.code && x.code.toUpperCase() === o.code.toUpperCase()); if (d) d.uses = (d.uses || 0) + 1; }
     for (const d of st.discounts.filter(x => x.type === 'escalonado' && o.tierDiscount > 0)) d.uses = (d.uses || 0) + 1;
+    if (o.autoId) { const d = st.discounts.find(x => x.id === o.autoId); if (d) d.uses = (d.uses || 0) + 1; }
     onOrderCreated(st, o);
   }
   for (const { data: it } of inbox) {
@@ -216,6 +222,11 @@ export function ingest(st, { orders, inbox, stock }) {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, city: it.city, source: 'Checkout', lead: false });
       log(st, 'checkout_iniciado', c.id, { productos: it.productos, total: it.total });
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
+    } else if (it.type === 'contacto' && it.quote) {
+      submitQuote(st, { name: String(it.name || '').slice(0, 80), phone: String(it.phone || '').slice(0, 20), email: String(it.email || '').slice(0, 120), city: String(it.city || '').slice(0, 60) }, it.quote);
+    } else if (it.type === 'contacto' && it.formId) {
+      const f = (st.forms || []).find(x => x.id === it.formId);
+      if (f && it.data && typeof it.data === 'object') submitForm(st, f.id, it.data, { page: String(it.page || '').slice(0, 120) });
     } else if (it.type === 'contacto') {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, source: it.source || 'Tienda online', marketing: !!it.marketing });
       // Solo la etiqueta «espera-<producto>» del botón «Avísame», y de un producto que exista.

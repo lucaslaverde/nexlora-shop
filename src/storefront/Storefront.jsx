@@ -1,9 +1,14 @@
+import { Quote3D } from './Quote3D.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
+import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
+import { FormHost, FormPage } from './FormView.jsx';
+import { OrderStatus, OrderLookup, Account, rememberOrder } from './OrderPages.jsx';
+import { newToken } from '../commerce/tracking.js';
 import { restockAt, restockText } from '../commerce/restock.js';
 import { productImages } from '../admin/media.js';
 import { DEPARTAMENTOS } from '../seed2.js';
@@ -61,8 +66,8 @@ export default function Storefront({ path, preview }) {
   const parts = path.split('/').filter(Boolean);
   let body;
   if (!parts.length) body = sectionsOf(home).filter(s => !s.hidden).map(s => <LiveSection key={s.id} section={s} />);
-  else if (parts[0] === 'p') {
-    const page = state.pages.find(p => p.slug === parts[1]);
+  else if (parts[0] === 'p' || (parts[0] === 'cotizar' && state.pages.some(p => p.slug === 'cotizar'))) {
+    const page = state.pages.find(p => p.slug === (parts[0] === 'cotizar' ? 'cotizar' : parts[1]));
     body = page ? sectionsOf(page).filter(s => !s.hidden).map(s => <LiveSection key={s.id} section={s} />) : <NotFound />;
   } else {
     let inner;
@@ -71,6 +76,10 @@ export default function Storefront({ path, preview }) {
     else if (parts[0] === 'buscar') inner = <CollectionPage search />;
     else if (parts[0] === 'checkout') inner = <Checkout lines={lines} onDone={() => setCart([])} />;
     else if (parts[0] === 'gracias') inner = <Thanks number={parts[1]} />;
+    else if (parts[0] === 'f') inner = <FormPage id={parts[1]} />;
+    else if (parts[0] === 'pedido') inner = parts[2] ? <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} /> : <OrderLookup />;
+    else if (parts[0] === 'cuenta') inner = <Account />;
+    else if (parts[0] === 'cotizar') inner = <Quote3D title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
     else inner = <NotFound />;
     body = <>{header.map(s => <RenderSection key={s.id} section={s} />)}<div className="sf-wrap">{inner}</div>{footer.map(s => <RenderSection key={s.id} section={s} />)}</>;
   }
@@ -86,6 +95,7 @@ export default function Storefront({ path, preview }) {
         {toast && <div className="sf-toast">{toast}</div>}
         {state.theme.glass && !inCheckout && <TabBar path={path} count={count} openCart={() => setDrawer(true)} />}
         {!preview && !inCheckout && <GameHost path={path} />}
+        {!preview && !inCheckout && parts[0] !== 'f' && <FormHost path={path} />}
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <SocialProof />}
@@ -284,80 +294,186 @@ const SORTS = [['destacados', 'Destacados'], ['nuevos', 'Lo más nuevo'], ['prec
 
 // Catálogo con filtros: buscador, categoría, disponibilidad, rango de precio, opciones (talla,
 // tamaño…) y orden. Todo se combina y se puede limpiar con un toque.
+// Filtros de la tienda como los de Shopify: botones con menú (Disponibilidad, Precio, Categoría, Tipo,
+// Marca y opciones como Talla), conteos que se ajustan a lo demás que eligió, chips de lo aplicado
+// y en el celular un panel "Filtrar" que sube desde abajo.
+const EMPTY_F = { cat: [], avail: [], lo: '', hi: '', type: [], vendor: [], opts: {} };
 function CollectionPage({ id, search }) {
   const { state } = useStore();
   const S = state.settings;
   const c = state.collections.find(x => x.id === id);
   const [sort, setSort] = useState('destacados');
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState('');
-  const [avail, setAvail] = useState(false);
-  const [price, setPrice] = useState('');
-  const [opts, setOpts] = useState({});
-  const qRef = useRef(null);
+  const [f, setF] = useState(EMPTY_F);
+  const [pop, setPop] = useState(null);
+  const [drawer, setDrawer] = useState(false);
+  const qRef = useRef(null), barRef = useRef(null);
   useEffect(() => { if (search) qRef.current?.focus(); }, [search]);
-  useEffect(() => { setCat(''); setPrice(''); setOpts({}); setQ(''); setAvail(false); }, [id]);
+  useEffect(() => { setF(EMPTY_F); setQ(''); setPop(null); }, [id]);
+  useEffect(() => {
+    if (!pop) return;
+    const out = e => { if (barRef.current && !barRef.current.contains(e.target)) setPop(null); };
+    const esc = e => e.key === 'Escape' && setPop(null);
+    document.addEventListener('mousedown', out); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc); };
+  }, [pop]);
+  useEffect(() => { document.body.style.overflow = drawer ? 'hidden' : ''; return () => { document.body.style.overflow = ''; }; }, [drawer]);
 
   const base = state.products.filter(p => p.status === 'activo' && (!c || inCollection(state, p, id)));
   const cats = c ? [] : state.collections.filter(col => base.some(p => inCollection(state, p, col.id)));
-  // Tres rangos de precio a partir de los precios reales, redondeados.
-  const prices = base.map(minPrice).sort((x, y) => x - y);
-  const t1 = prices.length > 2 ? niceRound(prices[Math.floor(prices.length / 3)]) : 0;
-  const t2 = prices.length > 2 ? niceRound(prices[Math.floor(prices.length * 2 / 3)]) : 0;
-  const ranges = t1 && t2 > t1 ? [['a', `Hasta ${money(t1, S)}`, x => x <= t1], ['b', `${money(t1, S)} – ${money(t2, S)}`, x => x > t1 && x <= t2], ['c', `Más de ${money(t2, S)}`, x => x > t2]] : [];
-  // Opciones presentes en los productos (por ejemplo Talla: 2, 4, 6).
+  const prices = base.map(minPrice);
+  const pMin = prices.length ? Math.min(...prices) : 0, pMax = prices.length ? Math.max(...prices) : 0;
+  const sorted = [...prices].sort((x, y) => x - y);
+  const t1 = sorted.length > 2 ? niceRound(sorted[Math.floor(sorted.length / 3)]) : 0;
+  const t2 = sorted.length > 2 ? niceRound(sorted[Math.floor(sorted.length * 2 / 3)]) : 0;
+  const uniq = arr => [...new Set(arr.filter(Boolean))];
+  const types = uniq(base.map(p => p.type)), vendors = uniq(base.map(p => p.vendor));
   const optMap = {};
   base.forEach(p => (p.options || []).forEach(o => { optMap[o.name] = optMap[o.name] || []; o.values.forEach(v => { if (!optMap[o.name].includes(v)) optMap[o.name].push(v); }); }));
-  const toggleOpt = (n, v) => setOpts(o => { const cur = o[n] || []; const nx = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; return { ...o, [n]: nx }; });
 
   const norm = t => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const words = norm(q).split(/\s+/).filter(Boolean);
-  let list = base.filter(p => {
-    if (cat && !inCollection(state, p, cat)) return false;
-    if (words.length) { const hay = norm([p.title, p.description, (p.tags || []).join(' '), state.collections.find(x => x.id === p.collection)?.title].join(' ')); if (!words.every(w => hay.includes(w))) return false; }
-    if (price) { const r = ranges.find(x => x[0] === price); if (r && !r[2](minPrice(p))) return false; }
-    const want = Object.entries(opts).filter(([, v]) => v.length);
+  const inStock = p => totalStock(p) > 0;
+  // ¿Pasa el producto los filtros? skip = faceta que no se mira (para contar sus opciones).
+  const passes = (p, F, skip) => {
+    if (words.length) { const hay = norm([p.title, p.description, p.type, p.vendor, (p.tags || []).join(' '), state.collections.find(x => x.id === p.collection)?.title].join(' ')); if (!words.every(w => hay.includes(w))) return false; }
+    if (skip !== 'cat' && F.cat.length && !F.cat.some(k => inCollection(state, p, k))) return false;
+    if (skip !== 'type' && F.type.length && !F.type.includes(p.type)) return false;
+    if (skip !== 'vendor' && F.vendor.length && !F.vendor.includes(p.vendor)) return false;
+    if (skip !== 'price') { const x = minPrice(p); if (F.lo !== '' && x < +F.lo) return false; if (F.hi !== '' && x > +F.hi) return false; }
+    const want = Object.entries(F.opts).filter(([n, v]) => v.length && skip !== 'o:' + n);
+    const needStock = skip !== 'avail' && F.avail.length === 1 ? F.avail[0] : '';
     if (want.length) {
       if (!p.variants?.length) return false;
-      return p.variants.some(v => want.every(([n, vals]) => vals.includes(v.options?.[n])) && (!avail || v.stock > 0));
+      const ok = p.variants.filter(v => want.every(([n, vals]) => vals.includes(v.options?.[n])));
+      if (!ok.length) return false;
+      if (needStock === 'in' && !ok.some(v => v.stock > 0)) return false;
+      if (needStock === 'out' && ok.some(v => v.stock > 0)) return false;
+      return true;
     }
-    if (avail && totalStock(p) <= 0) return false;
+    if (needStock === 'in' && !inStock(p)) return false;
+    if (needStock === 'out' && inStock(p)) return false;
     return true;
-  });
+  };
+  let list = base.filter(p => passes(p, f));
   if (sort === 'precio-asc') list = [...list].sort((a, b) => minPrice(a) - minPrice(b));
   if (sort === 'precio-desc') list = [...list].sort((a, b) => minPrice(b) - minPrice(a));
   if (sort === 'nombre') list = [...list].sort((a, b) => a.title.localeCompare(b.title));
   if (sort === 'nuevos') list = [...list].reverse();
-  const active = !!(q || cat || avail || price || Object.values(opts).some(v => v.length));
-  const clear = () => { setQ(''); setCat(''); setAvail(false); setPrice(''); setOpts({}); };
+  if (sort === 'destacados') list = [...list].sort((a, b) => inStock(b) - inStock(a));
+
+  const count = (skip, test) => base.filter(p => passes(p, f, skip) && test(p)).length;
+  const optStock = (p, n, v) => p.variants?.some(x => x.options?.[n] === v);
+  const facets = [
+    cats.length > 1 && { key: 'cat', label: 'Categoría', values: cats.map(col => ({ v: col.id, label: col.title, n: count('cat', p => inCollection(state, p, col.id)) })), sel: f.cat },
+    { key: 'avail', label: 'Disponibilidad', values: [{ v: 'in', label: 'En existencia', n: count('avail', inStock) }, { v: 'out', label: 'Agotado', n: count('avail', p => !inStock(p)) }], sel: f.avail },
+    pMax > pMin && { key: 'price', label: 'Precio' },
+    types.length > 1 && { key: 'type', label: 'Tipo de producto', values: types.map(t => ({ v: t, label: t, n: count('type', p => p.type === t) })), sel: f.type },
+    vendors.length > 1 && { key: 'vendor', label: 'Marca', values: vendors.map(t => ({ v: t, label: t, n: count('vendor', p => p.vendor === t) })), sel: f.vendor },
+    ...Object.entries(optMap).map(([n, vals]) => ({ key: 'o:' + n, label: n, opt: n, values: vals.map(v => ({ v, label: v, n: count('o:' + n, p => optStock(p, n, v)) })), sel: f.opts[n] || [] })),
+  ].filter(Boolean);
+
+  const toggle = (fc, v) => setF(F => {
+    const cur = fc.opt ? F.opts[fc.opt] || [] : F[fc.key];
+    const nx = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
+    return fc.opt ? { ...F, opts: { ...F.opts, [fc.opt]: nx } } : { ...F, [fc.key]: nx };
+  });
+  const clearFacet = fc => setF(F => (fc.key === 'price' ? { ...F, lo: '', hi: '' } : fc.opt ? { ...F, opts: { ...F.opts, [fc.opt]: [] } } : { ...F, [fc.key]: [] }));
+  const nOn = fc => (fc.key === 'price' ? +(f.lo !== '' || f.hi !== '') : fc.sel.length);
+  const priceLabel = f.lo !== '' && f.hi !== '' ? `${money(+f.lo, S)} – ${money(+f.hi, S)}` : f.lo !== '' ? `Desde ${money(+f.lo, S)}` : `Hasta ${money(+f.hi, S)}`;
+  const chips = [
+    ...facets.filter(fc => fc.values).flatMap(fc => fc.sel.map(v => ({ k: fc.key + v, label: (fc.opt ? fc.label + ': ' : '') + (fc.values.find(x => x.v === v)?.label || v), off: () => toggle(fc, v) }))),
+    ...(f.lo !== '' || f.hi !== '' ? [{ k: 'price', label: priceLabel, off: () => setF(F => ({ ...F, lo: '', hi: '' })) }] : []),
+  ];
+  const active = !!(q || chips.length);
+  const clear = () => { setQ(''); setF(EMPTY_F); };
+
+  const PriceBody = () => {
+    const [lo, setLo] = useState(f.lo), [hi, setHi] = useState(f.hi);
+    const go = (a = lo, b = hi) => { setF(F => ({ ...F, lo: a === '' ? '' : String(Math.max(0, +a)), hi: b === '' ? '' : String(+b) })); setPop(null); };
+    return (
+      <div className="sf-price">
+        <p className="sf-muted sm">El precio más alto es {money(pMax, S)}</p>
+        <div className="sf-price-in">
+          <label><span>Desde</span><input inputMode="numeric" type="number" min="0" value={lo} placeholder={String(pMin)} onChange={e => setLo(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} aria-label="Precio desde" /></label>
+          <label><span>Hasta</span><input inputMode="numeric" type="number" min="0" value={hi} placeholder={String(pMax)} onChange={e => setHi(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} aria-label="Precio hasta" /></label>
+        </div>
+        {t1 > 0 && t2 > t1 && <div className="sf-price-quick">
+          <button onClick={() => go('', t1)}>Hasta {money(t1, S)}</button>
+          <button onClick={() => go(t1, t2)}>{money(t1, S)} – {money(t2, S)}</button>
+          <button onClick={() => go(t2, '')}>Más de {money(t2, S)}</button>
+        </div>}
+        <button className="sf-btn sf-price-go" onClick={() => go()}>Aplicar</button>
+      </div>
+    );
+  };
+  const Body = ({ fc }) => (fc.key === 'price' ? <PriceBody /> : (
+    <div className="sf-fopts" role="group" aria-label={fc.label}>
+      {fc.values.map(o => { const on = fc.sel.includes(o.v); return (
+        <label key={o.v} className={'sf-fopt' + (on ? ' on' : '') + (!o.n && !on ? ' off' : '')}>
+          <input type="checkbox" checked={on} disabled={!o.n && !on} onChange={() => toggle(fc, o.v)} />
+          <i aria-hidden="true">{on && <svg viewBox="0 0 12 12" width="11" height="11"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}</i>
+          <span>{o.label}</span><em>{o.n}</em>
+        </label>
+      ); })}
+    </div>
+  ));
+  const chev = <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
   return (
     <div className="sf-catalog" style={{ padding: '40px 0 80px' }}>
       <div className="sf-row" style={{ justifyContent: 'space-between', alignItems: 'end', marginBottom: 18 }}>
         <div><h1 className="sf-h2">{search ? 'Buscar' : c?.title || 'Todos los productos'}</h1>{c?.description && <p className="sf-muted">{c.description}</p>}</div>
       </div>
-      <div className="sf-filters">
+      <div className="sf-filters" ref={barRef}>
         <label className="sf-search">
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" d="M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.3-2.2L21 21" /></svg>
           <input ref={qRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar productos" aria-label="Buscar productos" />
           {q && <button onClick={() => setQ('')} aria-label="Borrar búsqueda">×</button>}
         </label>
-        <div className="sf-chips" role="group" aria-label="Filtros">
-          {cats.map(col => <button key={col.id} className={'sf-chip' + (cat === col.id ? ' on' : '')} aria-pressed={cat === col.id} onClick={() => setCat(cat === col.id ? '' : col.id)}>{col.title}</button>)}
-          {!!cats.length && <i className="sf-chip-sep" />}
-          <button className={'sf-chip' + (avail ? ' on' : '')} aria-pressed={avail} onClick={() => setAvail(!avail)}>Disponible</button>
-          {ranges.map(r => <button key={r[0]} className={'sf-chip' + (price === r[0] ? ' on' : '')} aria-pressed={price === r[0]} onClick={() => setPrice(price === r[0] ? '' : r[0])}>{r[1]}</button>)}
-          {Object.entries(optMap).map(([n, vals]) => <React.Fragment key={n}><i className="sf-chip-sep" />{vals.map(v => { const on = (opts[n] || []).includes(v); return <button key={v} className={'sf-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggleOpt(n, v)}><small>{n}</small> {v}</button>; })}</React.Fragment>)}
+        <div className="sf-fbtns" role="group" aria-label="Filtros">
+          {facets.map(fc => (
+            <div key={fc.key} className="sf-fanchor">
+              <button className={'sf-fbtn' + (nOn(fc) ? ' on' : '')} aria-expanded={pop === fc.key} onClick={() => setPop(pop === fc.key ? null : fc.key)}>
+                {fc.label}{nOn(fc) > 0 && fc.key !== 'price' && <b>{nOn(fc)}</b>}{chev}
+              </button>
+              {pop === fc.key && (
+                <div className="sf-fpop" role="dialog" aria-label={fc.label}>
+                  <div className="sf-fpop-h"><span>{nOn(fc) ? (fc.key === 'price' ? priceLabel : `${nOn(fc)} seleccionado${nOn(fc) > 1 ? 's' : ''}`) : fc.label}</span>{nOn(fc) > 0 && <button onClick={() => clearFacet(fc)}>Restablecer</button>}</div>
+                  <Body fc={fc} />
+                </div>
+              )}
+            </div>
+          ))}
         </div>
+        <button className="sf-fmobile" onClick={() => setDrawer(true)}>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+          Filtrar{chips.length > 0 && <b>{chips.length}</b>}
+        </button>
         <div className="sf-filters-end">
           <span className="sf-count">{list.length} {list.length === 1 ? 'producto' : 'productos'}</span>
-          {active && <button className="sf-clear" onClick={clear}>Limpiar</button>}
           <select value={sort} onChange={e => setSort(e.target.value)} className="sf-sort" aria-label="Ordenar">{SORTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
         </div>
+        {chips.length > 0 && <div className="sf-active" aria-label="Filtros aplicados">
+          {chips.map(ch => <button key={ch.k} className="sf-achip" onClick={ch.off} aria-label={'Quitar ' + ch.label}>{ch.label}<span aria-hidden="true">×</span></button>)}
+          <button className="sf-clear" onClick={clear}>Quitar todo</button>
+        </div>}
       </div>
+      {drawer && (
+        <div className="sf-fdrawer-layer" onClick={() => setDrawer(false)}>
+          <div className="sf-fdrawer" role="dialog" aria-label="Filtrar y ordenar" onClick={e => e.stopPropagation()}>
+            <div className="sf-fdrawer-h"><b>Filtrar y ordenar</b><span className="sf-muted">{list.length} {list.length === 1 ? 'producto' : 'productos'}</span><button onClick={() => setDrawer(false)} aria-label="Cerrar">×</button></div>
+            <div className="sf-fdrawer-body">
+              <details open className="sf-fsec"><summary>Ordenar por</summary><div className="sf-fopts">{SORTS.map(([k, t]) => <label key={k} className={'sf-fopt radio' + (sort === k ? ' on' : '')}><input type="radio" name="sf-sort" checked={sort === k} onChange={() => setSort(k)} /><i aria-hidden="true" /><span>{t}</span></label>)}</div></details>
+              {facets.map(fc => <details key={fc.key} className="sf-fsec" open={nOn(fc) > 0 || fc.key === 'avail'}><summary>{fc.label}{nOn(fc) > 0 && <b>{fc.key === 'price' ? '1' : nOn(fc)}</b>}</summary><Body fc={fc} /></details>)}
+            </div>
+            <div className="sf-fdrawer-f"><button className="sf-btn ghost" onClick={clear} disabled={!active}>Quitar todo</button><button className="sf-btn" onClick={() => setDrawer(false)}>Ver {list.length} {list.length === 1 ? 'producto' : 'productos'}</button></div>
+          </div>
+        </div>
+      )}
       {list.length
         ? <div className="sf-grid" style={{ '--cols': 4 }}>{list.map(p => <ProductCard key={p.id} p={p} />)}</div>
-        : <div className="sf-empty"><b>No encontramos productos con esos filtros.</b><p className="sf-muted">Prueba quitando alguno.</p>{active && <button className="sf-btn" onClick={clear}>Limpiar filtros</button>}</div>}
+        : <div className="sf-empty"><b>No encontramos productos con esos filtros.</b><p className="sf-muted">Prueba quitando alguno.</p>{active && <button className="sf-btn" onClick={clear}>Quitar filtros</button>}</div>}
     </div>
   );
 }
@@ -372,6 +488,7 @@ function TabBar({ path, count, openCart }) {
       <a href="#/tienda" className={!at ? 'on' : ''}>{ic('M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z')}<span>Inicio</span></a>
       <a href="#/tienda/coleccion/todo" className={at === 'coleccion' || at === 'producto' ? 'on' : ''}>{ic('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z')}<span>Tienda</span></a>
       <a href="#/tienda/buscar" className={at === 'buscar' ? 'on' : ''}>{ic('M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.3-2.2L21 21')}<span>Buscar</span></a>
+      <a href="#/tienda/cuenta" className={at === 'cuenta' || at === 'pedido' ? 'on' : ''}>{ic('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0')}<span>Cuenta</span></a>
       <button onClick={openCart}>{ic('M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0')}{!!count && <em>{count}</em>}<span>Carrito</span></button>
     </nav>
   );
@@ -395,6 +512,8 @@ function CartDrawer({ lines, setCart, close }) {
             <div className="sf-progress"><i style={{ width: `${Math.min(100, (t.units / t.discount.tiers[t.discount.tiers.length - 1].qty) * 100)}%` }} /></div>
           </div>
         ))}
+        {pr.auto && <div className="sf-cart-tier">🎉 <b>{pr.auto.title}</b>: ahorras {money(pr.autoDiscount, S)}.</div>}
+        {pr.autoHint && <div className="sf-cart-tier">Agrega <b>{pr.autoHint.missing}</b> más y activa <b>{pr.autoHint.discount.title}</b>.</div>}
         {free && lines.length > 0 && <div className="sf-cart-ship">{after >= free ? '🚚 Tienes envío gratis' : `Te faltan ${money(free - after, S)} para envío gratis`}<div className="sf-progress"><i style={{ width: `${Math.min(100, (after / free) * 100)}%` }} /></div></div>}
         <div className="sf-drawer-items">
           {!lines.length && <p className="sf-muted" style={{ padding: '40px 0', textAlign: 'center' }}>Tu carrito está vacío.</p>}
@@ -430,7 +549,10 @@ function Checkout({ lines, onDone }) {
   const [busy, setBusy] = useState(false); const [sendErr, setSendErr] = useState('');
   // Si ganó un código en un juego, ya viene puesto.
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
-  const [f, setF] = useState({ name: '', email: '', phone: '', department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: 'contraentrega', notes: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: 'contraentrega', notes: '' });
+  const docMode = ck.document || 'no';
+  const docErr = docMode !== 'no' && (f.docNumber || docMode === 'obligatorio') ? checkDoc(f.docType, f.docNumber) : '';
+  const extra = () => ({ docType: f.docNumber ? f.docType : undefined, docNumber: f.docNumber ? cleanDoc(f.docType, f.docNumber) : undefined, birthday: f.birthday || undefined, department: f.department, address: f.address, marketing: f.mktEmail, whatsappOk: f.mktWa });
   const [code, setCode] = useState(won);
   const started = useRef(false);
   const pr0 = priceCart(state, lines, { code, department: f.department, method: f.method });
@@ -473,6 +595,7 @@ function Checkout({ lines, onDone }) {
   const submit = e => {
     e.preventDefault();
     if (!lines.length) return;
+    if (docErr) { setSendErr('Documento: ' + docErr); document.querySelector('.sf-doc input')?.focus(); return; }
     const viaWa = e.nativeEvent?.submitter?.dataset?.wa === '1';
     const number = Math.max(1000, ...state.orders.map(o => o.number)) + 1; // createOrder usa la misma regla
     const utm = readUtm();
@@ -483,11 +606,14 @@ function Checkout({ lines, onDone }) {
         `Envío: ${pr.shipping ? money(pr.shipping, S) : 'gratis'}`, `Total: ${money(pr.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
       window.open(`https://wa.me/${(ck.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
     }
+    const token = newToken();
+    rememberOrder(number, token);
+    try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number, token, paymentMethod: viaWa ? 'whatsapp' : pay })); } catch { /* */ }
     mutate(st => {
-      const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
+      const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, ...extra(), source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
       createOrder(st, {
         contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address,
-        paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: f.notes, utm,
+        paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: f.notes, utm, token,
       });
     });
     onDone();
@@ -502,14 +628,14 @@ function Checkout({ lines, onDone }) {
     try {
       const r = await rpc('place_order', {
         p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })),
-        p_customer: { name: f.name, email: f.email, phone: f.phone, department: f.department, city: f.city, address: f.address },
+        p_customer: { name: f.name, email: f.email, phone: f.phone, department: f.department, city: f.city, address: f.address, ...extra() },
         p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm },
       });
       if (w) {
         const msg = [`Hola ${S.storeName}, hice el pedido #${r.number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), `Total: ${money(r.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
         w.opener = null; w.location.href = `https://wa.me/${(ck.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
       }
-      try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number: r.number, total: r.total, paymentMethod: viaWa ? 'whatsapp' : pay })); sessionStorage.removeItem('nx-code'); } catch { /* */ }
+      try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number: r.number, token: r.token, total: r.total, paymentMethod: viaWa ? 'whatsapp' : pay })); rememberOrder(r.number, r.token); sessionStorage.removeItem('nx-code'); } catch { /* */ }
       onDone();
       location.hash = '#/tienda/gracias/' + r.number;
     } catch (e) { if (w) w.close(); setSendErr(e.message); }
@@ -525,6 +651,16 @@ function Checkout({ lines, onDone }) {
         <input required placeholder="Nombre completo" value={f.name} onChange={set('name')} autoComplete="name" />
         <input required type="email" placeholder="Correo" value={f.email} onChange={set('email')} onBlur={captureContact} autoComplete="email" />
         <input required={!!ck.requirePhone} type="tel" placeholder={'Celular / WhatsApp' + (ck.requirePhone ? '' : ' (opcional)')} value={f.phone} onChange={set('phone')} onBlur={captureContact} autoComplete="tel" />
+        {docMode !== 'no' && <div className="sf-doc">
+          <select value={f.docType} onChange={set('docType')} aria-label="Tipo de documento">{DOC_TYPES.map(d => <option key={d.id} value={d.id}>{d.id}</option>)}</select>
+          <input required={docMode === 'obligatorio'} inputMode={f.docType === 'PP' ? 'text' : 'numeric'} placeholder={'Número de documento' + (docMode === 'opcional' ? ' (opcional)' : '')} value={f.docNumber} onChange={set('docNumber')} aria-label="Número de documento" aria-invalid={!!docErr && !!f.docNumber} />
+        </div>}
+        {docErr && f.docNumber && <small className="sf-field-err">{docErr}</small>}
+        {ck.birthday && <label className="sf-bday"><span>Cumpleaños (opcional, para un regalo)</span><input type="date" value={f.birthday} onChange={set('birthday')} max={new Date().toISOString().slice(0, 10)} /></label>}
+        {ck.consent !== false && <div className="sf-consent">
+          <label><input type="checkbox" checked={f.mktWa} onChange={e => setF({ ...f, mktWa: e.target.checked })} />Quiero recibir ofertas por WhatsApp</label>
+          <label><input type="checkbox" checked={f.mktEmail} onChange={e => setF({ ...f, mktEmail: e.target.checked })} />Quiero recibir novedades por correo</label>
+        </div>}
         <h3>Entrega</h3>
         <div className="sf-seg">
           <label className={f.method === 'envio' ? 'on' : ''}><input type="radio" name="m" checked={f.method === 'envio'} onChange={() => setF({ ...f, method: 'envio' })} />Envío a domicilio</label>
@@ -556,6 +692,7 @@ function Checkout({ lines, onDone }) {
         {code && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
         <div className="sf-sumrow"><span>Subtotal</span><span>{money(pr.subtotal, S)}</span></div>
         {pr.tierDiscount > 0 && <div className="sf-sumrow"><span>{pr.tierInfo.find(t => t.tier)?.discount.title} ({pr.tierInfo.find(t => t.tier)?.tier.pct}%)</span><span>−{money(pr.tierDiscount, S)}</span></div>}
+        {pr.autoDiscount > 0 && <div className="sf-sumrow"><span>{pr.auto.title}</span><span>−{money(pr.autoDiscount, S)}</span></div>}
         {pr.codeDiscount > 0 && <div className="sf-sumrow"><span>Código {pr.code.code}</span><span>−{money(pr.codeDiscount, S)}</span></div>}
         <div className="sf-sumrow"><span>Envío</span><span>{pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
         <div className="sf-sumrow" style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}><span>Total</span><span>{money(pr.total, S)}</span></div>
@@ -574,10 +711,13 @@ function Thanks({ number }) {
     <div className="center" style={{ padding: '100px 0' }}>
       <div style={{ fontSize: 56 }}>✓</div>
       <h1 className="sf-h2">¡Gracias por tu compra!</h1>
-      <p className="sf-muted">Tu pedido #{number} fue recibido. Ya aparece en el panel, en Pedidos.{extra ? ' ' + extra : ''}</p>
+      <p className="sf-muted">Tu pedido #{number} fue recibido. Guarda este número: con él puedes seguir tu pedido cuando quieras.{extra ? ' ' + extra : ''}</p>
       {o?.paymentMethod === 'contraentrega' && <p className="sf-muted">Pagas al recibir. Te escribiremos por WhatsApp para confirmar antes de despachar.</p>}
       {o?.paymentMethod === 'transferencia' && <p className="sf-muted">Te enviamos los datos de la transferencia por WhatsApp y correo.</p>}
-      <a className="sf-btn" href="#/tienda">Seguir comprando</a>
+      <div className="sf-row" style={{ justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+        {(o?.token || last?.token) && <a className="sf-btn" href={`#/tienda/pedido/${number}/${o?.token || last?.token}`}>Ver el estado de mi pedido</a>}
+        <a className={'sf-btn' + (o?.token || last?.token ? ' ghost' : '')} href="#/tienda">Seguir comprando</a>
+      </div>
     </div>
   );
 }

@@ -101,6 +101,7 @@ export default function DraftOrder({ id }) {
           <Card title="Pago">
             <div className="sum"><span>Subtotal</span><span>{money(pr.subtotal, S)}</span></div>
             {pr.tierDiscount > 0 && <div className="sum"><span>Descuento escalonado</span><span>−{money(pr.tierDiscount, S)}</span></div>}
+            {pr.autoDiscount > 0 && <div className="sum"><span>{pr.auto.title}</span><span>−{money(pr.autoDiscount, S)}</span></div>}
             <div className="sum"><span><input className="input do-code" value={d.code} onChange={e => set({ code: e.target.value.toUpperCase() })} placeholder="Código de descuento" aria-label="Código de descuento" /></span><span>{pr.codeDiscount ? '−' + money(pr.codeDiscount, S) : ''}</span></div>
             {d.code && pr.codeError && <p className="ai-err sm">{pr.codeError}</p>}
             <div className="sum"><span>Envío{d.department ? ` (${d.department})` : ''}</span><span>{pr.shipping ? money(pr.shipping, S) : d.department ? 'Gratis' : 'Elige el departamento'}</span></div>

@@ -5,7 +5,8 @@ import { orderRisk, orderProfit, attributedSource, sourceLabel } from '../commer
 import { onOrderPaid, log, render } from '../crm/engine.js';
 import { Card, Badge, PageHead, Tabs, Btn, Soon, Empty, statusTone } from '../ui.jsx';
 import IndexFilters, { opt, daysAgo } from './IndexFilters.jsx';
-import { CARRIERS, ship, cancel, refund, refundable, note } from './orderOps.js';
+import { CARRIERS, ship, deliver, cancel, refund, refundable, note } from './orderOps.js';
+import { statusLink, trackUrl } from '../commerce/tracking.js';
 import DraftOrder, { DraftList } from './DraftOrder.jsx';
 import { toCsv, download } from './csv.js';
 import PrintOrders from './PrintOrders.jsx';
@@ -43,7 +44,7 @@ function OrderList({ view }) {
   const units = o => o.items.reduce((a, i) => a + i.qty, 0);
   const filters = [
     { key: 'payment', label: 'Estado del pago', options: opt(() => state.orders.map(o => o.payment), v => ({ pagado: 'Pagado', pendiente: 'Pendiente', reembolsado: 'Reembolsado' }[v] || v)), test: (o, v) => v.includes(o.payment) },
-    { key: 'fulfillment', label: 'Estado de preparación', options: opt(() => ['sin preparar', 'preparado', 'enviado'], v => v[0].toUpperCase() + v.slice(1)), test: (o, v) => v.includes(o.fulfillment) },
+    { key: 'fulfillment', label: 'Estado de preparación', options: opt(() => ['sin preparar', 'preparado', 'enviado', 'entregado'], v => v[0].toUpperCase() + v.slice(1)), test: (o, v) => v.includes(o.fulfillment) },
     { key: 'cod', label: 'Contra entrega', options: () => [{ value: 'por-confirmar', label: 'Por confirmar' }, { value: 'confirmado', label: 'Confirmado' }, { value: 'rechazado', label: 'Rechazado' }, { value: 'no', label: 'No es contra entrega' }], test: (o, v) => v.includes(codOf(o)) },
     { key: 'method', label: 'Método de pago', options: opt(() => state.orders.map(o => o.paymentMethod), v => PAY_NAMES[v] || v), test: (o, v) => v.includes(o.paymentMethod) },
     { key: 'channel', label: 'Canal de venta', options: opt(() => state.orders.map(o => o.channel)), test: (o, v) => v.includes(o.channel) },
@@ -52,7 +53,7 @@ function OrderList({ view }) {
     { key: 'supplier', label: 'Proveedor', options: () => (state.suppliers || []).map(x => ({ value: x.id, label: x.name, dot: x.color })), test: (o, v) => o.items.some(i => v.includes(prod(i.productId)?.supplierId)) },
     { key: 'city', label: 'Ciudad', options: opt(() => state.orders.map(o => o.city || cust(o.customerId)?.city)), test: (o, v) => v.includes(o.city || cust(o.customerId)?.city) },
     { key: 'risk', label: 'Riesgo de devolución', options: () => [{ value: 'alto', label: 'Alto' }, { value: 'medio', label: 'Medio' }, { value: 'bajo', label: 'Bajo' }], test: (o, v) => v.includes(riskOf(o)) },
-    { key: 'total', label: 'Total', single: true, options: () => [{ value: 'a', label: `Menos de ${money(100000, S)}` }, { value: 'b', label: `${money(100000, S)} – ${money(300000, S)}` }, { value: 'c', label: `Más de ${money(300000, S)}` }], test: (o, v) => v.includes(o.total < 100000 ? 'a' : o.total <= 300000 ? 'b' : 'c') },
+    { key: 'total', label: 'Total', range: true, get: o => o.total, fmt: x => money(x, S), presets: () => [{ label: `Menos de ${money(100000, S)}`, hi: 99999 }, { label: `${money(100000, S)} – ${money(300000, S)}`, lo: 100000, hi: 300000 }, { label: `Más de ${money(300000, S)}`, lo: 300001 }] },
     { key: 'tags', label: 'Etiquetas', options: opt(() => state.orders.flatMap(o => o.tags || [])), test: (o, v) => v.some(t => (o.tags || []).includes(t)) },
   ];
   const sorts = [
@@ -67,7 +68,8 @@ function OrderList({ view }) {
     { id: 'sin-preparar', label: 'Por preparar', applied: { fulfillment: ['sin preparar'] } },
     { id: 'sin-pagar', label: 'Sin pagar', applied: { payment: ['pendiente'] } },
     { id: 'preparados', label: 'Preparados', applied: { fulfillment: ['preparado'] } },
-    { id: 'enviados', label: 'Enviados', applied: { fulfillment: ['enviado'] } },
+    { id: 'enviados', label: 'En camino', applied: { fulfillment: ['enviado'] } },
+    { id: 'entregados', label: 'Entregados', applied: { fulfillment: ['entregado'] } },
   ];
   const paid = state.orders.filter(o => o.payment === 'pagado');
   const bulkOrders = what => {
@@ -78,6 +80,7 @@ function OrderList({ view }) {
         if (what === 'pagado' && o.payment === 'pendiente') { o.payment = 'pagado'; note(o, 'Pago registrado (acción masiva).'); onOrderPaid(st, o); }
         if (what === 'preparado' && o.fulfillment === 'sin preparar') { if (o.codStatus === 'por-confirmar') { skipped++; continue; } o.fulfillment = 'preparado'; note(o, 'Marcado como preparado.'); }
         if (what === 'enviado' && ['sin preparar', 'preparado'].includes(o.fulfillment)) { if (o.codStatus === 'por-confirmar') { skipped++; continue; } ship(st, o.id, { carrier: st.settings.lastCarrier || '', tracking: '' }); }
+        if (what === 'entregado' && o.fulfillment === 'enviado') deliver(st, o.id);
       }
     });
     if (skipped) alert(`${skipped} pedido${skipped === 1 ? '' : 's'} contra entrega sin confirmar se dejaron igual: confírmalos primero.`);
@@ -97,7 +100,7 @@ function OrderList({ view }) {
           <div><span>Por confirmar</span><b>{state.orders.filter(o => codOf(o) === 'por-confirmar').length}</b></div>
         </div>
         <Card pad={false} className="ix-card">
-          <IndexFilters entity="pedidos" items={state.orders} filters={filters} sorts={sorts} views={views} initialView={q0} placeholder="Buscar por número, cliente, producto o ciudad"
+          <IndexFilters entity="pedidos" pinned={['payment', 'fulfillment', 'date', 'cod', 'channel']} items={state.orders} filters={filters} sorts={sorts} views={views} initialView={q0} placeholder="Buscar por número, cliente, producto o ciudad"
             search={o => ['#' + o.number, o.number, cust(o.customerId)?.name, cust(o.customerId)?.phone, o.city, o.channel, ...o.items.map(i => i.title), ...(o.tags || [])].join(' ')}>
             {list => list.length ? (<>
               {sel.length > 0 && <div className="bulk bulk2">
@@ -105,6 +108,7 @@ function OrderList({ view }) {
                 <Btn onClick={() => bulkOrders('pagado')}>Marcar pagados</Btn>
                 <Btn onClick={() => bulkOrders('preparado')}>Marcar preparados</Btn>
                 <Btn onClick={() => bulkOrders('enviado')}>Marcar enviados</Btn>
+                <Btn onClick={() => bulkOrders('entregado')}>Marcar entregados</Btn>
                 <a className="btn" href={'#/pedidos/imprimir?ids=' + sel.join(',')}><Printer size={15} />Lista de empaque</a>
                 <a className="btn" href={'#/pedidos/imprimir?tipo=factura&ids=' + sel.join(',')}><Printer size={15} />Comprobantes</a>
                 <Btn icon={Download} onClick={() => exportOrders(state, sel)}>Exportar</Btn>
@@ -171,7 +175,7 @@ function OrderDetail({ id }) {
   return (
     <div className="page">
       <PageHead back="#/pedidos" title={`Pedido #${o.number}`} subtitle={`${fmtDate(o.createdAt)} · ${o.channel}${o.paymentMethod ? ' · ' + (PAY_NAMES[o.paymentMethod] || o.paymentMethod) : ''}`}
-        actions={<>{o.fulfillment !== 'cancelado' && o.fulfillment !== 'enviado' && <Btn icon={Ban} variant="danger" onClick={doCancel}>Cancelar</Btn>}<Btn icon={Copy} onClick={again}>Pedir de nuevo</Btn><a className="btn" href={'#/pedidos/imprimir?ids=' + o.id}><Printer size={16} />Imprimir</a>{c?.phone && <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/${c.phone.replace(/\D/g, '').replace(/^3/, '573')}?text=${encodeURIComponent(`Hola ${c.name.split(' ')[0]}, tu pedido #${o.number} está ${o.fulfillment}.`)}`}><MessageCircle size={16} />WhatsApp</a>}</>} />
+        actions={<>{!['cancelado', 'enviado', 'entregado'].includes(o.fulfillment) && <Btn icon={Ban} variant="danger" onClick={doCancel}>Cancelar</Btn>}<Btn icon={Copy} onClick={again}>Pedir de nuevo</Btn><a className="btn" href={'#/pedidos/imprimir?ids=' + o.id}><Printer size={16} />Imprimir</a>{c?.phone && <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/${c.phone.replace(/\D/g, '').replace(/^3/, '573')}?text=${encodeURIComponent(`Hola ${c.name.split(' ')[0]}, tu pedido #${o.number} está ${o.fulfillment}.`)}`}><MessageCircle size={16} />WhatsApp</a>}</>} />
       <div className="grid-main">
         <div className="stack">
           {risk && o.codStatus === 'por-confirmar' && (
@@ -192,11 +196,19 @@ function OrderDetail({ id }) {
             </div>
           </Card>
           {o.fulfillment === 'preparado' && <ShipCard o={o} c={c} />}
-          {o.fulfillment === 'enviado' && <Card title="Envío" actions={<Badge tone="green">enviado</Badge>}><p style={{ margin: 0 }}>{o.carrier || 'Sin transportadora'}{o.tracking ? <> · guía <b className="mono">{o.tracking}</b> <button className="icon-btn" aria-label="Copiar guía" onClick={() => navigator.clipboard?.writeText(o.tracking)}><Copy size={14} /></button></> : ''}</p>{o.shippedAt && <p className="muted sm">Enviado el {fmtDate(o.shippedAt)}</p>}</Card>}
+          {['enviado', 'entregado'].includes(o.fulfillment) && <Card title={<><Truck size={15} /> Envío</>} actions={<Badge tone="green">{o.fulfillment === 'entregado' ? 'entregado' : 'en camino'}</Badge>}>
+            <p style={{ margin: 0 }}>{o.carrier || 'Sin transportadora'}{o.tracking ? <> · guía <b className="mono">{o.tracking}</b> <button className="icon-btn" aria-label="Copiar guía" onClick={() => navigator.clipboard?.writeText(o.tracking)}><Copy size={14} /></button></> : ''}{trackUrl(o) && <> · <a className="link" href={trackUrl(o)} target="_blank" rel="noreferrer">Rastrear</a></>}</p>
+            <p className="muted sm">{o.shippedAt && <>Enviado el {fmtDate(o.shippedAt)}</>}{o.deliveredAt && <> · entregado el {fmtDate(o.deliveredAt)}</>}</p>
+            {o.fulfillment === 'enviado' && <div className="row end">
+              <Btn onClick={() => mutate(st => deliver(st, id))}>Marcar como entregado</Btn>
+              {o.paymentMethod === 'contraentrega' && o.payment !== 'pagado' && <Btn variant="primary" onClick={() => mutate(st => deliver(st, id, { collect: true }))}>Entregado y cobrado</Btn>}
+            </div>}
+          </Card>}
           <Card title="Pago" actions={<Badge tone={statusTone(o.payment)}>{o.payment}</Badge>}>
             <div className="sum"><span>Subtotal</span><span>{money(o.subtotal, S)}</span></div>
             {o.tierDiscount > 0 && <div className="sum"><span>Descuento escalonado</span><span>−{money(o.tierDiscount, S)}</span></div>}
-            {(o.codeDiscount > 0 || (o.discount > 0 && !o.tierDiscount)) && <div className="sum"><span>Código {o.code}</span><span>−{money(o.codeDiscount ?? o.discount, S)}</span></div>}
+            {o.autoDiscount > 0 && <div className="sum"><span>{o.autoTitle || 'Promoción automática'}</span><span>−{money(o.autoDiscount, S)}</span></div>}
+            {(o.codeDiscount > 0 || (o.discount > 0 && !o.tierDiscount && !o.autoDiscount)) && <div className="sum"><span>Código {o.code}</span><span>−{money(o.codeDiscount ?? o.discount, S)}</span></div>}
             <div className="sum"><span>Envío{o.department ? ` (${o.department})` : ''}</span><span>{o.shipping ? money(o.shipping, S) : 'Gratis'}</span></div>
             <div className="sum total"><span>Total</span><span>{money(o.total, S)}</span></div>
             {o.giftCard && <div className="sum"><span>Pagado con tarjeta de regalo ••••{o.giftCard.last4}</span><span>−{money(o.giftCard.amount, S)}</span></div>}
@@ -219,6 +231,7 @@ function OrderDetail({ id }) {
         </div>
         <div className="stack">
           <Card title="Cliente">{c ? <><a className="link" href={'#/clientes/' + c.id}><b>{c.name}</b></a><p className="muted sm">{c.email}<br />{c.phone}<br />{o.address}<br />{o.city}{o.department ? `, ${o.department}` : ''}</p></> : '—'}</Card>
+          <TrackCard o={o} c={c} />
           <Card title="Origen">{att ? <p><Badge tone="blue">{sourceLabel(att.source)}</Badge> {att.campaign}<br /><span className="muted sm">Último clic en anuncio, {Math.round((new Date(o.createdAt) - new Date(att.at)) / 864e5)} días antes de comprar.</span></p> : <p className="muted sm">Sin anuncio en los 7 días previos (directo u orgánico).</p>}</Card>
           <Card title="Etiquetas"><input className="input" defaultValue={(o.tags || []).join(', ')} onBlur={e => set({ tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })} placeholder="regalo, mayorista" aria-label="Etiquetas del pedido" /></Card>
           <Card title="Notas"><textarea className="input" rows={4} value={o.notes || ''} onChange={e => set({ notes: e.target.value })} placeholder="Notas internas del pedido" /></Card>
@@ -232,6 +245,26 @@ function OrderDetail({ id }) {
   );
 }
 
+// Enlace de seguimiento que ve el cliente (estado, guía, productos), como en Shopify.
+function TrackCard({ o, c }) {
+  const { state } = useStore();
+  const [copied, setCopied] = useState(false);
+  const link = statusLink(o);
+  if (!link) return null;
+  const d = (c?.phone || '').replace(/\D/g, ''); const to = d.length === 10 ? '57' + d : d;
+  const text = `Hola ${(c?.name || '').split(' ')[0]}, aquí puedes ver el estado de tu pedido #${o.number} de ${state.settings.storeName}: ${link}`;
+  return (
+    <Card title="Seguimiento para el cliente">
+      <p className="muted sm" style={{ marginTop: 0 }}>Página privada donde el cliente ve el estado, la guía y sus productos.</p>
+      <div className="row" style={{ gap: 6 }}>
+        <Btn icon={Copy} onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copiado' : 'Copiar enlace'}</Btn>
+        <a className="btn" href={link} target="_blank" rel="noreferrer">Ver</a>
+        {to && <a className="btn" href={`https://wa.me/${to}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle size={15} />Enviar</a>}
+      </div>
+    </Card>
+  );
+}
+
 // Enviar: transportadora + guía, y avisar al cliente por WhatsApp con la guía.
 function ShipCard({ o, c }) {
   const { state, mutate } = useStore();
@@ -240,7 +273,7 @@ function ShipCard({ o, c }) {
     mutate(st => { ship(st, o.id, f); st.settings.lastCarrier = f.carrier; });
     if (notify && c?.phone) {
       const d = c.phone.replace(/\D/g, ''); const to = d.length === 10 ? '57' + d : d;
-      const text = `¡Hola ${c.name.split(' ')[0]}! Tu pedido #${o.number} de ${state.settings.storeName} ya va en camino 🚚${f.carrier ? ` con ${f.carrier}` : ''}.${f.tracking ? ` Número de guía: ${f.tracking}.` : ''} Cualquier duda nos escribes por aquí.`;
+      const text = `¡Hola ${c.name.split(' ')[0]}! Tu pedido #${o.number} de ${state.settings.storeName} ya va en camino 🚚${f.carrier ? ` con ${f.carrier}` : ''}.${f.tracking ? ` Número de guía: ${f.tracking}.` : ''}${o.token ? ` Síguelo aquí: ${statusLink(o)}` : ''} Cualquier duda nos escribes por aquí.`;
       window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     }
   };

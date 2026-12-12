@@ -76,6 +76,18 @@ ok(row && row.pending === true && row.customer.email === 'ana@prueba.co', `el pe
 ok(row && shown.includes(Number(row.total).toLocaleString('es-CO')), `el total mostrado (${shown?.trim()}) = el cobrado por el servidor (${row?.total})`);
 ok(row && row.items[0].variantId && row.code === 'BIENVENIDA10' && row.tierDiscount > 0 && row.codeDiscount === 0, 'con variante; el código no se suma al escalonado (regla de la tienda, igual que en la demo)');
 await shopper.screenshot({ path: OUT + 'f5-gracias.png' });
+// ---------- 3b) Seguimiento del pedido con servidor ----------
+await click(shopper, 'a.sf-btn', 'Ver el estado de mi pedido');
+ok(await waitText(shopper, 'Recibimos tu pedido', 8000) && (await body(shopper)).includes('Pedido #' + num), 'seguimiento: el cliente abre su pedido desde el servidor (order_status)');
+ok((await shopper.evaluate(() => location.hash)).endsWith('/' + row.token), 'el enlace lleva el token que guardó el servidor');
+await shopper.evaluate(() => { location.hash = '#/tienda/pedido'; });
+await shopper.waitForSelector('input[aria-label="Número de pedido"]');
+await shopper.type('input[aria-label="Número de pedido"]', String(num));
+await shopper.type('input[aria-label="Correo o celular"]', 'ana@prueba.co');
+await click(shopper, 'button', 'Ver mi pedido');
+ok(await waitText(shopper, 'Recibimos tu pedido', 8000), 'Buscar mi pedido funciona con el servidor (order_lookup)');
+await shopper.evaluate(() => { location.hash = '#/tienda/cuenta'; });
+ok(await waitText(shopper, 'Pedido #' + num, 8000), 'Mis pedidos muestra el pedido desde el servidor');
 
 // ---------- 4) El pedido llega al panel del dueño ----------
 await owner.goto(BASE + '#/pedidos');
