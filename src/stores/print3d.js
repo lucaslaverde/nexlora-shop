@@ -2,7 +2,8 @@
 // solo catálogo, colecciones, páginas, descuentos y el cotizador. Precios y gramos son una base
 // razonable para Colombia; ajústalos con la calculadora de cada producto cuando imprimas de verdad.
 import { uid } from '../seed.js';
-import { printCost, DEFAULT_PRINT3D } from '../commerce/print3d.js';
+import { printCost, suggestPrice, DEFAULT_PRINT3D } from '../commerce/print3d.js';
+import { MW_CATALOG } from './print3d-catalog.js';
 
 const ph = (id, w = 900, h = 900) => `https://images.unsplash.com/${id}?w=${w}&h=${h}&fit=crop&auto=format&q=75`;
 const s = (type, settings) => ({ id: uid('s'), type, hidden: false, settings });
@@ -37,71 +38,26 @@ const P = (o) => {
 const byColor = (id, price, colors, stock = 20) => colors.map((c, i) => ({ id: `${id}-${i}`, options: { Color: c }, price, stock, sku: `N3D-${id.toUpperCase()}-${c.slice(0, 3).toUpperCase()}` }));
 const bySize = (id, sizes, stock = 15) => sizes.map(([label, price, grams, hours], i) => ({ id: `${id}-${i}`, options: { Tamaño: label }, price, stock, sku: `N3D-${id.toUpperCase()}-${i + 1}`, print: { grams, hours } }));
 
+// Producto de MakerWorld → producto de la tienda. Precio = costo real (calculadora) con 60 % de margen.
+const MWIMG = (u, w) => u.replace('w_900', 'w_' + w);
+const fromMW = e => {
+  const print = { grams: e.grams, hours: e.hours, material: e.material, ...(e.labor != null ? { labor: e.labor } : {}) };
+  const price = Math.max(9900, suggestPrice(printCost(settings0, print).total, DEFAULT_PRINT3D.margin));
+  const id = 'mw-' + e.mw;
+  const multi = e.colors.length > 1;
+  return P({
+    id, title: e.title, slug: e.slug, price, collection: e.col, type: e.type, tags: e.tags, image: e.imgs[0], extra: e.imgs.slice(1),
+    description: e.desc + `\n\nSe imprime bajo pedido en ${e.material === 'PETG' ? 'PETG (resiste agua y sol)' : 'PLA'} y sale en 2 a 4 días hábiles.${multi ? ' Elige el color abajo.' : ''}`,
+    specs: [['Material', e.material], ['Peso aprox.', `${e.grams} g`], ['Impresión', `${String(e.hours).replace('.', ',')} h`], ['Entrega', 'Bajo pedido · 2 a 4 días hábiles']],
+    credit: { author: e.author, url: e.url, license: e.license === 'CC0' ? 'CC0 (dominio público)' : 'CC ' + e.license, source: 'MakerWorld' },
+    sku: 'N3D-' + e.mw, stock: 25, print, mw: e.mw,
+    ...(multi ? { options: [{ name: 'Color', values: e.colors }], variants: byColor('m' + e.mw, price, e.colors, 25) } : { tags: [...e.tags, e.colors[0].toLowerCase()] }),
+  });
+};
+const best = e => (e.tags.includes('más vendido') ? 1 : 0);
+
 export const print3dProducts = [
-  // Hogar y decoración
-  P({ id: 'p3-espiral', title: 'Jarrón espiral', slug: 'jarron-espiral', price: 49900, collection: 'hogar', type: 'Jarrones', tags: ['decoración', 'regalo', 'más vendido'], image: I('espiral'),
-    description: 'Jarrón de paredes onduladas que cambia de tono con la luz. Impreso en modo espiral (una sola pared continua), liviano y con base firme. Para flores secas o artificiales; si quieres flores naturales, pide el interior sellado.',
-    print: { grams: 70, hours: 4, material: 'PLA seda' }, options: [{ name: 'Tamaño', values: ['15 cm', '22 cm'] }], variants: bySize('esp', [['15 cm', 49900, 70, 4], ['22 cm', 74900, 130, 7]]) }),
-  P({ id: 'p3-texturizado', title: 'Jarrón texturizado', slug: 'jarron-texturizado', price: 54900, collection: 'hogar', type: 'Jarrones', tags: ['decoración', 'regalo'], image: I('flores'), extra: [I('flores2')],
-    description: 'Textura geométrica en relieve que se ve como cerámica, pero no se rompe. Ideal para un ramo pequeño o ramas secas.',
-    print: { grams: 95, hours: 6, material: 'PLA' }, options: [{ name: 'Color', values: ['Verde menta', 'Blanco', 'Lila'] }], variants: byColor('tex', 54900, ['Verde menta', 'Blanco', 'Lila']).map((v, i) => ({ ...v, image: i === 2 ? I('flores2') : I('flores') })) }),
-  P({ id: 'p3-maceta-geo', title: 'Maceta geométrica con plato', slug: 'maceta-geometrica', price: 29900, collection: 'hogar', type: 'Macetas', tags: ['plantas', 'suculentas', 'más vendido'], image: I('sucu'),
-    description: 'Para suculentas y cactus. Trae orificio de drenaje y plato que no deja escapar el agua. Impresa en PETG: aguanta el riego y el sol de la ventana.',
-    print: { grams: 60, hours: 4, material: 'PETG' }, options: [{ name: 'Tamaño', values: ['S · 8 cm', 'M · 11 cm', 'L · 15 cm'] }], variants: bySize('geo', [['S · 8 cm', 29900, 45, 3], ['M · 11 cm', 39900, 80, 5], ['L · 15 cm', 54900, 150, 9]]) }),
-  P({ id: 'p3-loto', title: 'Maceta flor de loto', slug: 'maceta-flor-de-loto', price: 44900, collection: 'hogar', type: 'Macetas', tags: ['plantas', 'regalo'], image: I('loto'),
-    description: 'Pétalos que se abren alrededor de tu planta. Con drenaje y plato. En PETG para que dure afuera.',
-    print: { grams: 85, hours: 6, material: 'PETG' }, options: [{ name: 'Color', values: ['Aguamarina', 'Blanco', 'Rosa'] }], variants: byColor('lot', 44900, ['Aguamarina', 'Blanco', 'Rosa'], 10) }),
-  P({ id: 'p3-botella', title: 'Florero botella', slug: 'florero-botella', price: 39900, collection: 'hogar', type: 'Jarrones', tags: ['decoración'], image: I('botella'),
-    description: 'Silueta de botella con caras talladas. Una sola flor y listo: decora el escritorio o la mesa de noche.',
-    print: { grams: 55, hours: 4, material: 'PLA' }, options: [{ name: 'Color', values: ['Azul', 'Morado', 'Negro'] }], variants: byColor('bot', 39900, ['Azul', 'Morado', 'Negro'], 12) }),
-  P({ id: 'p3-joyero', title: 'Joyero corazón con tapa', slug: 'joyero-corazon', price: 39900, collection: 'regalos', type: 'Cajas', tags: ['regalo', 'amor y amistad', 'más vendido'], image: I('joyero'), extra: [I('joyero2')],
-    description: 'Cajita en forma de corazón con tapa a presión. Para anillos, aretes o una sorpresa. Se puede grabar un nombre en la tapa (escríbelo en las notas del pedido).',
-    print: { grams: 45, hours: 3, material: 'PLA' }, options: [{ name: 'Color', values: ['Rojo y turquesa', 'Rosa y blanco'] }], variants: [{ id: 'joy-0', options: { Color: 'Rojo y turquesa' }, price: 39900, stock: 15, sku: 'N3D-JOY-RT', image: I('joyero') }, { id: 'joy-1', options: { Color: 'Rosa y blanco' }, price: 39900, stock: 15, sku: 'N3D-JOY-RB', image: I('joyero2') }] }),
-  P({ id: 'p3-taza', title: 'Organizador taza corazón', slug: 'organizador-taza-corazon', price: 34900, collection: 'regalos', type: 'Organizadores', tags: ['regalo', 'escritorio'], image: I('taza'),
-    description: 'Una taza decorativa con asa de corazón para lápices, brochas de maquillaje o cepillos. Es decorativa: no es para bebidas calientes.',
-    print: { grams: 50, hours: 3, material: 'PLA' }, stock: 20, sku: 'N3D-TAZ' }),
-  // Lámparas
-  P({ id: 'p3-onda', title: 'Lámpara ondulada', slug: 'lampara-ondulada', price: 129900, compareAt: 149900, collection: 'lamparas', type: 'Lámparas', tags: ['luz cálida', 'regalo', 'más vendido'], image: I('onda'), extra: [I('onda2')],
-    description: 'Pantalla de pliegues que reparte una luz cálida y suave. Incluye bombillo LED y cable USB con interruptor: la conectas a cualquier cargador de celular.',
-    print: { grams: 260, hours: 14, material: 'PLA', labor: 18000 }, options: [{ name: 'Tamaño', values: ['20 cm', '28 cm'] }], variants: bySize('ond', [['20 cm', 129900, 260, 14], ['28 cm', 169900, 420, 22]], 6) }),
-  P({ id: 'p3-mesa', title: 'Lámpara de mesa en capas', slug: 'lampara-de-mesa', price: 149900, collection: 'lamparas', type: 'Lámparas', tags: ['luz cálida', 'mesa de noche'], image: I('mesa'), extra: [I('mesa2')],
-    description: 'Pantalla blanca de anillos con base de madera. Luz cálida para la mesa de noche o la sala. Incluye bombillo LED y cable.',
-    print: { grams: 300, hours: 16, material: 'PLA', labor: 25000 }, stock: 5, sku: 'N3D-LMP-MES' }),
-  P({ id: 'p3-pina', title: 'Lámpara pétalos', slug: 'lampara-petalos', price: 159900, collection: 'lamparas', type: 'Lámparas', tags: ['luz cálida', 'decoración'], image: I('pina'),
-    description: 'Cientos de pétalos que proyectan sombras sobre la pared. Una pieza para mostrar. Incluye bombillo LED.',
-    print: { grams: 340, hours: 20, material: 'PLA', labor: 20000 }, stock: 4, sku: 'N3D-LMP-PET' }),
-  P({ id: 'p3-geo', title: 'Lámpara colgante geométrica', slug: 'lampara-colgante', price: 119900, collection: 'lamparas', type: 'Lámparas', tags: ['techo'], image: I('geo'),
-    description: 'Estructura de líneas que se ve como un dibujo en el aire. Para colgar sobre el comedor o el escritorio. Incluye roseta y cable de 1 m.',
-    print: { grams: 180, hours: 10, material: 'PLA', labor: 20000 }, stock: 5, sku: 'N3D-LMP-GEO' }),
-  // Figuras y juguetes
-  P({ id: 'p3-tortuga', title: 'Tortuga articulada', slug: 'tortuga-articulada', price: 19900, collection: 'figuras', type: 'Juguetes articulados', tags: ['niños', 'regalo', 'antiestrés', 'más vendido'], image: I('tortuga'),
-    description: 'Sale de la impresora ya armada y se mueve: cabeza, patas y caparazón articulados. Antiestrés para el escritorio y juguete para niños mayores de 3 años.',
-    print: { grams: 18, hours: 1.5, material: 'PLA', labor: 2000 }, options: [{ name: 'Color', values: ['Verde', 'Azul', 'Naranja', 'Rosa'] }], variants: byColor('tor', 19900, ['Verde', 'Azul', 'Naranja', 'Rosa'], 30) }),
-  P({ id: 'p3-esteg', title: 'Estegosaurio articulado', slug: 'estegosaurio-articulado', price: 34900, collection: 'figuras', type: 'Juguetes articulados', tags: ['niños', 'dinosaurios', 'regalo'], image: I('esteg'), extra: [I('esteg2')],
-    description: 'Dinosaurio flexible con placas en el lomo y cola que se mueve vértebra por vértebra. A los niños les encanta.',
-    print: { grams: 40, hours: 3, material: 'PLA', labor: 3000 }, options: [{ name: 'Tamaño', values: ['15 cm', '25 cm'] }], variants: bySize('est', [['15 cm', 34900, 40, 3], ['25 cm', 54900, 95, 6]], 20) }),
-  P({ id: 'p3-oveja', title: 'Oveja coleccionable', slug: 'oveja-coleccionable', price: 39900, collection: 'figuras', type: 'Figuras', tags: ['regalo', 'pintada a mano'], image: I('oveja'),
-    description: 'Figura redondita de 9 cm con lana texturizada, pintada a mano. Un detalle tierno para el escritorio.',
-    print: { grams: 60, hours: 5, material: 'PLA', labor: 12000 }, stock: 8, sku: 'N3D-FIG-OVE' }),
-  P({ id: 'p3-busto', title: 'Busto low poly', slug: 'busto-low-poly', price: 59900, collection: 'figuras', type: 'Figuras', tags: ['decoración', 'arte'], image: I('busto'),
-    description: 'Escultura facetada en gris grafito. Se ve como piedra tallada y le da un toque de galería a la biblioteca.',
-    print: { grams: 140, hours: 9, material: 'PLA' }, stock: 6, sku: 'N3D-FIG-BUS' }),
-  P({ id: 'p3-calavera', title: 'Calavera calada', slug: 'calavera-calada', price: 69900, collection: 'figuras', type: 'Figuras', tags: ['decoración', 'halloween', 'arte'], image: I('calavera'),
-    description: 'Calavera de tamaño real reducido con patrón calado (voronoi). Ponle una vela LED adentro y proyecta sombras increíbles.',
-    print: { grams: 150, hours: 12, material: 'PLA' }, stock: 5, sku: 'N3D-FIG-CAL' }),
-  P({ id: 'p3-castillo', title: 'Castillo para maqueta', slug: 'castillo-maqueta', price: 89900, collection: 'figuras', type: 'Maquetas', tags: ['maquetas', 'juegos de mesa'], image: I('castillo'),
-    description: 'Castillo detallado de 18 cm para maquetas, juegos de rol o decoración. Viene en gris para pintarlo a tu gusto.',
-    print: { grams: 210, hours: 15, material: 'PLA' }, stock: 3, sku: 'N3D-MAQ-CAS' }),
-  // Escritorio
-  P({ id: 'p3-soporte', title: 'Soporte de celular', slug: 'soporte-celular', price: 24900, collection: 'escritorio', type: 'Soportes', tags: ['escritorio', 'oficina', 'más vendido'], image: I('soporte'),
-    description: 'Sostiene el celular vertical u horizontal mientras trabajas o ves videos. Con hueco para el cable del cargador.',
-    print: { grams: 45, hours: 2.5, material: 'PLA', labor: 2000 }, options: [{ name: 'Color', values: COLORS.slice(0, 5) }], variants: byColor('sop', 24900, COLORS.slice(0, 5), 25) }),
-  P({ id: 'p3-lapiz', title: 'Portalápices cilíndrico', slug: 'portalapices', price: 22900, collection: 'escritorio', type: 'Organizadores', tags: ['escritorio', 'oficina'], image: I('lapiz'),
-    description: 'Textura de líneas que imita la madera. Para lápices, marcadores o brochas.',
-    print: { grams: 55, hours: 3, material: 'PLA', labor: 2000 }, options: [{ name: 'Color', values: ['Madera', 'Blanco', 'Negro'] }], variants: byColor('lap', 22900, ['Madera', 'Blanco', 'Negro'], 20) }),
-  P({ id: 'p3-estrella', title: 'Posavasos estrella (x4)', slug: 'posavasos-estrella', price: 34900, collection: 'escritorio', type: 'Hogar', tags: ['regalo', 'cocina'], image: I('estrella'),
-    description: 'Cuatro posavasos con estrella de dos colores en relieve. Protegen la mesa y se ven increíbles.',
-    print: { grams: 70, hours: 5, material: 'PLA', labor: 3000 }, options: [{ name: 'Color', values: ['Turquesa y coral', 'Negro y dorado'] }], variants: byColor('pos', 34900, ['Turquesa y coral', 'Negro y dorado'], 12) }),
+  ...[...MW_CATALOG].sort((x, y) => best(y) - best(x) || y.prints - x.prints).map(fromMW),
   // Piezas técnicas: se venden por cotización
   P({ id: 'p3-repuestos', title: 'Repuestos y piezas técnicas (anticipo)', slug: 'repuestos-a-medida', price: 30000, collection: 'a-medida', type: 'Servicios', tags: ['a medida', 'repuestos'], image: I('engranes'),
     description: 'Engranajes, perillas, tapas, soportes y piezas que ya no se consiguen. Este anticipo separa tu turno de diseño: te pedimos fotos y medidas por WhatsApp, te enviamos el modelo para aprobar y descontamos el anticipo del precio final. Usa primero el cotizador para saber cuánto costaría.',
@@ -110,21 +66,44 @@ export const print3dProducts = [
 
 export function print3dState(base) {
   const st = structuredClone(base);
+  const footerCfg = { text: 'Nexlora 3D · impresión 3D hecha en Colombia', columns: [{ title: 'Tienda', links: 'Hogar, Lámparas, Figuras, Regalos, Cotizar' }, { title: 'Ayuda', links: 'Mis pedidos, Envíos y devoluciones, Términos, Privacidad, Contacto' }] };
   st.products = structuredClone(print3dProducts);
   st.settings.storeName = 'Nexlora 3D';
+  st.settings.logoImage = 'brand/nexlora-3d-mark.svg';
+  st.settings.favicon = 'brand/nexlora-3d-mark.svg';
   st.settings.print3d = structuredClone(DEFAULT_PRINT3D);
-  st.settings.shipping = { ...(st.settings.shipping || {}), freeFrom: 150000 };
+  // Envíos desde Medellín. Tarifas ESTIMADAS de un paquete de hasta 1 kg (lo normal en impresión 3D):
+  // actualízalas con tu cotización real de envia.com. Al cliente se le cobra tarifa + $2.000 de manejo.
+  const Z = (id, name, departments, carrier, carrierCost, days) => ({ id, name, departments, carrier, carrierCost, price: carrierCost + 2000, days });
+  st.settings.shipping = { mode: 'departamento', freeFrom: 150000, cutoffHour: 14, handling: 2000,
+    zones: [
+      Z('z-ant', 'Antioquia', ['Antioquia'], 'Interrapidísimo', 9500, '1-2 días hábiles'),
+      Z('z-bog', 'Bogotá y Cundinamarca', ['Bogotá D.C.', 'Cundinamarca'], 'Coordinadora', 12500, '2-3 días hábiles'),
+      Z('z-eje', 'Eje cafetero y Valle', ['Caldas', 'Risaralda', 'Quindío', 'Valle del Cauca'], 'Coordinadora', 12000, '2-3 días hábiles'),
+      Z('z-cen', 'Centro y Santanderes', ['Boyacá', 'Tolima', 'Huila', 'Santander', 'Norte de Santander', 'Meta', 'Casanare'], 'Servientrega', 14000, '2-4 días hábiles'),
+      Z('z-car', 'Costa Caribe', ['Atlántico', 'Bolívar', 'Magdalena', 'Córdoba', 'Sucre', 'Cesar', 'La Guajira'], 'Servientrega', 15500, '3-4 días hábiles'),
+      Z('z-sur', 'Pacífico y sur', ['Cauca', 'Nariño', 'Chocó', 'Putumayo', 'Caquetá', 'Arauca'], 'Interrapidísimo', 19500, '4-6 días hábiles'),
+      Z('z-rem', 'Zonas remotas', ['San Andrés y Providencia', 'Amazonas', 'Vaupés', 'Guainía', 'Vichada', 'Guaviare'], 'Servientrega', 38000, '6-10 días hábiles'),
+    ],
+    restCarrier: 'Servientrega', restCarrierCost: 16000, restPrice: 18000, restDays: '3-5 días hábiles',
+    pickup: { enabled: true, name: 'Recoger en el taller (Medellín)' } };
+  const cover = slug => MWIMG(st.products.find(p => p.slug === slug)?.image || I('engranes'), 800);
   st.collections = [
-    { id: 'hogar', title: 'Hogar y plantas', description: 'Jarrones y macetas que no se rompen.', image: I('sucu', 800, 1000) },
-    { id: 'lamparas', title: 'Lámparas', description: 'Luz cálida impresa capa por capa.', image: I('onda', 800, 1000) },
-    { id: 'figuras', title: 'Figuras y juguetes', description: 'Articulados, coleccionables y maquetas.', image: I('esteg', 800, 1000) },
-    { id: 'regalos', title: 'Regalos', description: 'Detalles con nombre y en tus colores.', image: I('joyero', 800, 1000) },
-    { id: 'escritorio', title: 'Escritorio', description: 'Soportes y organizadores.', image: I('soporte', 800, 1000) },
+    { id: 'hogar', title: 'Hogar y plantas', description: 'Jarrones, macetas, cocina y baño.', image: cover('jarron-moderno') },
+    { id: 'lamparas', title: 'Lámparas', description: 'Luz cálida impresa capa por capa.', image: cover('lampara-luna') },
+    { id: 'figuras', title: 'Figuras y juguetes', description: 'Articulados, tiernos y coleccionables.', image: cover('dragon-cristal-articulado') },
+    { id: 'fidgets', title: 'Fidgets antiestrés', description: 'Para no soltar en la oficina o el colegio.', image: cover('fidget-estrella') },
+    { id: 'escritorio', title: 'Escritorio y setup', description: 'Soportes y organizadores.', image: cover('soporte-audifonos-curva') },
+    { id: 'joyeria', title: 'Joyería y joyeros', description: 'Aretes y organizadores de joyas.', image: cover('ringosaurio') },
+    { id: 'regalos', title: 'Regalos', description: 'Detalles que sorprenden.', image: cover('caja-beso') },
+    { id: 'navidad', title: 'Navidad', description: 'Adornos, novenas y regalos de temporada.', image: cover('bandeja-navidena') },
+    { id: 'juegos', title: 'Juegos de mesa', description: 'Ajedrez, triqui y juegos de ingenio.', image: cover('tablero-ajedrez-modular') },
+    { id: 'mascotas', title: 'Mascotas', description: 'Juguetes y placas para perros y gatos.', image: cover('juguete-espiral-gatos') },
     { id: 'a-medida', title: 'A medida', description: 'Lo que imagines, impreso para ti.', image: I('engranes', 800, 1000) },
   ];
   st.theme = { ...(st.theme || {}), name: 'Nexlora 3D', primary: '#ff5a1f', accent: '#0a84ff', background: '#f6f5f3', surface: '#ffffff', text: '#121212', muted: '#6b6b70', headingFont: 'Inter', bodyFont: 'Inter', radius: 20, buttonStyle: 'relleno', width: 1240, glass: true };
   st.discounts = [
-    { id: 'p3-combo', code: '', title: 'Arma tu combo', type: 'escalonado', automatic: true, active: true, collections: ['hogar', 'figuras', 'escritorio', 'regalos'], tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }, { qty: 5, pct: 15 }], combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 },
+    { id: 'p3-combo', code: '', title: 'Arma tu combo', type: 'escalonado', automatic: true, active: true, collections: ['hogar', 'figuras', 'fidgets', 'escritorio', 'regalos', 'joyeria', 'navidad', 'juegos', 'mascotas'], tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }, { qty: 5, pct: 15 }], combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 },
     { id: 'p3-hola', code: 'HOLA3D', type: 'porcentaje', value: 10, minSubtotal: 0, uses: 0, limit: null, active: true, once: true },
   ];
   // Sin datos inventados: la tienda real empieza limpia.
@@ -146,16 +125,12 @@ export function print3dState(base) {
   st.workflows = (st.workflows || []).map(w => ({ ...w, stats: { enrolled: 0, sent: 0, completed: 0 } }));
   st.segments = st.segments || [];
   (st.forms || []).forEach(f => { f.stats = { views: 0, submits: 0, closes: 0 }; });
-  st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Hogar', link: '#/tienda/coleccion/hogar' }, { label: 'Lámparas', link: '#/tienda/coleccion/lamparas' }, { label: 'Figuras', link: '#/tienda/coleccion/figuras' }, { label: 'Regalos', link: '#/tienda/coleccion/regalos' }, { label: 'Cotiza tu idea', link: '#/tienda/cotizar' }] }];
+  st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Hogar', link: '#/tienda/coleccion/hogar' }, { label: 'Lámparas', link: '#/tienda/coleccion/lamparas' }, { label: 'Figuras', link: '#/tienda/coleccion/figuras' }, { label: 'Fidgets', link: '#/tienda/coleccion/fidgets' }, { label: 'Navidad', link: '#/tienda/coleccion/navidad' }, { label: 'Todo', link: '#/tienda/coleccion/todo' }, { label: 'Cotiza tu idea', link: '#/tienda/cotizar' }] }];
   const homeSecs = [
     s('announcement', { text: 'Envío gratis desde $150.000 · Imprimimos tu idea: cotiza en 1 minuto', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
-    s('header', { logo: 'NEXLORA 3D', sticky: true }),
+    s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }),
     s('hero', { eyebrow: 'Impresión 3D en Colombia', title: 'Lo imaginas, lo imprimimos', subtitle: 'Decoración, lámparas, regalos y piezas a medida impresas capa por capa. Elige del catálogo o cotiza tu propia idea en un minuto.', button: 'Ver catálogo', link: '#/tienda/coleccion/todo', button2: 'Cotizar mi idea', link2: '#/tienda/cotizar', image: I('hero', 1800, 1100), align: 'centro', height: 'alto', overlay: 45 }),
-    s('collection-tiles', { title: 'Compra por categoría', items: [
-      { title: 'Hogar y plantas', image: I('sucu', 800, 1000), link: '#/tienda/coleccion/hogar' },
-      { title: 'Lámparas', image: I('onda', 800, 1000), link: '#/tienda/coleccion/lamparas' },
-      { title: 'Figuras y juguetes', image: I('esteg', 800, 1000), link: '#/tienda/coleccion/figuras' },
-    ] }),
+    s('collection-tiles', { title: 'Compra por categoría', items: ['figuras', 'hogar', 'fidgets', 'navidad', 'lamparas', 'escritorio'].map(id => { const c = st.collections.find(x => x.id === id); return { title: c.title, image: c.image, link: '#/tienda/coleccion/' + id }; }) }),
     s('featured', { title: 'Lo más pedido', subtitle: 'Lleva 2 o más y ahorra hasta 15 % con «Arma tu combo»', collection: 'todas', count: 8, columns: 4 }),
     s('quote-3d', { title: '¿Tienes una idea? Cotízala ahora', text: 'Dinos el tamaño, el material y la cantidad y te damos un precio aproximado al instante. Te confirmamos por WhatsApp cuando revisemos tu modelo.' }),
     s('steps', { title: 'Así funciona tu pedido a medida', items: [{ title: 'Cotiza', text: 'Usa el cotizador o mándanos foto, medidas o el enlace del modelo (Printables, Thingiverse, MakerWorld).' }, { title: 'Aprueba', text: 'Te mostramos el modelo y el precio final. Pagas el 50 % para empezar.' }, { title: 'Imprimimos', text: 'Capa por capa, con acabado a mano. Te mandamos fotos del avance.' }, { title: 'Recibe', text: 'Envío a toda Colombia o recoges. Pagas el resto al recibir.' }] }),
@@ -169,18 +144,61 @@ export function print3dState(base) {
       { q: '¿Hacen pedidos al por mayor?', a: 'Sí: recuerdos para eventos, llaveros con logo y piezas para empresas. Desde 10 unidades el precio por unidad baja.' },
     ] }),
     s('newsletter', { title: 'Diseños nuevos cada semana', text: '10 % en tu primera compra con el código HOLA3D.', button: 'Quiero el código' }),
-    s('footer', { text: 'Nexlora 3D · impresión 3D hecha en Colombia', columns: [{ title: 'Tienda', links: 'Hogar, Lámparas, Figuras, Regalos' }, { title: 'Ayuda', links: 'Cotizar, Envíos, Contacto' }] }),
+    s('footer', footerCfg),
   ];
   const quoteSecs = [
     s('announcement', { text: 'Respuesta por WhatsApp en menos de 24 horas', dynamic: false }),
-    s('header', { logo: 'NEXLORA 3D', sticky: true }),
+    s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }),
     s('quote-3d', { title: 'Cotiza tu impresión 3D', text: 'Precio aproximado al instante. Te confirmamos el valor final cuando revisemos tu modelo o tus fotos.' }),
     s('faq', { title: 'Antes de cotizar', items: [{ q: '¿Qué tamaño pongo?', a: 'El alto de la pieza en centímetros. Si es plana (un letrero o un llavero), pon el lado más largo.' }, { q: '¿Qué relleno elijo?', a: 'Ligero para decoración, normal para casi todo y resistente para piezas que soportan peso o se atornillan.' }] }),
-    s('footer', { text: 'Nexlora 3D · impresión 3D hecha en Colombia', columns: [] }),
+    s('footer', footerCfg),
   ];
   const page = (id, title, slug, secs, seo) => ({ id, title, slug, kind: id === 'home' ? 'inicio' : 'pagina', seo, sections: secs, published: { sections: structuredClone(secs), at: new Date().toISOString() }, versions: [] });
+
+  // Páginas legales (Colombia). Completa razón social, NIT y dirección antes de vender.
+  const legal = (id, title, slug, text, desc) => page(id, title, slug, [s('announcement', { text: 'Envío gratis desde $150.000', dynamic: true }), s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }), s('rich-text', { title, text, align: 'izquierda' }), s('footer', footerCfg)], { title: title + ' — Nexlora 3D', description: desc });
+  const ENV = `Despachamos desde Medellín de lunes a viernes. Lo que pidas antes de las 2:00 p. m. de un producto en existencia sale el mismo día; lo que imprimimos bajo pedido sale en 2 a 4 días hábiles.
+
+Tarifas: el valor del envío depende del departamento y lo ves exacto en el checkout antes de pagar. Es gratis en compras desde $150.000. También puedes recoger en nuestro taller en Medellín sin costo.
+
+Transportadoras: trabajamos con Interrapidísimo, Coordinadora y Servientrega según tu ciudad. Te enviamos el número de guía por WhatsApp y puedes seguir tu pedido en «Mis pedidos».
+
+Derecho de retracto (Ley 1480 de 2011, art. 47): tienes 5 días hábiles desde que recibes tu compra para retractarte, devolviendo el producto sin uso y en su empaque. Te devolvemos el dinero en máximo 30 días calendario. Los costos de transporte de la devolución corren por tu cuenta.
+
+Productos personalizados o hechos a la medida (con tu nombre, tus medidas o tu propio diseño) no tienen derecho de retracto, porque se fabrican especialmente para ti (art. 47, parágrafo).
+
+Garantía: si tu pieza llega rota o con un defecto de impresión, escríbenos por WhatsApp en las primeras 48 horas con una foto y te la reimprimimos o te devolvemos el dinero.`
+  const TER = `Estos términos aplican a las compras en la tienda Nexlora 3D. Al hacer un pedido aceptas estas condiciones.
+
+Quiénes somos: [Tu nombre o razón social] · NIT/CC [número] · [dirección], Medellín, Colombia · WhatsApp [número].
+
+Productos: son piezas impresas en 3D capa por capa. Las líneas de capa, pequeñas variaciones de color entre lotes de filamento y marcas mínimas de los soportes son propias de esta tecnología y no se consideran defectos. Las fotos son de referencia.
+
+Precios: están en pesos colombianos e incluyen IVA cuando aplique. El precio de las piezas a medida es el de la cotización que aceptes por escrito.
+
+Pagos: contra entrega en las ciudades habilitadas, transferencia o pago en línea. Los pedidos a medida requieren un anticipo del 50 %.
+
+Diseños de terceros: algunos productos se basan en modelos publicados con licencias que permiten su venta (Creative Commons BY, BY-SA o CC0). En cada uno damos el crédito a su autor.
+
+Cambios, envíos y garantía: ver la página «Envíos y devoluciones».
+
+Uso del PLA: no es apto para calor (más de 55 °C), lavavajillas ni contacto prolongado con alimentos.`
+  const PRI = `Política de tratamiento de datos personales (Ley 1581 de 2012 y Decreto 1377 de 2013).
+
+Responsable: [Tu nombre o razón social] · NIT/CC [número] · [correo] · WhatsApp [número].
+
+Qué datos recogemos: nombre, celular, correo, documento (si lo das), dirección y ciudad de entrega, y lo que nos cuentes en cotizaciones o formularios.
+
+Para qué: procesar y entregar tus pedidos, enviarte la guía y el estado de tu compra, responder cotizaciones, facturar y, solo si lo autorizas marcando la casilla, enviarte ofertas por WhatsApp o correo.
+
+Tus derechos: conocer, actualizar, rectificar y suprimir tus datos, y revocar la autorización en cualquier momento. Escríbenos y respondemos en máximo 15 días hábiles.
+
+No vendemos tus datos. Solo los compartimos con la transportadora (para entregar) y con la pasarela de pago (para cobrar).`
   st.pages = [
     page('home', 'Inicio', '', homeSecs, { title: 'Nexlora 3D — impresión 3D en Colombia', description: 'Jarrones, lámparas, figuras articuladas, regalos y piezas a medida impresas en 3D. Cotiza tu idea en un minuto.' }),
+    legal('envios', 'Envíos y devoluciones', 'envios-y-devoluciones', ENV, 'Tiempos, tarifas, retracto y garantía.'),
+    legal('terminos', 'Términos y condiciones', 'terminos', TER, 'Condiciones de compra en Nexlora 3D.'),
+    legal('privacidad', 'Privacidad y datos personales', 'privacidad', PRI, 'Tratamiento de datos personales (Ley 1581).'),
     page('cotizar', 'Cotizar', 'cotizar', quoteSecs, { title: 'Cotiza tu impresión 3D — Nexlora 3D', description: 'Precio aproximado al instante para tu pieza impresa en 3D.' }),
   ];
   return st;

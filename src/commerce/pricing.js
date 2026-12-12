@@ -36,7 +36,7 @@ export function shippingQuote(state, department, subtotalAfterDiscounts, method 
   const zone = sh.zones.find(z => z.departments.includes(department));
   const base = zone ? zone.price : sh.restPrice;
   const free = sh.freeFrom && subtotalAfterDiscounts >= sh.freeFrom;
-  return { price: free ? 0 : base, base, free, label: zone ? zone.name : 'Resto del país', days: zone ? zone.days : sh.restDays, zone };
+  return { price: free ? 0 : base, base, free, label: zone ? zone.name : 'Resto del país', days: zone ? zone.days : sh.restDays, zone, carrier: (zone ? zone.carrier : sh.restCarrier) || '' };
 }
 
 // ---------- Contraentrega ----------

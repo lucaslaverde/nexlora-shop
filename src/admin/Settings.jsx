@@ -25,6 +25,8 @@ const TABS = [
   { id: 'plan', label: 'Plan', icon: Gem },
 ];
 
+const CARRIERS = ['Coordinadora', 'Servientrega', 'Interrapidísimo', 'TCC', 'Deprisa', 'Envía (la más barata)', '99 Minutos', 'FedEx'];
+
 export default function SettingsPage({ tab }) {
   const { state, mutate, reset } = useStore();
   const S = state.settings;
@@ -81,15 +83,25 @@ export default function SettingsPage({ tab }) {
       const sh = S.shipping;
       const setSh = fn => mutate(st => fn(st.settings.shipping));
       const used = new Set(sh.zones.flatMap(z => z.departments));
+      // Precio al cliente = lo que cobra la transportadora + tu manejo (empaque, ir a la oficina…).
+      const H = Number(sh.handling ?? 0);
+      const reprice = x => { const h = Number(x.handling ?? 0); for (const z of x.zones) if (z.carrierCost != null && z.carrierCost !== '') z.price = Number(z.carrierCost) + h; if (x.restCarrierCost != null && x.restCarrierCost !== '') x.restPrice = Number(x.restCarrierCost) + h; };
       body = (
         <>
           <Card title="Envío por departamento" actions={<Btn icon={Plus} onClick={() => setSh(x => x.zones.push({ id: uid('z'), name: 'Nueva zona', departments: [], price: 15000, days: '2-4 días' }))}>Agregar zona</Btn>}>
             <p className="muted sm" style={{ marginTop: 0 }}>La tienda, el carrito, el checkout y el asistente de chat cobran exactamente lo mismo, porque leen esta misma tabla. Cambias una tarifa aquí y cambia en todas partes.</p>
+            <div className="ship-handling">
+              <Field label="Tu manejo por envío (se suma a la tarifa de la transportadora)" hint="Empaque, cinta, ir a la oficina. Ej.: $2.000."><input className="input" type="number" min="0" value={sh.handling ?? ''} placeholder="2000" onChange={e => setSh(x => { x.handling = e.target.value === '' ? 0 : +e.target.value; reprice(x); })} /></Field>
+              <p className="muted sm">Cotiza lo que te cobra cada transportadora en <a className="link" href="https://envia.com/es-CO/cotizador" target="_blank" rel="noreferrer">envia.com</a> (compara Coordinadora, Servientrega, Interrapidísimo, TCC, Deprisa y FedEx) y pon aquí la recomendada de cada zona.</p>
+            </div>
+            <div className="zone-cols muted sm"><span>Zona</span><span>Transportadora</span><span>Le cuesta a la tienda</span><span>Cobras al cliente</span><span>Entrega</span><span /></div>
             {sh.zones.map((z, i) => (
               <div key={z.id} className="zone">
-                <div className="zone-h">
+                <div className="zone-h ship">
                   <input className="input" value={z.name} onChange={e => setSh(x => { x.zones[i].name = e.target.value; })} aria-label="Nombre de la zona" />
-                  <input className="input" type="number" value={z.price} onChange={e => setSh(x => { x.zones[i].price = +e.target.value; })} aria-label="Precio" />
+                  <select className="input" value={z.carrier || ''} onChange={e => setSh(x => { x.zones[i].carrier = e.target.value; })} aria-label="Transportadora recomendada"><option value="">—</option>{CARRIERS.map(c => <option key={c}>{c}</option>)}</select>
+                  <input className="input" type="number" value={z.carrierCost ?? ''} placeholder="Tarifa" onChange={e => setSh(x => { x.zones[i].carrierCost = e.target.value === '' ? null : +e.target.value; reprice(x); })} aria-label="Lo que cobra la transportadora" />
+                  <input className="input" type="number" value={z.price} disabled={z.carrierCost != null} title={z.carrierCost != null ? `Tarifa ${z.carrierCost} + manejo ${H}` : ''} onChange={e => setSh(x => { x.zones[i].price = +e.target.value; })} aria-label="Precio" />
                   <input className="input" value={z.days} onChange={e => setSh(x => { x.zones[i].days = e.target.value; })} aria-label="Tiempo de entrega" />
                   <button className="icon-btn" onClick={() => setSh(x => { x.zones.splice(i, 1); })} aria-label="Quitar zona"><Trash2 size={15} /></button>
                 </div>
@@ -97,7 +109,8 @@ export default function SettingsPage({ tab }) {
               </div>
             ))}
             <div className="grid-3" style={{ marginTop: 12 }}>
-              <Field label="Resto del país"><input className="input" type="number" value={sh.restPrice} onChange={e => setSh(x => { x.restPrice = +e.target.value; })} /></Field>
+              <Field label="Resto del país · tarifa transportadora"><input className="input" type="number" value={sh.restCarrierCost ?? ''} placeholder="Tarifa" onChange={e => setSh(x => { x.restCarrierCost = e.target.value === '' ? null : +e.target.value; reprice(x); })} /></Field>
+              <Field label="Resto del país · cobras al cliente"><input className="input" type="number" value={sh.restPrice} disabled={sh.restCarrierCost != null} onChange={e => setSh(x => { x.restPrice = +e.target.value; })} /></Field>
               <Field label="Tiempo resto del país"><input className="input" value={sh.restDays} onChange={e => setSh(x => { x.restDays = e.target.value; })} /></Field>
               <Field label="Envío gratis desde (vacío = nunca)"><input className="input" type="number" value={sh.freeFrom || ''} onChange={e => setSh(x => { x.freeFrom = e.target.value ? +e.target.value : null; })} /></Field>
               <Field label="Hora de corte (pedidos antes salen hoy)"><input className="input" type="number" min="0" max="23" value={sh.cutoffHour ?? 14} onChange={e => setSh(x => { x.cutoffHour = Math.min(23, Math.max(0, +e.target.value)); })} /></Field>

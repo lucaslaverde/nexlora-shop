@@ -71,7 +71,7 @@ function Header({ s }) {
     <header className={'sf-header' + (s.sticky ? ' sticky' : '')}>
       <div className="sf-wrap sf-header-in">
         <button className="sf-burger" onClick={() => setOpen(!open)} aria-label="Menú">☰</button>
-        <a href="#/tienda" className="sf-logo"><T k="logo" /></a>
+        <a href="#/tienda" className="sf-logo">{(s.logoImage || state.settings.logoImage) && <img className="sf-logo-img" src={s.logoImage || state.settings.logoImage} alt="" />}<T k="logo" /></a>
         <nav className={'sf-nav' + (open ? ' open' : '')}>{menu.map((m, i) => <a key={i} href={m.link}>{m.label}</a>)}</nav>
         <a className="sf-acct-btn" href="#/tienda/cuenta" aria-label="Mi cuenta y pedidos" title="Mis pedidos"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></a>
         <button className="sf-cart-btn" onClick={shop.open}>Carrito <b>{shop.count}</b></button>
@@ -282,7 +282,7 @@ function RichText({ s }) {
   return (
     <div className={'sf-wrap sf-narrow ' + (s.align === 'centro' ? 'center' : '')}>
       <T k="title" as="h2" className="sf-h2" />
-      <T k="text" as="p" className="sf-lead" />
+      <T k="text" as="p" className="sf-lead sf-rich" />
     </div>
   );
 }
@@ -308,14 +308,29 @@ function Cta() {
   );
 }
 
+// «Envíos» → la página o colección que se llame así; «Texto=https://…» → enlace directo.
+const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+function footerLink(state, item) {
+  const eq = item.indexOf('=');
+  if (eq > 0) return [item.slice(0, eq).trim(), item.slice(eq + 1).trim()];
+  const k = plain(item);
+  const pg = state.pages.find(p => p.slug && (plain(p.title) === k || p.slug === k || plain(p.title).startsWith(k)));
+  if (pg) return [item, pg.slug === 'cotizar' ? '#/tienda/cotizar' : '#/tienda/p/' + pg.slug];
+  const col = state.collections.find(c => plain(c.title) === k || plain(c.title).startsWith(k) || c.id === k);
+  if (col) return [item, '#/tienda/coleccion/' + col.id];
+  if (k === 'mis pedidos' || k === 'rastrear pedido') return [item, '#/tienda/cuenta'];
+  if (k === 'contacto') { const wa = String(state.apps?.whatsapp?.phone ?? state.settings.checkout?.whatsapp ?? '').replace(/\D/g, ''); return [item, wa ? 'https://wa.me/' + wa : '#/tienda']; }
+  return [item, null];
+}
+
 function Footer({ s }) {
   const { state } = useStore();
   return (
     <footer className="sf-footer">
       <div className="sf-wrap sf-footer-in">
-        <div><b className="sf-logo">{state.settings.storeName}</b><T k="text" as="p" className="sf-muted" /></div>
+        <div><b className="sf-logo">{state.settings.logoImage && <img className="sf-logo-img" src={state.settings.logoImage} alt="" />}{state.settings.storeName}</b><T k="text" as="p" className="sf-muted" /></div>
         {(s.columns || []).map((c, i) => (
-          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="sf-muted">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).join(' · ')}</p></div>
+          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="sf-muted sf-foot-links">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).map((x, j) => { const [label, href] = footerLink(state, x); return href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>; })}</p></div>
         ))}
       </div>
       <div className="sf-wrap sf-copy">© {new Date().getFullYear()} {state.settings.storeName}</div>
@@ -472,7 +487,7 @@ export const STYLE_FIELDS = [
 
 export const SECTIONS = {
   announcement: { name: 'Barra de anuncio', cat: 'Encabezado', C: Announcement, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }, { key: 'dynamic', label: 'Cambiar según el carrito (envío gratis)', type: 'toggle' }, { key: 'freeText', label: 'Texto cuando ya califica', type: 'text' }], defaults: { text: 'Escribe tu anuncio aquí', dynamic: true, freeText: '¡Felicidades! Tu pedido califica para envío gratis 🚚' } },
-  header: { name: 'Encabezado', cat: 'Encabezado', C: Header, pad: [0, 0], fields: [{ key: 'logo', label: 'Logo (texto)', type: 'text' }, { key: 'sticky', label: 'Fijo al hacer scroll', type: 'toggle' }], defaults: { logo: 'Mi tienda', sticky: true } },
+  header: { name: 'Encabezado', cat: 'Encabezado', C: Header, pad: [0, 0], fields: [{ key: 'logo', label: 'Logo (texto)', type: 'text' }, { key: 'logoImage', label: 'Logo (imagen, opcional)', type: 'image' }, { key: 'sticky', label: 'Fijo al hacer scroll', type: 'toggle' }], defaults: { logo: 'Mi tienda', sticky: true } },
   hero: {
     name: 'Portada (hero)', cat: 'Destacado', C: Hero, pad: [0, 0],
     fields: [

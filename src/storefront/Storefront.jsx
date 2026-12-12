@@ -43,6 +43,12 @@ export default function Storefront({ path, preview }) {
   useEffect(() => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* */ } }, [cart]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2200); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { window.scrollTo(0, 0); }, [path]);
+  // Ícono de la pestaña y título con la marca de la tienda.
+  useEffect(() => {
+    const ic = state.settings.favicon; if (preview || !ic) return;
+    let l = document.querySelector('link[rel="icon"]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); }
+    const prev = l.href; l.href = ic; return () => { l.href = prev; };
+  }, [state.settings.favicon, preview]);
 
   const sectionsOf = page => (preview ? page.sections : page.published?.sections) || [];
   const home = state.pages.find(p => p.kind === 'inicio');
@@ -271,7 +277,9 @@ function ProductPage({ slug, add }) {
           {tier && p.stock > 0 && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={state.settings} />}
           {tier?.next && p.stock > 0 && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}
           <LimitedEdition p={p0} />
-          <p className="sf-lead" style={{ marginTop: 16 }}>{p.description}</p>
+          <p className="sf-lead sf-rich" style={{ marginTop: 16 }}>{p.description}</p>
+          {p.specs?.length > 0 && <dl className="sf-specs">{p.specs.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>}
+          {p.credit?.author && <p className="sf-credit">Diseño: <a href={p.credit.url} target="_blank" rel="noopener noreferrer">{p.credit.author}</a> en {p.credit.source || 'MakerWorld'} · licencia {p.credit.license}. Impreso por {state.settings.storeName}.</p>}
           <div className="sf-row" style={{ alignItems: 'center', marginBottom: 16 }}>
             {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>}
             <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p0, qty, v?.id)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
@@ -669,7 +677,7 @@ function Checkout({ lines, onDone }) {
         <select aria-label="Departamento" value={f.department} onChange={set('department')}>{DEPARTAMENTOS.map(d => <option key={d}>{d}</option>)}</select>
         <input required placeholder="Ciudad o municipio" value={f.city} onChange={set('city')} autoComplete="address-level2" />
         <input required={f.method === 'envio'} placeholder="Dirección (calle, número, barrio, apto)" value={f.address} onChange={set('address')} autoComplete="street-address" />
-        <p className="sf-muted sf-small">{pr.ship.label} · {pr.ship.days}{pr.ship.free ? ' · envío gratis' : ''}</p>
+        <p className="sf-muted sf-small">{pr.ship.label} · {pr.ship.days}{pr.ship.carrier ? ` · con ${pr.ship.carrier.replace(/ \(.*\)$/, '')}` : ''}{pr.ship.free ? ' · envío gratis' : ''}</p>
         <h3>Pago</h3>
         {payOptions.map(o => (
           <label key={o.id} className={'sf-pay' + (pay === o.id ? ' on' : '') + (o.ok ? '' : ' off')}>

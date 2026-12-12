@@ -28,7 +28,9 @@
 .sf-header { background: var(--sf-bg); border-bottom: 1px solid rgba(127,127,127,.18); z-index: 20; }
 .sf-header.sticky { position: sticky; top: 0; }
 .sf-header-in { display: flex; align-items: center; gap: 24px; height: 70px; }
-.sf-logo { font-family: var(--sf-hfont); font-size: 24px; font-weight: 700; white-space: nowrap; }
+.sf-logo { font-family: var(--sf-hfont); font-size: 24px; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 9px; }
+.sf-logo-img { height: 34px; width: auto; display: block; }
+@media (max-width: 700px) { .sf-logo-img { height: 28px; } }
 .sf-nav { display: flex; gap: 22px; flex: 1; font-size: 15px; }
 .sf-nav a:hover { color: var(--sf-primary); }
 .sf-burger { display: none; background: none; border: 0; font-size: 22px; color: inherit; cursor: pointer; }
