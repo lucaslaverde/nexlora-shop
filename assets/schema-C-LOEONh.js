@@ -165,6 +165,39 @@ begin\r
   return null;\r
 end $$;\r
 \r
+-- ---------- Alcance y monto de una regla: traducción de lineIn() y ruleAmount() ----------\r
+create or replace function public.nx_line_in(d jsonb, l jsonb) returns boolean\r
+language sql immutable as $$\r
+  select case coalesce(d->>'scope', 'todo')\r
+    when 'productos' then coalesce(d->'targets', '[]') ? coalesce(l->>'productId', '')\r
+    when 'colecciones' then coalesce(d->'targets', '[]') ? coalesce(l->>'collection', '')\r
+      or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(l->'collections') = 'array' then l->'collections' else '[]' end) c where coalesce(d->'targets', '[]') ? c)\r
+    else true end;\r
+$$;\r
+\r
+create or replace function public.nx_rule(d jsonb, lines jsonb, tier_lines jsonb, noncomb boolean) returns jsonb\r
+language plpgsql immutable as $$\r
+declare base numeric := 0; units int := 0; amt numeric := 0; need int; buy_n int; get_n int; free_n int;\r
+begin\r
+  select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int - coalesce((tier_lines->>(value->>'key'))::numeric, 0)), 0), coalesce(sum((value->>'qty')::int), 0)\r
+    into base, units from jsonb_array_elements(lines)\r
+    where public.nx_line_in(d, value) and not (noncomb and coalesce((tier_lines->>(value->>'key'))::numeric, 0) <> 0);\r
+  buy_n := coalesce(nullif(nullif(d->>'buyQty', ''), '0')::int, 1); get_n := coalesce(nullif(nullif(d->>'getQty', ''), '0')::int, 1);\r
+  need := greatest(coalesce(nullif(d->>'minQty', '')::int, 0), case when d->>'type' = 'bxgy' then buy_n + get_n else 0 end);\r
+  if units < need then return jsonb_build_object('amount', 0, 'units', units, 'need', need, 'base', base); end if;\r
+  if d->>'type' = 'porcentaje' then amt := round(base * (d->>'value')::numeric / 100);\r
+  elsif d->>'type' = 'fijo' then amt := least(base, (d->>'value')::numeric);\r
+  elsif d->>'type' = 'bxgy' then\r
+    free_n := (units / (buy_n + get_n)) * get_n;\r
+    select coalesce(sum(pr), 0) into amt from (\r
+      select (value->>'price')::numeric pr from jsonb_array_elements(lines) l, generate_series(1, (value->>'qty')::int)\r
+      where public.nx_line_in(d, value) and not (noncomb and coalesce((tier_lines->>(value->>'key'))::numeric, 0) <> 0)\r
+      order by 1 limit free_n) x;\r
+    amt := least(base, round(amt * coalesce(nullif(d->>'value', '')::numeric, 100) / 100));\r
+  end if;\r
+  return jsonb_build_object('amount', amt, 'units', units, 'need', need, 'base', base);\r
+end $$;\r
+\r
 -- ---------- Precio del carrito: traducción fiel de priceCart() ----------\r
 -- lines: [{ key, price, collection, qty }]   opts: { code, department, method, contact }\r
 create or replace function public.nx_price(p_shop uuid, doc jsonb, lines jsonb, opts jsonb) returns jsonb\r
@@ -173,6 +206,7 @@ declare\r
   subtotal numeric := 0; tier_disc numeric := 0; tier_lines jsonb := '{}'; any_noncomb boolean := false;\r
   d jsonb; l jsonb; t jsonb; units int; off numeric; cur numeric;\r
   code jsonb; code_err text; code_disc numeric := 0; free_ship boolean := false; base numeric; code_note text := '';\r
+  auto jsonb; auto_disc numeric := 0; rr jsonb; miss int;\r
   sh jsonb; zone jsonb; r jsonb; ship numeric := 0; after numeric; total numeric;\r
   c jsonb; cod_ok boolean := true; cod_why text; dep text := coalesce(opts->>'department', '');\r
 begin\r
@@ -191,23 +225,44 @@ begin\r
       if off > cur then tier_disc := tier_disc + off - cur; tier_lines := tier_lines || jsonb_build_object(l->>'key', off); end if;\r
     end loop;\r
   end loop;\r
-  -- 2) Código (si el escalonado no es combinable, el código solo cubre las líneas sin escalonado).\r
+  -- 2) Promoción automática: la que más descuenta (igual que priceCart).\r
+  for d in select value from jsonb_array_elements(coalesce(doc->'discounts', '[]'))\r
+      where coalesce((value->>'auto')::boolean, false) and value->>'type' in ('porcentaje', 'fijo', 'bxgy') and public.nx_live(value, now()) loop\r
+    if subtotal < coalesce(nullif(d->>'minSubtotal', '')::numeric, 0) then continue; end if;\r
+    if coalesce(nullif(d->>'limit', '')::int, 0) > 0 and coalesce((d->>'uses')::int, 0) >= (d->>'limit')::int then continue; end if;\r
+    rr := public.nx_rule(d, lines, tier_lines, any_noncomb);\r
+    if (rr->>'amount')::numeric > auto_disc then auto_disc := (rr->>'amount')::numeric; auto := d; end if;\r
+  end loop;\r
+  -- 3) Código (si el escalonado no es combinable, el código solo cubre las líneas sin escalonado).\r
   if coalesce(opts->>'code', '') <> '' then\r
     code := public.nx_find_code(p_shop, doc, opts->>'code');\r
     code_err := public.nx_code_error(doc, code, subtotal, opts->'contact');\r
+    if code_err is null and coalesce((code->>'once')::boolean, false) and p_shop is not null and opts->'contact' is not null\r
+       and exists (select 1 from public.records o where o.shop_id = p_shop and o.kind = 'orders' and upper(coalesce(o.data->>'code', '')) = upper(code->>'code')\r
+                   and coalesce(o.data->>'payment', '') <> 'cancelado' and public.nx_same_person(o.data->'customer', opts->'contact')) then\r
+      code_err := 'Ya usaste este código';\r
+    end if;\r
     if code_err is null then\r
-      if any_noncomb then\r
+      rr := public.nx_rule(code, lines, tier_lines, any_noncomb);\r
+      if (rr->>'units')::int < (rr->>'need')::int then\r
+        miss := (rr->>'need')::int - (rr->>'units')::int;\r
+        code_err := 'Te faltan ' || miss || ' producto' || case when miss = 1 then '' else 's' end || ' para usar este código';\r
+      end if;\r
+    end if;\r
+    if code_err is null then\r
+      if any_noncomb and coalesce(code->>'scope', 'todo') = 'todo' then\r
         select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0) into base from jsonb_array_elements(lines) where coalesce((tier_lines->>(value->>'key'))::numeric, 0) = 0;\r
         if base < subtotal - tier_disc then code_note := 'El código no se suma a los productos que ya tienen descuento escalonado.'; end if;\r
-      else base := subtotal - tier_disc; end if;\r
-      if code->>'type' = 'porcentaje' then code_disc := round(base * (code->>'value')::numeric / 100);\r
-      elsif code->>'type' = 'fijo' then code_disc := least(base, (code->>'value')::numeric);\r
-      elsif code->>'type' = 'envio' then free_ship := true; end if;\r
-      if code->>'type' <> 'envio' and code_disc = 0 then code_note := 'Este código no aplica a productos que ya tienen descuento.'; end if;\r
+      end if;\r
+      if code->>'type' = 'envio' then free_ship := true;\r
+      else code_disc := least((rr->>'amount')::numeric, subtotal - tier_disc - auto_disc); end if;\r
+      if code->>'type' <> 'envio' and code_disc = 0 then\r
+        code_note := case when (rr->>'units')::int = 0 and coalesce(code->>'scope', 'todo') <> 'todo' then 'Este código no aplica a los productos del carrito.' else 'Este código no aplica a productos que ya tienen descuento.' end;\r
+      end if;\r
     else code := null; end if;\r
   end if;\r
-  -- 3) Envío por departamento.\r
-  after := subtotal - tier_disc - code_disc;\r
+  -- 4) Envío por departamento.\r
+  after := subtotal - tier_disc - auto_disc - code_disc;\r
   sh := doc->'settings'->'shipping';\r
   if sh is null or jsonb_typeof(sh) <> 'object' then\r
     r := doc->'settings'->'shippingRates'->0;\r
@@ -220,14 +275,15 @@ begin\r
   end if;\r
   if free_ship then ship := 0; end if;\r
   total := greatest(0, after + ship);\r
-  -- 4) Contra entrega.\r
+  -- 5) Contra entrega.\r
   c := doc->'settings'->'cod';\r
   if c is null or not coalesce((c->>'enabled')::boolean, false) then cod_ok := false; cod_why := 'La tienda no ofrece pago contra entrega.';\r
   elsif dep <> '' and coalesce(c->'blockedDepartments', '[]') ? dep then cod_ok := false; cod_why := 'No hay pago contra entrega en ' || dep || '.';\r
   elsif coalesce(nullif(c->>'maxTotal', '')::numeric, 0) > 0 and total > (c->>'maxTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega solo hasta ' || public.nx_money((c->>'maxTotal')::numeric) || '.';\r
   end if;\r
   return jsonb_build_object('subtotal', subtotal, 'tierDiscount', tier_disc, 'tierLines', tier_lines, 'codeDiscount', code_disc,\r
-    'code', code, 'codeError', code_err, 'codeNote', code_note, 'shipping', ship, 'total', total, 'discount', tier_disc + code_disc,\r
+    'autoDiscount', auto_disc, 'auto', case when auto is null then null else jsonb_build_object('id', auto->>'id', 'title', coalesce(auto->>'title', '')) end,\r
+    'code', code, 'codeError', code_err, 'codeNote', code_note, 'shipping', ship, 'total', total, 'discount', tier_disc + auto_disc + code_disc,\r
     'cod', jsonb_build_object('ok', cod_ok, 'why', cod_why));\r
 end $$;\r
 \r
@@ -279,7 +335,7 @@ begin\r
       select jsonb_agg(case when value->>'key' = k then value || jsonb_build_object('qty', (value->>'qty')::int + q) else value end) into out from jsonb_array_elements(out);\r
     else\r
       out := out || jsonb_build_array(jsonb_build_object('key', k, 'productId', p->>'id', 'variantId', v->>'id', 'qty', q,\r
-        'price', coalesce((v->>'price')::numeric, (p->>'price')::numeric), 'collection', p->>'collection',\r
+        'price', coalesce((v->>'price')::numeric, (p->>'price')::numeric), 'collection', p->>'collection', 'collections', coalesce(p->'collections', '[]'),\r
         'title', (p->>'title') || case when v is null then '' else ' · ' || (select string_agg(v->'options'->>(o.value->>'name'), ' / ' order by o.n) from jsonb_array_elements(coalesce(p->'options', '[]')) with ordinality o(value, n) where v->'options' ? (o.value->>'name')) end,\r
         'image', coalesce(nullif(v->>'image', ''), p->>'image'), 'stock', coalesce((v->>'stock')::int, (p->>'stock')::int, 0)));\r
     end if;\r
@@ -338,18 +394,18 @@ begin\r
     where id = s.id returning order_seq into num;\r
   oid := 'o_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);\r
   ord := jsonb_build_object(\r
-    'id', oid, 'number', num, 'pending', true, 'customerId', null,\r
+    'id', oid, 'number', num, 'pending', true, 'customerId', null, 'token', substr(replace(gen_random_uuid()::text, '-', ''), 1, 24),\r
     'customer', jsonb_build_object('name', btrim(p_customer->>'name'), 'email', lower(btrim(coalesce(p_customer->>'email', ''))), 'phone', coalesce(p_customer->>'phone', ''), 'city', coalesce(p_customer->>'city', '')),\r
     'items', (select jsonb_agg(jsonb_build_object('productId', value->>'productId', 'variantId', value->>'variantId', 'title', value->>'title', 'price', (value->>'price')::numeric,\r
               'qty', (value->>'qty')::int, 'image', value->>'image', 'tierOff', coalesce((pr->'tierLines'->>(value->>'key'))::numeric, 0))) from jsonb_array_elements(lines)),\r
-    'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount', 'tierDiscount', pr->'tierDiscount', 'codeDiscount', pr->'codeDiscount', 'total', pr->'total',\r
+    'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount', 'tierDiscount', pr->'tierDiscount', 'autoDiscount', pr->'autoDiscount', 'autoId', pr->'auto'->>'id', 'autoTitle', coalesce(pr->'auto'->>'title', ''), 'codeDiscount', pr->'codeDiscount', 'total', pr->'total',\r
     'payment', 'pendiente', 'fulfillment', 'sin preparar', 'channel', case when pay = 'whatsapp' then 'WhatsApp' else 'Tienda online' end,\r
     'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),\r
     'department', p_customer->>'department', 'city', p_customer->>'city', 'address', p_customer->>'address', 'method', coalesce(p_opts->>'method', 'envio'),\r
     'paymentMethod', pay, 'codStatus', case when pay = 'contraentrega' then 'por-confirmar' else null end,\r
     'code', coalesce(pr->'code'->>'code', ''), 'notes', coalesce(p_opts->>'notes', ''), 'utm', p_opts->'utm');\r
   insert into public.records (shop_id, kind, id, data) values (s.id, 'orders', oid, ord);\r
-  return jsonb_build_object('id', oid, 'number', num, 'total', pr->'total', 'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount');\r
+  return jsonb_build_object('id', oid, 'number', num, 'token', ord->>'token', 'total', pr->'total', 'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount');\r
 end $$;\r
 \r
 -- ---------- Público: premio de un juego ----------\r
@@ -437,15 +493,61 @@ begin\r
   return (select coalesce(jsonb_object_agg(product_id || case when variant_id = '' then '' else '::' || variant_id end, stock), '{}') from public.inventory where shop_id = p_shop);\r
 end $$;\r
 \r
+-- ---------- Público: estado del pedido (enlace privado con token) ----------\r
+-- Devuelve solo lo que el cliente puede ver: sin costos, notas internas, etiquetas ni riesgo.\r
+create or replace function public.nx_public_order(o jsonb, cust jsonb) returns jsonb\r
+language sql immutable set search_path = public as $$\r
+  select jsonb_build_object(\r
+    'number', o->'number', 'token', o->'token', 'createdAt', o->'createdAt', 'shippedAt', o->'shippedAt', 'deliveredAt', o->'deliveredAt',\r
+    'cancelledAt', o->'cancelledAt', 'cancelReason', o->'cancelReason',\r
+    'items', coalesce((select jsonb_agg(jsonb_build_object('title', i->'title', 'qty', i->'qty', 'price', i->'price', 'image', i->'image', 'tierOff', coalesce(i->'tierOff', '0'::jsonb),\r
+              'productId', i->'productId', 'variantId', i->'variantId')) from jsonb_array_elements(coalesce(o->'items', '[]'::jsonb)) i), '[]'::jsonb),\r
+    'subtotal', o->'subtotal', 'shipping', o->'shipping', 'discount', o->'discount', 'total', o->'total', 'refunded', coalesce(o->'refunded', '0'::jsonb), 'code', o->'code',\r
+    'payment', o->'payment', 'fulfillment', o->'fulfillment', 'paymentMethod', o->'paymentMethod', 'codStatus', o->'codStatus',\r
+    'carrier', o->'carrier', 'tracking', o->'tracking', 'city', o->'city', 'department', o->'department', 'address', o->'address',\r
+    'name', coalesce(cust->>'name', o->'customer'->>'name', ''))\r
+$$;\r
+\r
+create or replace function public.order_status(p_slug text, p_number int, p_token text) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare s public.shops; o jsonb; cust jsonb;\r
+begin\r
+  if length(coalesce(p_token, '')) < 16 then return null; end if;\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then return null; end if;\r
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;\r
+  if o is null then return null; end if;\r
+  select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;\r
+  return public.nx_public_order(o, cust);\r
+end $$;\r
+\r
+-- "Buscar mi pedido": número + correo o celular con el que compró. Devuelve el enlace (número + token).\r
+create or replace function public.order_lookup(p_slug text, p_number int, p_contact text) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare s public.shops; o jsonb; cust jsonb; v text := lower(btrim(coalesce(p_contact, ''))); d text;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null or v = '' then return null; end if;\r
+  d := right(regexp_replace(v, '\\D', '', 'g'), 10);\r
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number limit 1;\r
+  if o is null or o->>'token' is null then return null; end if;\r
+  select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;\r
+  if (position('@' in v) > 0 and v in (lower(coalesce(o->'customer'->>'email', '')), lower(coalesce(cust->>'email', ''))))\r
+     or (length(d) >= 7 and d in (right(regexp_replace(coalesce(o->'customer'->>'phone', ''), '\\D', '', 'g'), 10), right(regexp_replace(coalesce(cust->>'phone', ''), '\\D', '', 'g'), 10))) then\r
+    return jsonb_build_object('number', o->'number', 'token', o->'token');\r
+  end if;\r
+  return null;\r
+end $$;\r
+\r
 -- Quién puede llamar qué.\r
 revoke execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),\r
-  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb),\r
-  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb) from public, anon;\r
+  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text), public.nx_public_order(jsonb, jsonb), public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb),\r
+  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) from public, anon;\r
 grant execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),\r
-  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb) to anon, authenticated;\r
+  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text) to anon, authenticated;\r
 grant execute on function public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb) to authenticated;\r
 grant execute on function public.nx_live(jsonb, timestamptz), public.nx_money(numeric), public.nx_phone(text), public.nx_same_person(jsonb, jsonb),\r
-  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb) to authenticated;\r
+  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) to authenticated;\r
 \r
 -- Pedidos en tiempo real para el panel del dueño.\r
 do $$ begin\r
