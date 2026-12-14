@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Printer, Download, Receipt } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
+import { toCsv, download } from './csv.js';
 import { Card, Field, Badge, Empty, Btn } from '../ui.jsx';
 
 import { UVT_2026, REGIMES, billingOf, invoiceNo, yearSales } from '../commerce/billing.js';
@@ -45,8 +46,7 @@ export function InvoiceList() {
   const csv = () => {
     const rows = [['Comprobante', 'Fecha', 'Cliente', 'Documento', 'Correo', 'Ciudad', 'Subtotal', 'Descuento', 'Envío', 'Reembolsado', 'Total', 'Pago', 'Estado del pago']]
       .concat(list.map(o => { const c = state.customers.find(x => x.id === o.customerId) || {}; return [invoiceNo(o, S), o.createdAt.slice(0, 10), c.name || '', c.doc || '', c.email || '', o.city || '', o.subtotal, o.discount || 0, o.shipping || 0, o.refunded || 0, o.total - (o.refunded || 0), o.paymentMethod || '', o.payment]; }));
-    const blob = new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `comprobantes-${month}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    download(`comprobantes-${month}.csv`, toCsv(rows));
   };
   const total = list.filter(o => o.payment === 'pagado').reduce((a, o) => a + o.total - (o.refunded || 0), 0);
   return (

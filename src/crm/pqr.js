@@ -26,6 +26,7 @@ export function addPqr(st, it, { untrusted = false } = {}) {
   const radicado = it.radicado || newRadicado();
   if (st.pqrs.some(x => x.radicado === radicado)) return null;
   const at = it.at ? new Date(it.at).toISOString() : new Date().toISOString();
+  const before = new Set(st.customers.map(x => x.id));
   const c = ensureContact(st, { name: String(it.name || 'Cliente').slice(0, 80), email: String(it.email || '').slice(0, 120), phone: String(it.phone || '').slice(0, 20), source: 'PQR', lead: false, untrusted });
   const due = addBusinessDaysCO(at, PQR_KINDS[kind].days).toISOString();
   const order = it.orderNumber ? st.orders.find(o => String(o.number) === String(it.orderNumber).replace(/\D/g, '')) : null;
@@ -34,7 +35,11 @@ export function addPqr(st, it, { untrusted = false } = {}) {
     message: String(it.message || '').slice(0, 2000), wants: String(it.wants || '').slice(0, 40), history: [{ at, by: 'cliente', text: 'Radicó la solicitud.' }] };
   st.pqrs.unshift(q);
   addTag(st, c.id, 'pqr');
-  if (kind === 'datos' && /borr|elimin|supri|no (me )?(escrib|envi|mand)/i.test(q.message)) { c.marketing = false; c.whatsappOk = false; }
+  // Pedido de borrar datos o no recibir mensajes: si el contacto es nuevo se aplica ya; si ya existía y el
+  // envío llegó sin verificar (tienda pública), el dueño confirma que es la misma persona antes de cambiarlo.
+  const optOut = kind === 'datos' && /borr|elimin|supri|no (me )?(escrib|envi|mand)/i.test(q.message);
+  if (optOut && (!untrusted || !before.has(c.id))) { c.marketing = false; c.whatsappOk = false; }
+  else if (optOut) q.history.push({ at, by: 'sistema', text: 'Pide dejar de recibir mensajes o borrar sus datos: confirma que es el titular y desactiva el marketing en su ficha.' });
   createTask(st, { kind: 'pqr', title: `⚖️ Responder ${PQR_KINDS[kind].label.toLowerCase()} ${radicado}`, contactId: c.id, pqrId: q.id, due });
   log(st, 'pqr_radicada', c.id, { radicado, tipo: PQR_KINDS[kind].label, pedido: q.orderNumber || undefined });
   return q;
