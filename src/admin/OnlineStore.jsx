@@ -3,10 +3,11 @@ import { Paintbrush, Plus, Copy, Trash2, Eye, Check, Code2 } from 'lucide-react'
 import { useStore, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import ThemeLibrary from './ThemeLibrary.jsx';
+import ProductTemplates from './ProductTemplates.jsx';
 import { SECTIONS, PAGE_TEMPLATES } from '../sections/registry.jsx';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Toggle, Soon } from '../ui.jsx';
 
-export const newSection = type => ({ id: uid('s'), type, hidden: false, settings: structuredClone(SECTIONS[type].defaults) });
+export const newSection = t => { const [type, over] = Array.isArray(t) ? t : [t, null]; return { id: uid('s'), type, hidden: false, settings: { ...structuredClone(SECTIONS[type].defaults), ...(over || {}) } }; };
 const slugify = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 export const isDirty = p => JSON.stringify(p.sections) !== JSON.stringify(p.published?.sections);
 
@@ -15,8 +16,9 @@ export default function OnlineStore({ sub }) {
   return (
     <div className="page">
       <PageHead title="Tienda online" actions={<><LinkBtn icon={Eye} href="#/tienda" target="_blank">Ver tienda</LinkBtn><LinkBtn variant="primary" icon={Paintbrush} href="#/editor/home">Personalizar</LinkBtn></>} />
-      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'plantillas', label: 'Plantillas de producto' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
       {tab === 'temas' && <ThemeLibrary />}
+      {tab === 'plantillas' && <ProductTemplates />}
       {tab === 'paginas' && <Pages />}
       {tab === 'preferencias' && <Prefs />}
     </div>
@@ -41,7 +43,7 @@ export function NewPageForm({ onDone }) {
       <Field label="Nombre de la página"><input className="input" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="Ej: Black Friday" /></Field>
       <div className="tpl-grid">{PAGE_TEMPLATES.map(t => (
         <button key={t.id} className={'tpl' + (tpl === t.id ? ' on' : '')} onClick={() => setTpl(t.id)}>
-          <div className="tpl-mini">{t.sections.map((s, i) => <i key={i} className={'mini-' + s} />)}</div>
+          <div className="tpl-mini">{t.sections.map((s, i) => <i key={i} className={'mini-' + (Array.isArray(s) ? s[0] : s)} />)}</div>
           <b>{t.name}</b><span className="muted sm">{t.sections.length} secciones</span>
         </button>
       ))}</div>

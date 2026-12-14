@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown, Image, BookOpen, Database } from 'lucide-react';
 import { useStore } from '../store.jsx';
+import { UploadImage } from '../editor/Editor.jsx';
 import { Card, PageHead, Tabs, Btn, Soon, Empty } from '../ui.jsx';
 
 export default function Content({ sub }) {
@@ -48,7 +49,7 @@ function Files() {
   const all = [...state.files.map(f => f.url), ...state.products.map(p => p.image).filter(Boolean)];
   return (
     <Card title="Biblioteca de archivos" actions={<div className="row"><input className="input" value={url} onChange={e => setUrl(e.target.value)} placeholder="Pega la URL de una imagen" /><Btn icon={Plus} onClick={add}>Agregar</Btn></div>}>
-      <p className="muted sm">Haz clic en una imagen para copiar su enlace. Subir archivos desde el equipo llega con el almacenamiento en la nube.</p>
+      <div className="row" style={{ gap: 8, marginBottom: 8 }}><UploadImage onDone={() => {}} label="Subir desde el equipo" /><span className="muted sm">Haz clic en una imagen para copiar su enlace. Se comprimen solas (WebP).</span></div>
       {all.length ? <div className="files">{[...new Set(all)].map(u => <button key={u} onClick={() => navigator.clipboard?.writeText(u)} title="Copiar enlace"><img src={u} alt="" /></button>)}</div> : <Empty icon={Image} title="Sin archivos" />}
     </Card>
   );

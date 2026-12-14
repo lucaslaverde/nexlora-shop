@@ -7,6 +7,7 @@ import { productTier, liveTierDiscounts, priceRange, totalStock, hasVariants } f
 import { GamePlayer } from '../games/GameHost.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { Stars } from '../storefront/StoreApps.jsx';
+import { MORE_SECTIONS } from './more.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
@@ -37,14 +38,14 @@ export function T({ k, path, as: Tag = 'span', className, placeholder, ...rest }
   );
 }
 
-function Btn({ k, linkKey, variant }) {
+export function Btn({ k, linkKey, variant }) {
   const sec = useContext(SecCtx);
   const { editing } = useContext(EditCtx);
   if (!sec.settings[k] && !editing) return null;
   return <a className={'sf-btn ' + (variant || '')} href={sec.settings[linkKey] || '#'}><T k={k} placeholder="Botón" /></a>;
 }
 
-function Img({ src, alt, className }) {
+export function Img({ src, alt, className }) {
   if (!src) return <div className={'sf-img-ph ' + (className || '')}>Imagen</div>;
   return <img className={className} src={src} alt={alt || ''} loading="lazy" />;
 }
@@ -616,8 +617,17 @@ export const SECTIONS = {
   },
 };
 
-// Plantillas de página completas: un clic y tienes la página armada.
+Object.assign(SECTIONS, MORE_SECTIONS);
+
+// Plantillas de página completas: un clic y tienes la página armada. Cada sección puede venir con
+// contenido propio: ['tipo', { ajustes }].
 export const PAGE_TEMPLATES = [
+  { id: 'about-team', name: 'Sobre nosotros con equipo', sections: ['header', ['hero', { eyebrow: 'Quiénes somos', title: 'Hacemos cosas que nos encantan', subtitle: 'Una marca pequeña, hecha con cuidado en Colombia.', button: 'Ver productos', link: '#/tienda/coleccion/todo', button2: '', height: 'medio' }], 'timeline', 'team', 'stats', 'testimonials', 'footer'] },
+  { id: 'contact-map', name: 'Contacto con mapa', sections: ['header', 'contact', ['faq', { title: 'Antes de escribirnos' }], 'footer'] },
+  { id: 'lookbook', name: 'Lookbook / galería', sections: ['header', 'slideshow', 'split-banners', 'gallery', 'featured', 'footer'] },
+  { id: 'black-friday', name: 'Black Friday / ofertas', sections: [['announcement', { text: 'BLACK FRIDAY · Solo por 72 horas' }], 'header', ['marquee', { text: 'Black Friday · Hasta -40 % · Envío gratis · Solo 72 horas' }], ['hero', { eyebrow: 'Black Friday', title: 'Las mejores ofertas del año', subtitle: 'Descuentos en toda la tienda. Hasta agotar existencias.', button: 'Ver ofertas', link: '#/tienda/coleccion/todo', button2: '', height: 'medio', _scheme: 'Esquema 3 (oscuro)' }], 'countdown', 'spotlight', 'featured', 'newsletter', 'footer'] },
+  { id: 'wholesale', name: 'Mayoristas / empresas', sections: ['header', ['hero', { eyebrow: 'Para empresas', title: 'Compra al por mayor', subtitle: 'Precios especiales desde 10 unidades, factura y despacho a todo el país.', button: 'Pedir cotización', link: '#/tienda/cotizar', button2: '', height: 'bajo' }], 'stats', 'comparison', 'form-embed', 'faq', 'footer'] },
+  { id: 'home-blog', name: 'Inicio con blog', sections: ['announcement', 'header', 'slideshow', 'featured', 'split-banners', 'blog-posts', 'newsletter', 'footer'] },
   { id: 'launch', name: 'Lanzamiento con preventa', sections: ['announcement', 'header', 'hero', 'tier-promo', 'pyramid', 'steps', 'featured', 'faq-cats', 'footer'] },
   { id: 'blank', name: 'En blanco', sections: ['header', 'rich-text', 'footer'] },
   { id: 'landing', name: 'Landing de producto', sections: ['announcement', 'header', 'hero', 'features', 'featured', 'testimonials', 'faq', 'cta', 'footer'] },

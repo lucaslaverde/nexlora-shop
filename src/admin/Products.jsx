@@ -229,6 +229,10 @@ function ProductEdit({ id }) {
         <div className="stack">
           {!isNew && <WaitList productIds={[p.id]} title="Esperan que vuelva" compact />}
           <Card title="Estado"><select className="input" value={p.status} onChange={e => set('status', e.target.value)}><option value="activo">Activo</option><option value="borrador">Borrador</option><option value="archivado">Archivado</option></select></Card>
+          <Card title="Plantilla de la página">
+            <select className="input" value={p.template || 'default'} onChange={e => set('template', e.target.value === 'default' ? undefined : e.target.value)} aria-label="Plantilla">{(state.productTemplates?.length ? state.productTemplates : [{ id: 'default', name: 'Predeterminada' }]).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+            <a className="link sm" href="#/tienda-online/plantillas">Editar plantillas →</a>
+          </Card>
           <Card title="Organización">
             <Field label="Colección"><Combo value={p.collection} options={state.collections.map(c => ({ value: c.id, label: c.title }))} onChange={v => set('collection', v)} placeholder="Buscar o crear colección" ariaLabel="Colección"
               onCreate={title => { let id = slugify(title) || uid('c'); if (state.collections.some(c => c.id === id)) id += '-' + uid('').slice(-4); mutate(st => { st.collections.push({ id, title, description: '', image: p.image || '' }); }); return id; }} /></Field>

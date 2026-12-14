@@ -377,6 +377,9 @@ html.nx-scrolled .sf-glass .sec-header .sf-header { background-color: rgba(255,2
 @media (max-width: 760px) {
   .sf-glass .gm-teaser, .sf-glass .ch-bubble, .sf-glass .sf-social { bottom: 92px !important; }
   .sf-glass .sf-preview-bar { bottom: 146px !important; }
+  .sf:has(.sf-mbar) .ch-bubble, .sf:has(.sf-mbar) .gm-teaser { bottom: 164px !important; }
+  .sf:not(.sf-glass):has(.sf-mbar) .ch-bubble, .sf:not(.sf-glass):has(.sf-mbar) .gm-teaser { bottom: 84px !important; }
+  .sf:has(.sf-mbar) .sf-preview-bar { bottom: 218px !important; }
   .sf-filters, .sf-glass .sf-filters, html.nx-scrolled .sf-glass .sf-filters { position: relative; top: 0; }
   .sf-filters .sf-filters-end { order: 3; }
   .sf-filters .sf-chips { order: 2; }

@@ -3,6 +3,7 @@ import { ArrowLeft, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, GripVe
 import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, themeAttrs, sectionSettings } from '../sections/registry.jsx';
 import ThemePanel from './ThemePanel.jsx';
+import { storeImage } from '../admin/media.js';
 import { useThemeFonts } from '../theme/fonts.js';
 import { scanCode, ScanReport, CodeFrame, CODE_VARS } from '../community/code.jsx';
 import { AbPanel, SchedulePop, AuditPanel } from './panels.jsx';
@@ -271,6 +272,21 @@ function AddSection({ onPick, close }) {
   );
 }
 
+// Subir una foto desde el computador o el celular: se comprime y queda también en Contenido → Archivos.
+export function UploadImage({ onDone, label = 'Subir imagen' }) {
+  const { mutate, server } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const pick = async file => {
+    if (!file) return;
+    setBusy(true); setErr('');
+    try { const url = await storeImage(file, server); mutate(st => { st.files ||= []; st.files.unshift({ url, at: new Date().toISOString(), name: file.name }); }); onDone(url); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return <label className={'btn sm upload-btn' + (busy ? ' busy' : '')}>{busy ? 'Subiendo…' : '⬆ ' + label}<input type="file" accept="image/*" hidden onChange={e => pick(e.target.files[0])} />{err && <small className="ai-err">{err}</small>}</label>;
+}
+
 export function FieldInput({ f, value, onChange }) {
   const { state } = useStore();
   const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -285,6 +301,7 @@ export function FieldInput({ f, value, onChange }) {
     case 'range': return <div className="row range"><input type="range" min={f.min} max={f.max} value={value ?? f.min} onChange={e => onChange(Number(e.target.value))} /><b>{value ?? '—'}</b></div>;
     case 'toggle': return <Toggle checked={!!value} onChange={onChange} />;
     case 'datetime': return <input className="input" type="datetime-local" value={value || ''} onChange={e => onChange(e.target.value)} />;
+    case 'product': return <select className="input" value={value || ''} onChange={e => onChange(e.target.value)}><option value="">Elige un producto</option>{state.products.filter(p => p.status === 'activo').map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>;
     case 'collection': return <select className="input" value={value} onChange={e => onChange(e.target.value)}><option value="todas">Todas</option>{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>;
     case 'link': {
       const links = [['#/tienda', 'Inicio'], ...state.collections.map(c => ['#/tienda/coleccion/' + c.id, 'Colección: ' + c.title]), ...state.pages.filter(p => p.slug).map(p => ['#/tienda/p/' + p.slug, 'Página: ' + p.title]), ...state.products.map(p => ['#/tienda/producto/' + p.slug, 'Producto: ' + p.title])];
@@ -292,7 +309,7 @@ export function FieldInput({ f, value, onChange }) {
     }
     case 'image': {
       const imgs = [...new Set([...state.files.map(x => x.url), ...state.products.map(p => p.image)])].slice(0, 8);
-      return <div className="img-field">{value ? <img src={value} alt="" /> : <div className="img-ph">Sin imagen</div>}<input className="input" value={value || ''} placeholder="URL de la imagen" onChange={e => onChange(e.target.value)} /><div className="img-pick">{imgs.map(u => <button key={u} onClick={() => onChange(u)}><img src={u} alt="" /></button>)}</div></div>;
+      return <div className="img-field">{value ? <img src={value} alt="" /> : <div className="img-ph">Sin imagen</div>}<UploadImage onDone={onChange} /><input className="input" value={value || ''} placeholder="URL de la imagen" onChange={e => onChange(e.target.value)} /><div className="img-pick">{imgs.map(u => <button key={u} onClick={() => onChange(u)}><img src={u} alt="" /></button>)}</div></div>;
     }
     case 'code': return <textarea className="input code" rows={8} spellCheck={false} value={value || ''} onChange={e => onChange(e.target.value)} />;
     case 'form': return <><select className="input" value={value || ''} onChange={e => onChange(e.target.value)}>{(state.forms || []).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><a className="link sm" href="#/apps/formularios" target="_blank" rel="noreferrer">Editar formularios →</a></>;
