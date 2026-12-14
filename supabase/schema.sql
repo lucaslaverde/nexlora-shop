@@ -913,7 +913,7 @@ end $$;
 -- luego timestamp y luego el secreto. Devuelve ok=true también cuando se ignora (Wompi no reintenta).
 create or replace function public.wompi_event(p_slug text, p_body jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; st text; cents bigint; nm text;
+declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; prev_ts bigint; ts bigint; st text; cents bigint; nm text;
 begin
   select * into s from public.shops where slug = lower(coalesce(p_slug, ''));
   if s.id is null then return jsonb_build_object('ok', false, 'why', 'tienda'); end if;
@@ -938,10 +938,16 @@ begin
   if coalesce(tx->>'currency', '') <> 'COP' or coalesce(tx->>'id', '') = '' then return jsonb_build_object('ok', false, 'why', 'transacción'); end if;
   st := upper(coalesce(tx->>'status', ''));
   cents := coalesce((tx->>'amount_in_cents')::bigint, 0);
-  select y.status into prev from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id';
+  ts := coalesce(nullif(p_body->>'timestamp', '')::bigint, 0);
+  select y.status, coalesce((y.data->>'ts')::bigint, 0) into prev, prev_ts from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id' for update;
+  -- Wompi reintenta hasta 24 h después: un aviso viejo (o repetido) no puede deshacer uno más nuevo,
+  -- y anulado, rechazado y error son finales (un pago anulado no vuelve a quedar aprobado).
+  if prev is not null and (ts <= prev_ts or prev in ('VOIDED', 'DECLINED', 'ERROR')) then
+    return jsonb_build_object('ok', true, 'ignored', true, 'why', 'aviso viejo o pago ya cerrado', 'status', prev);
+  end if;
   insert into public.payments (shop_id, tx_id, order_id, reference, status, amount_in_cents, method, env, data)
     values (s.id, tx->>'id', oid, tx->>'reference', st, cents, coalesce(tx->>'payment_method_type', ''), p_body->>'environment',
-      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at'))
+      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at', 'ts', ts))
     on conflict (shop_id, tx_id) do update set status = excluded.status, amount_in_cents = excluded.amount_in_cents, method = excluded.method,
       data = excluded.data, updated_at = now();
   -- Al panel solo llega lo que cambia la plata: un pago aprobado o un aprobado que luego se anuló.

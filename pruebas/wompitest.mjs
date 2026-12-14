@@ -124,6 +124,14 @@ ok(/ya está pagado/.test(await err(() => checkout(o.number, o.token)) || ''), '
 const voided = await event(evt(tx('VOIDED', { n: 2, id: '15113-APPROVED-2' })));
 ok(voided.status === 'VOIDED' && (await inbox()).some(x => x.status === 'VOIDED' && x.txId === '15113-APPROVED-2'), 'si Wompi anula un pago aprobado, el panel se entera');
 
+// Reintentos fuera de orden: el aviso viejo de «aprobado» llega después del de «anulado».
+const ib1 = (await inbox()).length;
+const late = await event(approved);
+ok(late.ignored && late.status === 'VOIDED' && (await status(o.number, o.token)).payment === 'pendiente' && (await inbox()).length === ib1, 'un aviso viejo de «aprobado» que llega tarde no revive un pago anulado');
+const re = evt(tx('APPROVED', { n: 2, id: '15113-APPROVED-2' }));
+ok((await event(re)).ignored, 'un pago anulado es final: ni un aviso nuevo de «aprobado» lo cambia');
+const pend = evt(tx('PENDING', { n: 7 })); const ok7 = evt(tx('APPROVED', { n: 7, id: '15113-PENDING-7' }));
+ok((await event(ok7)).status === 'APPROVED' && (await event(pend)).ignored, 'si «pendiente» llega después de «aprobado», se ignora (va por la hora del aviso)');
 ok((await event({ ...evt(tx('APPROVED', { n: 3 })), event: 'nequi_token.updated' })).ignored, 'otros eventos se ignoran sin error');
 const other = evt({ ...tx('APPROVED', { n: 4 }), reference: 'o_noexiste123-1' });
 ok((await event(other)).ignored, 'una referencia que no es de esta tienda se ignora');
