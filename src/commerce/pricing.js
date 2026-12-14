@@ -35,7 +35,7 @@ export function shippingQuote(state, department, subtotalAfterDiscounts, method 
   if (method === 'recoger' && sh.pickup?.enabled) return { price: 0, label: sh.pickup.name, days: 'Listo en 24 h', zone: null };
   const zone = sh.zones.find(z => z.departments.includes(department));
   const base = zone ? zone.price : sh.restPrice;
-  const free = sh.freeFrom && subtotalAfterDiscounts >= sh.freeFrom;
+  const free = !!(sh.freeFrom && subtotalAfterDiscounts >= sh.freeFrom && !zone?.noFree);
   return { price: free ? 0 : base, base, free, label: zone ? zone.name : 'Resto del país', days: zone ? zone.days : sh.restDays, zone, carrier: (zone ? zone.carrier : sh.restCarrier) || '' };
 }
 

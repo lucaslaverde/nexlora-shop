@@ -47,8 +47,8 @@ const fromMW = e => {
   const multi = e.colors.length > 1;
   return P({
     id, title: e.title, slug: e.slug, price, collection: e.col, type: e.type, tags: e.tags, image: e.imgs[0], extra: e.imgs.slice(1),
-    description: e.desc + `\n\nSe imprime bajo pedido en ${e.material === 'PETG' ? 'PETG (resiste agua y sol)' : 'PLA'} y sale en 2 a 4 días hábiles.${multi ? ' Elige el color abajo.' : ''}`,
-    specs: [['Material', e.material], ['Peso aprox.', `${e.grams} g`], ['Impresión', `${String(e.hours).replace('.', ',')} h`], ['Entrega', 'Bajo pedido · 2 a 4 días hábiles']],
+    description: e.desc + `\n\nSe imprime bajo pedido en ${e.material === 'PETG' ? 'PETG (resiste agua y sol)' : 'PLA'}. Abajo ves la fecha estimada de entrega según los pedidos que tenemos en cola.${multi ? ' Elige el color abajo.' : ''}`,
+    specs: [['Material', e.material], ['Peso aprox.', `${e.grams} g`], ['Impresión', `${String(e.hours).replace('.', ',')} h`], ['Entrega', 'Se imprime al comprar']],
     credit: { author: e.author, url: e.url, license: e.license === 'CC0' ? 'CC0 (dominio público)' : 'CC ' + e.license, source: 'MakerWorld' },
     sku: 'N3D-' + e.mw, stock: 25, print, mw: e.mw,
     ...(multi ? { options: [{ name: 'Color', values: e.colors }], variants: byColor('m' + e.mw, price, e.colors, 25) } : { tags: [...e.tags, e.colors[0].toLowerCase()] }),
@@ -75,7 +75,7 @@ export function print3dState(base) {
   // Envíos desde Medellín. Tarifas ESTIMADAS de un paquete de hasta 1 kg (lo normal en impresión 3D):
   // actualízalas con tu cotización real de envia.com. Al cliente se le cobra tarifa + $2.000 de manejo.
   const Z = (id, name, departments, carrier, carrierCost, days) => ({ id, name, departments, carrier, carrierCost, price: carrierCost + 2000, days });
-  st.settings.shipping = { mode: 'departamento', freeFrom: 150000, cutoffHour: 14, handling: 2000,
+  st.settings.shipping = { mode: 'departamento', freeFrom: 80000, cutoffHour: 14, handling: 2000,
     zones: [
       Z('z-ant', 'Antioquia', ['Antioquia'], 'Interrapidísimo', 9500, '1-2 días hábiles'),
       Z('z-bog', 'Bogotá y Cundinamarca', ['Bogotá D.C.', 'Cundinamarca'], 'Coordinadora', 12500, '2-3 días hábiles'),
@@ -83,7 +83,7 @@ export function print3dState(base) {
       Z('z-cen', 'Centro y Santanderes', ['Boyacá', 'Tolima', 'Huila', 'Santander', 'Norte de Santander', 'Meta', 'Casanare'], 'Servientrega', 14000, '2-4 días hábiles'),
       Z('z-car', 'Costa Caribe', ['Atlántico', 'Bolívar', 'Magdalena', 'Córdoba', 'Sucre', 'Cesar', 'La Guajira'], 'Servientrega', 15500, '3-4 días hábiles'),
       Z('z-sur', 'Pacífico y sur', ['Cauca', 'Nariño', 'Chocó', 'Putumayo', 'Caquetá', 'Arauca'], 'Interrapidísimo', 19500, '4-6 días hábiles'),
-      Z('z-rem', 'Zonas remotas', ['San Andrés y Providencia', 'Amazonas', 'Vaupés', 'Guainía', 'Vichada', 'Guaviare'], 'Servientrega', 38000, '6-10 días hábiles'),
+      { ...Z('z-rem', 'Zonas remotas', ['San Andrés y Providencia', 'Amazonas', 'Vaupés', 'Guainía', 'Vichada', 'Guaviare'], 'Servientrega', 38000, '6-10 días hábiles'), noFree: true },
     ],
     restCarrier: 'Servientrega', restCarrierCost: 16000, restPrice: 18000, restDays: '3-5 días hábiles',
     pickup: { enabled: true, name: 'Recoger en el taller (Medellín)' } };
@@ -114,7 +114,7 @@ export function print3dState(base) {
     ...(st.pipelines || []).filter(p => p.id !== 'cotiz'),
   ];
   st.settings.assistant = { ...(st.settings.assistant || {}), name: 'Nexi', greeting: '¡Hola! Soy Nexi 🧩 ¿Buscas algo del catálogo o quieres imprimir una idea tuya?',
-    rules: ['Buscar SIEMPRE en el catálogo antes de responder.', 'Si la persona quiere algo a medida, mandarla al cotizador (#/tienda/cotizar) y pedir foto o enlace del modelo y medidas.', 'Explicar que el PLA no es para calor ni sol directo; para exteriores o agua se usa PETG.', 'Tiempos: catálogo 2 a 4 días hábiles; a medida 5 a 7 días; express 48 horas con recargo.', 'Nunca inventar precios de piezas a medida: dar el rango del cotizador y decir que se confirma al revisar el modelo.'] };
+    rules: ['Buscar SIEMPRE en el catálogo antes de responder.', 'Si la persona quiere algo a medida, mandarla al cotizador (#/tienda/cotizar) y pedir foto o enlace del modelo y medidas.', 'Explicar que el PLA no es para calor ni sol directo; para exteriores o agua se usa PETG.', 'Tiempos: lo del catálogo se imprime al comprar y la fecha exacta sale en la ficha y en el checkout (depende de la cola); a medida 5 a 7 días; express 48 horas con recargo.', 'Nunca inventar precios de piezas a medida: dar el rango del cotizador y decir que se confirma al revisar el modelo.'] };
   st.templates = (st.templates || []).map(t => ({ ...t, image: undefined, body: {
     bienvenida_primera_compra: 'Hola {{nombre}} 🧩 Gracias por escribirnos. Tu primera compra tiene 10 % con el código {{codigo}}. Válido 7 días.',
     pedir_resena: '{{nombre}}, ¿cómo quedó tu impresión? Mándanos una foto y te regalamos envío gratis en la próxima.',
@@ -127,7 +127,7 @@ export function print3dState(base) {
   (st.forms || []).forEach(f => { f.stats = { views: 0, submits: 0, closes: 0 }; });
   st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Hogar', link: '#/tienda/coleccion/hogar' }, { label: 'Lámparas', link: '#/tienda/coleccion/lamparas' }, { label: 'Figuras', link: '#/tienda/coleccion/figuras' }, { label: 'Fidgets', link: '#/tienda/coleccion/fidgets' }, { label: 'Navidad', link: '#/tienda/coleccion/navidad' }, { label: 'Todo', link: '#/tienda/coleccion/todo' }, { label: 'Cotiza tu idea', link: '#/tienda/cotizar' }] }];
   const homeSecs = [
-    s('announcement', { text: 'Envío gratis desde $150.000 · Imprimimos tu idea: cotiza en 1 minuto', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
+    s('announcement', { text: 'Envío gratis desde $80.000 · Imprimimos tu idea: cotiza en 1 minuto', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
     s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }),
     s('hero', { eyebrow: 'Impresión 3D en Colombia', title: 'Lo imaginas, lo imprimimos', subtitle: 'Decoración, lámparas, regalos y piezas a medida impresas capa por capa. Elige del catálogo o cotiza tu propia idea en un minuto.', button: 'Ver catálogo', link: '#/tienda/coleccion/todo', button2: 'Cotizar mi idea', link2: '#/tienda/cotizar', image: I('hero', 1800, 1100), align: 'centro', height: 'alto', overlay: 45 }),
     s('collection-tiles', { title: 'Compra por categoría', items: ['figuras', 'hogar', 'fidgets', 'navidad', 'lamparas', 'escritorio'].map(id => { const c = st.collections.find(x => x.id === id); return { title: c.title, image: c.image, link: '#/tienda/coleccion/' + id }; }) }),
@@ -137,7 +137,7 @@ export function print3dState(base) {
     s('image-text', { image: I('mano', 1200, 900), title: 'Hecho por nosotros, pieza por pieza', text: 'No revendemos: cada pieza sale de nuestra impresora. Por eso podemos hacerla en tu color, a tu tamaño y con tu nombre.', button: 'Cotizar mi idea', link: '#/tienda/cotizar', side: 'izquierda' }),
     s('features', { title: '¿Por qué Nexlora 3D?', items: [{ icon: '🎨', title: 'En tu color', text: 'Más de 8 colores y acabado seda dorado o cobre.' }, { icon: '📐', title: 'A tu medida', text: 'Escalamos cualquier diseño al tamaño que necesitas.' }, { icon: '🌱', title: 'PLA de maíz', text: 'Material de origen vegetal para decoración y regalos.' }] }),
     s('faq', { title: 'Preguntas frecuentes', items: [
-      { q: '¿Cuánto se demora mi pedido?', a: 'Lo del catálogo sale en 2 a 4 días hábiles. Las piezas a medida tardan 5 a 7 días; también hay express en 48 horas con recargo.' },
+      { q: '¿Cuánto se demora mi pedido?', a: 'Lo del catálogo se imprime cuando lo pides: en la ficha del producto y en el checkout ves la fecha exacta, que depende de cuántos pedidos tengamos en cola. Las piezas a medida tardan 5 a 7 días; también hay express en 48 horas con recargo.' },
       { q: '¿Qué material usan?', a: 'PLA para decoración y regalos, PETG para piezas que van al sol, al agua o que deben aguantar golpes, y TPU para piezas flexibles.' },
       { q: '¿Puedo mandar mi propio diseño?', a: 'Sí: envía el archivo STL o 3MF, o el enlace de Printables, Thingiverse o MakerWorld. Si no tienes archivo, lo diseñamos a partir de fotos y medidas.' },
       { q: '¿Las piezas aguantan calor?', a: 'El PLA se deforma por encima de 55 °C (por ejemplo, dentro de un carro al sol). Para eso usamos PETG.' },
@@ -156,10 +156,10 @@ export function print3dState(base) {
   const page = (id, title, slug, secs, seo) => ({ id, title, slug, kind: id === 'home' ? 'inicio' : 'pagina', seo, sections: secs, published: { sections: structuredClone(secs), at: new Date().toISOString() }, versions: [] });
 
   // Páginas legales (Colombia). Completa razón social, NIT y dirección antes de vender.
-  const legal = (id, title, slug, text, desc) => page(id, title, slug, [s('announcement', { text: 'Envío gratis desde $150.000', dynamic: true }), s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }), s('rich-text', { title, text, align: 'izquierda' }), s('footer', footerCfg)], { title: title + ' — Nexlora 3D', description: desc });
-  const ENV = `Despachamos desde Medellín de lunes a viernes. Lo que pidas antes de las 2:00 p. m. de un producto en existencia sale el mismo día; lo que imprimimos bajo pedido sale en 2 a 4 días hábiles.
+  const legal = (id, title, slug, text, desc) => page(id, title, slug, [s('announcement', { text: 'Envío gratis desde $80.000', dynamic: true }), s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }), s('rich-text', { title, text, align: 'izquierda' }), s('footer', footerCfg)], { title: title + ' — Nexlora 3D', description: desc });
+  const ENV = `Despachamos desde Medellín de lunes a viernes. Lo que pidas antes de las 2:00 p. m. de un producto en existencia sale el mismo día; lo que imprimimos bajo pedido sale cuando termina de imprimirse: la fecha estimada aparece en cada producto y en el checkout.
 
-Tarifas: el valor del envío depende del departamento y lo ves exacto en el checkout antes de pagar. Es gratis en compras desde $150.000. También puedes recoger en nuestro taller en Medellín sin costo.
+Tarifas: el valor del envío depende del departamento y lo ves exacto en el checkout antes de pagar. Es gratis en compras desde $80.000 (menos en zonas remotas: San Andrés, Amazonas y Orinoquía). También puedes recoger en nuestro taller en Medellín sin costo.
 
 Transportadoras: trabajamos con Interrapidísimo, Coordinadora y Servientrega según tu ciudad. Te enviamos el número de guía por WhatsApp y puedes seguir tu pedido en «Mis pedidos».
 

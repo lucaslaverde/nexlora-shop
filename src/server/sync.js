@@ -42,12 +42,15 @@ const sold = (st, pid) => st.orders.filter(o => o.payment === 'pagado' || o.codS
 const totalOf = p => (p.variants?.length ? p.variants.reduce((a, v) => a + (v.stock || 0), 0) : p.stock || 0);
 
 export function publicDoc(st) {
-  const { profit, ...settings } = st.settings;
+  // `notify` (tema privado de avisos) y la rentabilidad nunca salen al público.
+  const { profit, notify, ...settings } = st.settings;
+  // Con «solo piezas probadas», la tienda no muestra lo que aún no has impreso tú.
+  const shown = p => p.status === 'activo' && !(settings.print3d?.onlyTested && p.print && p.physical !== false && !p.tested);
   const recent = st.orders.filter(o => o.payment === 'pagado' && Date.now() - new Date(o.createdAt) <= 30 * 864e5).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
   return {
     settings, theme: st.theme, menus: st.menus, collections: st.collections, blog: st.blog || [], files: st.files || [],
     pages: st.pages.filter(p => p.published).map(p => ({ ...p, sections: p.published.sections, versions: [], scheduled: undefined, draftAb: undefined })),
-    products: st.products.filter(p => p.status === 'activo').map(({ cost, supplierId, ...p }) => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
+    products: st.products.filter(shown).map(({ cost, supplierId, ...p }) => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
     // Escalonados y promociones automáticas son públicos (la tienda los muestra); los códigos no.
     discounts: [...st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
       ...st.discounts.filter(d => d.auto && d.type !== 'escalonado').map(({ code, contactId, ...d }) => d)],
@@ -62,11 +65,12 @@ export function publicDoc(st) {
 }
 
 // Estado de la tienda pública a partir de lo publicado (lo demás queda vacío).
-export function publicState(base, data, stock) {
+export function publicState(base, data, stock, queue) {
   const st = structuredClone(base);
   for (const k of Object.keys(st)) if (Array.isArray(st[k])) st[k] = [];
   Object.assign(st, structuredClone(data));
   st.abStats = {};
+  st.printQueue = Number(queue) || 0;
   return applyStock(st, stock || {});
 }
 

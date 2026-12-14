@@ -160,7 +160,7 @@ export function StoreProvider({ children }) {
       rpc('get_storefront', { p_slug: publicSlug() }).then(r => {
         if (off) return;
         if (!r?.data) return setSrv(x => ({ ...x, status: 'notfound' }));
-        setState(publicState(initialState(), r.data, r.stock));
+        setState(publicState(initialState(), r.data, r.stock, r.queue));
         setSrv(x => ({ ...x, status: 'ready', shop: r.shop }));
       }).catch(e => !off && setSrv(x => ({ ...x, status: 'error', error: e.message })));
     }

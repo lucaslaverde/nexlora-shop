@@ -82,6 +82,7 @@ function ProductList() {
     { key: 'price', label: 'Precio', range: true, get: p => p.price, fmt: x => money(x, S), presets: () => [{ label: `Hasta ${money(t1, S)}`, hi: t1 }, { label: `${money(t1, S)} – ${money(t2, S)}`, lo: t1, hi: t2 }, { label: `Más de ${money(t2, S)}`, lo: t2 }] },
     { key: 'margin', label: 'Margen', range: true, unit: '%', get: margin, fmt: x => x + '%', presets: () => [{ label: 'Bajo (menos de 40%)', hi: 39 }, { label: 'Medio (40 a 60%)', lo: 40, hi: 60 }, { label: 'Alto (más de 60%)', lo: 61 }] },
     { key: 'qty', label: 'Unidades en stock', range: true, get: p => totalStock(p), fmt: x => x + ' u.' },
+    ...(S.print3d ? [{ key: 'tested', label: 'Impresión', single: true, options: () => [{ value: 'si', label: 'Ya la probé' }, { value: 'no', label: 'Sin probar' }], test: (p, v) => v.includes(p.tested ? 'si' : 'no') }] : []),
     { key: 'variants', label: 'Variantes', single: true, options: () => [{ value: 'si', label: 'Con variantes' }, { value: 'no', label: 'Sin variantes' }], test: (p, v) => v.includes(hasVariants(p) ? 'si' : 'no') },
   ];
   const sorts = [
@@ -98,6 +99,7 @@ function ProductList() {
     { id: 'stock-bajo', label: 'Stock bajo', applied: { stock: ['bajo'] } },
     { id: 'agotados', label: 'Agotados', applied: { stock: ['agotado'] } },
     { id: 'archivados', label: 'Archivados', applied: { status: ['archivado'] } },
+    ...(S.print3d ? [{ id: 'sin-probar', label: 'Sin probar', applied: { tested: ['no'] } }] : []),
   ];
   const v0 = new URLSearchParams(location.hash.split('?')[1] || '').get('vista');
   return (

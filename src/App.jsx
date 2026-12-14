@@ -107,7 +107,7 @@ function AdminShell({ path }) {
     <div className="shell">
       <header className="topbar">
         <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menú">☰</button>
-        <a href="#/" className="brand"><span className="brand-mark">N</span>Nexlora <b>Shop</b></a>
+        <a href="#/" className="brand"><img className="brand-mark" src="brand/nexlora-shop-icon.svg" alt="" />Nexlora <b>Shop</b></a>
         <GlobalSearch />
         <div className="row top-actions">
           <a className="icon-btn" href="#/tienda" target="_blank" rel="noreferrer" title="Ver tienda"><ExternalLink size={18} /></a>

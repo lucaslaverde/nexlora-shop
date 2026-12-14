@@ -57,7 +57,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; line-height:
 .topbar .icon-btn { color: #d8d8e4; } .topbar .icon-btn:hover { background: #23232d; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; min-width: 200px; }
 .brand b { color: #a693ff; }
-.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #7c5cff, #2dd4bf); display: grid; place-items: center; font-weight: 700; }
+.brand-mark { width: 28px; height: 28px; border-radius: 8px; display: block; flex: none; object-fit: contain; }
 .burger { display: none; background: none; border: 0; color: #fff; font-size: 20px; cursor: pointer; }
 .search { position: relative; flex: 1; max-width: 560px; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border-radius: 10px; background: #23232d; color: #9a9aab; }
 .search input { flex: 1; background: none; border: 0; color: #fff; font: 13.5px Inter, sans-serif; outline: none; min-width: 0; }

@@ -4,8 +4,8 @@
 import React, { useState } from 'react';
 import { Printer, Settings2 } from 'lucide-react';
 import { useStore, money } from '../store.jsx';
-import { Card, Field, Btn } from '../ui.jsx';
-import { MATERIALS, printCost, suggestPrice, cfg } from '../commerce/print3d.js';
+import { Card, Field, Btn, Toggle } from '../ui.jsx';
+import { MATERIALS, printCost, suggestPrice, cfg, queueHours, workshopDays } from '../commerce/print3d.js';
 
 export default function PrintCost({ p, setP }) {
   const { state, mutate } = useStore();
@@ -27,6 +27,10 @@ export default function PrintCost({ p, setP }) {
         <Field label="Material"><select className="input" value={pr.material} onChange={e => setPr('material', e.target.value)}>{Object.keys(MATERIALS).map(m => <option key={m}>{m}</option>)}</select></Field>
         <Field label="Gramos (del laminador)"><input className="input" type="number" min="0" value={pr.grams} onChange={e => setPr('grams', e.target.value)} placeholder="80" /></Field>
         <Field label="Horas de impresión" hint={pr.hours === '' ? `Si lo dejas vacío: ~${cost.hours} h` : null}><input className="input" type="number" min="0" step="0.5" value={pr.hours} onChange={e => setPr('hours', e.target.value)} placeholder="auto" /></Field>
+      </div>
+      <div className="row between setting-row" style={{ marginBottom: 10 }}>
+        <div><b>Ya la imprimí y quedó bien</b><p className="muted sm">{p.tested ? 'Probada en tu impresora.' : c.onlyTested ? 'No se ve en la tienda hasta que la pruebes.' : 'Sin probar: imprímela antes de vender muchas.'}</p></div>
+        <Toggle checked={!!p.tested} onChange={v => setP({ ...p, tested: v })} />
       </div>
       <Field label="Acabado y empaque (mano de obra)" hint={`Vacío = ${money(c.laborMin, S)} (mínimo del taller). Súbelo si lleva pintura, bombillo o ensamble.`}><input className="input" type="number" min="0" value={pr.labor} onChange={e => setPr('labor', e.target.value)} placeholder={String(c.laborMin)} /></Field>
       <div className="pc-break">
@@ -61,6 +65,13 @@ export default function PrintCost({ p, setP }) {
             <Field label="Pedido mínimo a medida"><input className="input" type="number" value={c.minOrder} onChange={e => setCfg('minOrder', e.target.value)} /></Field>
             <Field label="Gramos por hora (velocidad)"><input className="input" type="number" value={c.gramsPerHour} onChange={e => setCfg('gramsPerHour', e.target.value)} /></Field>
           </div>
+          <p className="muted sm" style={{ margin: '12px 0 8px' }}><b>Capacidad.</b> La tienda calcula la fecha de entrega con lo que falta por imprimir. Hoy tienes <b>{Math.round(queueHours(state) * 10) / 10} h</b> en cola: un pedido nuevo sale del taller en <b>{workshopDays(state)} {workshopDays(state) === 1 ? 'día hábil' : 'días hábiles'}</b>.</p>
+          <div className="grid-4">
+            <Field label="Impresoras"><input className="input" type="number" min="1" value={c.printers} onChange={e => setCfg('printers', e.target.value)} /></Field>
+            <Field label="Horas al día por impresora"><input className="input" type="number" min="1" max="24" value={c.hoursPerDay} onChange={e => setCfg('hoursPerDay', e.target.value)} /></Field>
+            <Field label="Días extra de acabado"><input className="input" type="number" min="0" value={c.finishDays} onChange={e => setCfg('finishDays', e.target.value)} /></Field>
+          </div>
+          <div className="row between setting-row"><div><b>Mostrar solo piezas probadas</b><p className="muted sm">{state.products.filter(x => x.print && x.physical !== false && x.tested).length} de {state.products.filter(x => x.print && x.physical !== false).length} piezas probadas. Las demás se esconden de la tienda hasta que marques «Ya la imprimí».</p></div><Toggle checked={!!c.onlyTested} onChange={v => mutate(st => { st.settings.print3d = { ...cfg(st.settings), onlyTested: v }; })} /></div>
         </div>
       )}
     </Card>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database } from 'lucide-react';
 import ServerSettings from '../server/ServerSettings.jsx';
+import NotifySettings from './NotifySettings.jsx';
 import { IaSettings } from '../ai/IaSettings.jsx';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { useStore, money } from '../store.jsx';
@@ -106,6 +107,7 @@ export default function SettingsPage({ tab }) {
                   <button className="icon-btn" onClick={() => setSh(x => { x.zones.splice(i, 1); })} aria-label="Quitar zona"><Trash2 size={15} /></button>
                 </div>
                 <div className="chips" style={{ margin: '6px 0 0' }}>{DEPARTAMENTOS.filter(d => z.departments.includes(d) || !used.has(d)).map(d => <button key={d} className={z.departments.includes(d) ? 'on' : ''} onClick={() => setSh(x => { const zz = x.zones[i]; zz.departments = zz.departments.includes(d) ? zz.departments.filter(y => y !== d) : [...zz.departments, d]; })}>{d}</button>)}</div>
+                {sh.freeFrom > 0 && <label className="row muted sm" style={{ gap: 6, marginTop: 6 }}><input type="checkbox" checked={!!z.noFree} onChange={e => setSh(x => { x.zones[i].noFree = e.target.checked; })} /> Sin envío gratis en esta zona (el envío cuesta demasiado)</label>}
               </div>
             ))}
             <div className="grid-3" style={{ marginTop: 12 }}>
@@ -180,7 +182,7 @@ export default function SettingsPage({ tab }) {
     ); break;
     case 'dominios': body = <Card title="Dominios"><p className="muted">Dirección actual: la de GitHub Pages de esta prueba.</p><Soon icon={Globe} title="Conectar o comprar un dominio" text="tutienda.com con certificado SSL automático." /></Card>; break;
     case 'mercados': body = <Card title="Mercados e idiomas"><Soon icon={Languages} title="Vender en varios países" text="Precios por país, monedas y tienda traducida." /></Card>; break;
-    case 'notificaciones': body = <Card title="Notificaciones"><Soon icon={Bell} title="Correos y WhatsApp automáticos" text="Confirmación de pedido, envío y entrega, con plantillas editables." /></Card>; break;
+    case 'notificaciones': body = <NotifySettings />; break;
     case 'plan': body = <Card title="Plan"><p>Estás en el <b>plan de prueba</b>. Los planes y cobros se definen más adelante.</p></Card>; break;
     default: body = null;
   }

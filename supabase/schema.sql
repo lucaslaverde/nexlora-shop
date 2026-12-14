@@ -272,7 +272,7 @@ begin
   else
     select value into zone from jsonb_array_elements(coalesce(sh->'zones', '[]')) where coalesce(value->'departments', '[]') ? dep limit 1;
     ship := case when zone is not null then coalesce((zone->>'price')::numeric, 0) else coalesce((sh->>'restPrice')::numeric, 0) end;
-    if coalesce(nullif(sh->>'freeFrom', '')::numeric, 0) > 0 and after >= (sh->>'freeFrom')::numeric then ship := 0; end if;
+    if coalesce(nullif(sh->>'freeFrom', '')::numeric, 0) > 0 and after >= (sh->>'freeFrom')::numeric and not coalesce((zone->>'noFree')::boolean, false) then ship := 0; end if;
   end if;
   if free_ship then ship := 0; end if;
   total := greatest(0, after + ship);
@@ -288,16 +288,36 @@ begin
     'cod', jsonb_build_object('ok', cod_ok, 'why', cod_why));
 end $$;
 
+-- ---------- Cola de impresión ----------
+-- Horas que faltan por imprimir: pedidos de los últimos 60 días que siguen «sin preparar»
+-- (horas de la variante, o del producto; si no hay, gramos / velocidad). Solo sale el total.
+create or replace function public.nx_queue_hours(p_shop uuid) returns numeric
+language sql stable security definer set search_path = public as $$
+  with doc as (select data from public.shop_admin where shop_id = p_shop),
+  prods as (select value p from doc, jsonb_array_elements(coalesce(doc.data->'products', '[]'))),
+  gph as (select greatest(1, coalesce(nullif(doc.data->'settings'->'print3d'->>'gramsPerHour', '')::numeric, 12)) g from doc)
+  select coalesce(round(sum((it->>'qty')::int * coalesce(
+      nullif(v.value->'print'->>'hours', '')::numeric, nullif(pp.p->'print'->>'hours', '')::numeric,
+      coalesce(nullif(v.value->'print'->>'grams', '')::numeric, nullif(pp.p->'print'->>'grams', '')::numeric, 0) / (select g from gph))), 1), 0)
+  from public.records r
+  cross join lateral jsonb_array_elements(coalesce(r.data->'items', '[]')) it
+  join prods pp on pp.p->>'id' = it->>'productId'
+  left join lateral (select value from jsonb_array_elements(coalesce(pp.p->'variants', '[]')) where value->>'id' = it->>'variantId' limit 1) v on true
+  where r.shop_id = p_shop and r.kind = 'orders' and r.created_at > now() - interval '60 days'
+    and coalesce(r.data->>'fulfillment', 'sin preparar') = 'sin preparar' and coalesce(pp.p->>'physical', 'true') <> 'false'
+$$;
+
 -- ---------- Público: leer la tienda ----------
 create or replace function public.get_storefront(p_slug text) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare s public.shops; pub jsonb; inv jsonb;
+declare s public.shops; pub jsonb; inv jsonb; q numeric;
 begin
   select * into s from public.shops where slug = lower(p_slug);
   if s.id is null then return null; end if;
   select data into pub from public.shop_public where shop_id = s.id;
   select coalesce(jsonb_object_agg(product_id || case when variant_id = '' then '' else '::' || variant_id end, stock), '{}') into inv from public.inventory where shop_id = s.id;
-  return jsonb_build_object('shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name), 'data', pub, 'stock', inv);
+  q := public.nx_queue_hours(s.id);
+  return jsonb_build_object('shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name), 'data', pub, 'stock', inv, 'queue', q);
 end $$;
 
 -- ---------- Público: precio en vivo (para que el checkout muestre lo mismo que se cobrará) ----------
@@ -551,6 +571,7 @@ begin
 end $$;
 
 -- Quién puede llamar qué.
+revoke execute on function public.nx_queue_hours(uuid) from public, anon, authenticated;
 revoke execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),
   public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text), public.nx_public_order(jsonb, jsonb), public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb),
   public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) from public, anon;
@@ -559,6 +580,49 @@ grant execute on function public.get_storefront(text), public.quote_cart(text, j
 grant execute on function public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb) to authenticated;
 grant execute on function public.nx_live(jsonb, timestamptz), public.nx_money(numeric), public.nx_phone(text), public.nx_same_person(jsonb, jsonb),
   public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) to authenticated;
+
+-- ---------- Avisos al celular del dueño (ntfy) ----------
+-- Cuando entra un pedido de la tienda o una cotización, el servidor manda una notificación al tema
+-- de ntfy que el dueño eligió en Configuración → Notificaciones. Solo datos mínimos: número, total,
+-- nombre de pila, ciudad y productos (nunca celular ni dirección). Si algo falla, el pedido sigue.
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net with schema extensions; end if;
+end $$;
+
+create or replace function public.nx_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n jsonb; d jsonb := new.data; title text; msg text; tags jsonb;
+begin
+  select a.data->'settings'->'notify' into n from public.shop_admin a where a.shop_id = new.shop_id;
+  if n is null or not coalesce((n->>'enabled')::boolean, false) or coalesce(n->>'ntfyTopic', '') !~ '^[A-Za-z0-9_-]{16,64}$' then return new; end if;
+  if new.kind = 'orders' and coalesce((d->>'pending')::boolean, false) then
+    title := 'Pedido #' || coalesce(d->>'number', '?') || ' · ' || public.nx_money(coalesce((d->>'total')::numeric, 0));
+    msg := concat_ws(' · ', nullif(split_part(btrim(coalesce(d->'customer'->>'name', '')), ' ', 1), ''), nullif(d->>'city', ''),
+             case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' end)
+           || E'\n' || coalesce((select string_agg((i->>'qty') || ' × ' || (i->>'title'), E'\n') from (select value i from jsonb_array_elements(coalesce(d->'items', '[]')) limit 5) x), '');
+    tags := '["package"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'quote' then
+    title := 'Cotización 3D de ' || coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'un cliente');
+    msg := left(coalesce(d->'quote'->>'idea', ''), 160) || E'\n' || 'Estimado: ' || public.nx_money(coalesce((d->'quote'->>'low')::numeric, 0)) || ' – ' || public.nx_money(coalesce((d->'quote'->>'high')::numeric, 0));
+    tags := '["printer"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'formId' then
+    title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'resena' then
+    title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)) || ' ' || left(coalesce(d->>'text', ''), 120); tags := '["star"]';
+  else return new; end if;
+  perform net.http_post(url := 'https://ntfy.sh/',
+    body := jsonb_build_object('topic', n->>'ntfyTopic', 'title', title, 'message', msg, 'tags', tags, 'click', coalesce(n->>'clickUrl', '')),
+    headers := '{"Content-Type": "application/json"}'::jsonb);
+  return new;
+exception when others then return new;
+end $$;
+revoke execute on function public.nx_notify() from public, anon, authenticated;
+drop trigger if exists nx_notify on public.records;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_net') then
+    create trigger nx_notify after insert on public.records for each row execute function public.nx_notify();
+  end if;
+end $$;
 
 -- Pedidos en tiempo real para el panel del dueño.
 do $$ begin

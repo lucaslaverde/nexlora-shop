@@ -21,6 +21,10 @@ export const DEFAULT_PRINT3D = {
   margin: 60,            // margen que quieres ganar sobre el precio (%)
   minOrder: 15000,       // lo mínimo que cobras por una pieza a medida
   gramsPerHour: 12,      // velocidad típica (para estimar horas si no las sabes)
+  printers: 1,           // impresoras trabajando
+  hoursPerDay: 18,       // horas de impresión reales por día y por impresora
+  finishDays: 0,         // días extra de acabado antes de despachar
+  onlyTested: false,     // la tienda muestra solo las piezas que ya imprimiste y quedaron bien
 };
 
 const n = v => (Number.isFinite(+v) ? +v : 0);
@@ -37,6 +41,29 @@ export function printCost(settings, print = {}) {
   const labor = print.labor === '' || print.labor == null ? n(c.laborMin) : n(print.labor);
   const total = material + power + wear + labor;
   return { material: Math.round(material), power: Math.round(power), wear: Math.round(wear), labor: Math.round(labor), hours: Math.round(hours * 10) / 10, total: Math.round(total) };
+}
+
+// ---------- Capacidad del taller ----------
+// Horas de impresión de una línea (la variante manda; si no hay horas, se estiman por los gramos).
+export function itemHours(settings, p, variantId) {
+  if (!p || p.physical === false) return 0;
+  const v = p.variants?.find(x => x.id === variantId);
+  const pr = { ...(p.print || {}), ...(v?.print || {}) };
+  return printCost(settings, pr).hours;
+}
+// Horas que faltan por imprimir: pedidos de los últimos 60 días que siguen «sin preparar».
+// En la tienda publicada las calcula el servidor (state.printQueue), porque el público no ve los pedidos.
+export function queueHours(state) {
+  if (state.printQueue != null) return n(state.printQueue);
+  const from = Date.now() - 60 * 864e5;
+  return (state.orders || []).filter(o => o.fulfillment === 'sin preparar' && new Date(o.createdAt).getTime() >= from)
+    .reduce((s, o) => s + o.items.reduce((a, i) => a + itemHours(state.settings, state.products.find(p => p.id === i.productId), i.variantId) * i.qty, 0), 0);
+}
+// Días hábiles de taller antes de despachar: cola + lo nuevo, repartido en la capacidad diaria.
+export function workshopDays(state, extraHours = 0) {
+  const c = cfg(state.settings);
+  const perDay = Math.max(1, n(c.printers)) * Math.min(24, Math.max(1, n(c.hoursPerDay)));
+  return Math.max(1, Math.ceil((queueHours(state) + n(extraHours)) / perDay)) + Math.max(0, n(c.finishDays));
 }
 
 // Precio sugerido para ganar `margin` % sobre el precio (no sobre el costo), redondeado a 900 como en tienda.

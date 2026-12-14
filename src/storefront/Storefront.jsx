@@ -2,6 +2,7 @@ import { Quote3D } from './Quote3D.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
+import { itemHours, workshopDays } from '../commerce/print3d.js';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
@@ -138,7 +139,16 @@ function TierTable({ d, units, price, inCart, S }) {
 
 // Fecha estimada de entrega: hora de corte + días de la zona, sin contar domingos.
 function addBusinessDays(d, n) { const x = new Date(d); let k = 0; while (k < n) { x.setDate(x.getDate() + 1); if (x.getDay() !== 0) k++; } return x; }
-function DeliveryEstimate() {
+// Día en que el pedido sale del taller. En impresión 3D se imprime bajo pedido: depende de la cola.
+function shipDayFor(state, now, hours = 0) {
+  const sh = state.settings.shipping || {};
+  const d0 = new Date(now); const cut = new Date(now); cut.setHours(sh.cutoffHour ?? 14, 0, 0, 0);
+  const sameDay = d0 < cut && d0.getDay() !== 0;
+  if (!state.settings.print3d) return sameDay ? d0 : addBusinessDays(d0, 1);
+  return addBusinessDays(sameDay ? d0 : addBusinessDays(d0, 1), workshopDays(state, hours));
+}
+
+function DeliveryEstimate({ hours = 0 }) {
   const { state } = useStore();
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
@@ -147,14 +157,15 @@ function DeliveryEstimate() {
   const cutoff = sh.cutoffHour ?? 14;
   const days = (sh.zones[0]?.days || '1-3').match(/\d+/g)?.map(Number) || [1, 3];
   const d0 = new Date(now); const cut = new Date(now); cut.setHours(cutoff, 0, 0, 0);
-  const shipDay = d0 < cut && d0.getDay() !== 0 ? d0 : addBusinessDays(d0, 1);
+  const shipDay = shipDayFor(state, now, hours);
+  const p3 = !!state.settings.print3d;
   const from = addBusinessDays(shipDay, days[0]); const to = addBusinessDays(shipDay, days[1] ?? days[0]);
   const left = cut - d0; const h = Math.floor(left / 36e5); const m = Math.floor(left / 6e4) % 60;
   const f = x => x.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
   return (
     <div className="sf-eta">
       <p>🕑 {left > 0 && d0.getDay() !== 0 ? <>Pide en las próximas <b>{h} h {m} min</b> y</> : 'Si pides hoy,'} lo recibes entre <b>{f(from)}</b> y <b>{f(to)}</b> ({sh.zones[0]?.name}).</p>
-      <div className="sf-eta-line"><div><span>🛍️</span><small>{f(d0)}</small>Pedido</div><i /><div><span>📦</span><small>{f(shipDay)}</small>Preparación</div><i /><div><span>📍</span><small>{f(from)}–{f(to)}</small>Entrega</div></div>
+      <div className="sf-eta-line"><div><span>🛍️</span><small>{f(d0)}</small>Pedido</div><i /><div><span>{p3 ? '🖨️' : '📦'}</span><small>{f(shipDay)}</small>{p3 ? 'Impresión y despacho' : 'Preparación'}</div><i /><div><span>📍</span><small>{f(from)}–{f(to)}</small>Entrega</div></div>
     </div>
   );
 }
@@ -262,6 +273,7 @@ function ProductPage({ slug, add }) {
           <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>
             {tier?.tier ? <>{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s></> : <>{money(p.price, state.settings)} {p.compareAt > p.price && <s>{money(p.compareAt, state.settings)}</s>}</>}
           </div>
+          {/makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>}
           {(p0.options || []).filter(o => o.values.length).map(o => (
             <div key={o.name} className="sf-opt">
               <span>{o.name}: <b>{v?.options[o.name]}</b></span>
@@ -285,7 +297,7 @@ function ProductPage({ slug, add }) {
             <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p0, qty, v?.id)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
           </div>
           {p.stock > 0 && p.stock < 10 && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>}
-          {p.stock > 0 && <DeliveryEstimate />}
+          {p.stock > 0 && <DeliveryEstimate hours={itemHours(state.settings, p0, v?.id) * qty} />}
           {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
           {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
         </div>
@@ -502,6 +514,18 @@ function TabBar({ path, count, openCart }) {
   );
 }
 
+// La pieza más barata que alcanza para el envío gratis (que el envío no pese más que la compra).
+function FreeShipFiller({ lines, missing }) {
+  const { state } = useStore();
+  const shop = React.useContext(ShopCtx);
+  if (missing > 45000) return null;
+  const inCart = new Set(lines.map(l => l.p.id));
+  const fit = state.products.filter(p => p.status === 'activo' && p.physical !== false && !inCart.has(p.id) && totalStock(p) > 0 && p.price >= missing)
+    .sort((a, b) => a.price - b.price)[0];
+  if (!fit) return null;
+  return <div className="sf-upsell"><img src={fit.image} alt="" /><div><small>Agrégalo y te llega gratis</small><b>{fit.title}</b><span>{money(fit.price, state.settings)}</span></div><button onClick={() => shop.add(fit)}>Agregar</button></div>;
+}
+
 function CartDrawer({ lines, setCart, close }) {
   const { state } = useStore();
   const S = state.settings;
@@ -523,6 +547,7 @@ function CartDrawer({ lines, setCart, close }) {
         {pr.auto && <div className="sf-cart-tier">🎉 <b>{pr.auto.title}</b>: ahorras {money(pr.autoDiscount, S)}.</div>}
         {pr.autoHint && <div className="sf-cart-tier">Agrega <b>{pr.autoHint.missing}</b> más y activa <b>{pr.autoHint.discount.title}</b>.</div>}
         {free && lines.length > 0 && <div className="sf-cart-ship">{after >= free ? '🚚 Tienes envío gratis' : `Te faltan ${money(free - after, S)} para envío gratis`}<div className="sf-progress"><i style={{ width: `${Math.min(100, (after / free) * 100)}%` }} /></div></div>}
+        {free && lines.length > 0 && after < free && <FreeShipFiller lines={lines} missing={free - after} />}
         <div className="sf-drawer-items">
           {!lines.length && <p className="sf-muted" style={{ padding: '40px 0', textAlign: 'center' }}>Tu carrito está vacío.</p>}
           {lines.map(l => {
@@ -677,7 +702,7 @@ function Checkout({ lines, onDone }) {
         <select aria-label="Departamento" value={f.department} onChange={set('department')}>{DEPARTAMENTOS.map(d => <option key={d}>{d}</option>)}</select>
         <input required placeholder="Ciudad o municipio" value={f.city} onChange={set('city')} autoComplete="address-level2" />
         <input required={f.method === 'envio'} placeholder="Dirección (calle, número, barrio, apto)" value={f.address} onChange={set('address')} autoComplete="street-address" />
-        <p className="sf-muted sf-small">{pr.ship.label} · {pr.ship.days}{pr.ship.carrier ? ` · con ${pr.ship.carrier.replace(/ \(.*\)$/, '')}` : ''}{pr.ship.free ? ' · envío gratis' : ''}</p>
+        <p className="sf-muted sf-small">{pr.ship.label} · {pr.ship.days}{pr.ship.carrier ? ` · con ${pr.ship.carrier.replace(/ \(.*\)$/, '')}` : ''}{pr.ship.free ? ' · envío gratis' : ''}{state.settings.print3d ? ` · sale del taller el ${shipDayFor(state, Date.now(), lines.reduce((s, l) => s + itemHours(S, l.p0 || state.products.find(x => x.id === l.productId), l.variantId) * l.qty, 0)).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short' })}` : ''}</p>
         <h3>Pago</h3>
         {payOptions.map(o => (
           <label key={o.id} className={'sf-pay' + (pay === o.id ? ' on' : '') + (o.ok ? '' : ' off')}>
