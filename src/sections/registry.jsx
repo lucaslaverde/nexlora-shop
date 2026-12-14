@@ -115,6 +115,7 @@ export function ProductCard({ p }) {
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
         {stock <= 0 && <span className="sf-badge out">Agotado</span>}
       </a>
+      {state.theme.showVendor && p.vendor && <span className="sf-card-vendor">{p.vendor}</span>}
       <a href={'#/tienda/producto/' + p.slug} className="sf-card-title">{p.title}</a>
       <Stars productId={p.id} small />
       {tier ? (
@@ -128,6 +129,7 @@ export function ProductCard({ p }) {
       {hasVariants(p)
         ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? 'Agotado' : 'Elegir opciones'}</a>
         : <button className="sf-btn sm" disabled={stock <= 0} onClick={() => shop.add(p)}>{stock <= 0 ? 'Agotado' : 'Agregar'}</button>}
+      {state.theme.quickAdd && shop.add && (hasVariants(p) ? <a className="sf-btn sm ghost sf-quick" href={'#/tienda/producto/' + p.slug}>Elegir opciones</a> : stock > 0 && <button className="sf-btn sm sf-quick" onClick={() => shop.add(p, 1)}>Agregar</button>)}
     </div>
   );
 }
@@ -494,7 +496,10 @@ function GameEmbed({ s }) {
 
 // ---------- Registro ----------
 // Campos: text, textarea, image, color, select, number, range, toggle, link, items, code, game.
+const SCHEME_CLS = { 'Esquema 1 (fondo)': 'sch-1', 'Esquema 2 (superficie)': 'sch-2', 'Esquema 3 (oscuro)': 'sch-3', 'Esquema 4 (color de marca)': 'sch-4' };
 export const STYLE_FIELDS = [
+  { key: '_scheme', label: 'Esquema de color', type: 'select', options: ['Ninguno', ...Object.keys(SCHEME_CLS)] },
+  { key: '_width', label: 'Ancho del contenido', type: 'select', options: ['Normal', 'Angosto', 'Ancho completo'] },
   { key: '_bg', label: 'Fondo', type: 'color' },
   { key: '_color', label: 'Color de texto', type: 'color' },
   { key: '_pt', label: 'Espacio arriba', type: 'range', min: 0, max: 160 },
@@ -633,10 +638,11 @@ export function RenderSection({ section, variant }) {
   const style = {
     background: s._bg || undefined,
     color: s._color || undefined,
-    paddingTop: (s._pt ?? pt) + 'px',
-    paddingBottom: (s._pb ?? pb) + 'px',
+    // La densidad del tema (compacto/normal/amplio) escala el espacio por defecto; el de la sección manda.
+    paddingTop: s._pt != null ? s._pt + 'px' : `calc(${pt}px * var(--sf-space, 1))`,
+    paddingBottom: s._pb != null ? s._pb + 'px' : `calc(${pb}px * var(--sf-space, 1))`,
   };
-  const cls = ['sf-sec', 'sec-' + section.type, s._anim && s._anim !== 'ninguna' ? 'anim-' + s._anim : '', s._hideMobile ? 'hide-m' : '', s._hideDesktop ? 'hide-d' : ''].join(' ');
+  const cls = ['sf-sec', 'sec-' + section.type, s._anim && s._anim !== 'ninguna' ? 'anim-' + s._anim : '', s._hideMobile ? 'hide-m' : '', s._hideDesktop ? 'hide-d' : '', SCHEME_CLS[s._scheme] || '', s._width === 'Angosto' ? 'w-angosto' : s._width === 'Ancho completo' ? 'w-completo' : ''].join(' ');
   return (
     <SecCtx.Provider value={{ id: section.id, settings: s }}>
       <section className={cls} style={style} data-sec={section.id}><def.C s={s} /></section>
@@ -644,10 +650,4 @@ export function RenderSection({ section, variant }) {
   );
 }
 
-export function themeVars(t) {
-  return {
-    '--sf-primary': t.primary, '--sf-accent': t.accent, '--sf-bg': t.background, '--sf-surface': t.surface,
-    '--sf-text': t.text, '--sf-muted': t.muted, '--sf-radius': t.radius + 'px', '--sf-width': t.width + 'px',
-    '--sf-hfont': `'${t.headingFont}', serif`, '--sf-bfont': `'${t.bodyFont}', system-ui, sans-serif`,
-  };
-}
+export { themeVars, themeAttrs } from '../theme/themes.js';

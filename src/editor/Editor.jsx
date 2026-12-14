@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, GripVertical, EyeOff, Copy, Trash2, ChevronUp, ChevronDown, Layers, Palette, History, Sparkles, X, Search, Settings2, Check, Maximize2, Clock, ShieldCheck } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
-import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, sectionSettings } from '../sections/registry.jsx';
+import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, themeAttrs, sectionSettings } from '../sections/registry.jsx';
+import ThemePanel from './ThemePanel.jsx';
+import { useThemeFonts } from '../theme/fonts.js';
 import { scanCode, ScanReport, CodeFrame, CODE_VARS } from '../community/code.jsx';
 import { AbPanel, SchedulePop, AuditPanel } from './panels.jsx';
 import AiDesign from './AiPanel.jsx';
@@ -14,10 +16,10 @@ const EMOJIS = ['✨', '🚚', '🎁', '💳', '🔒', '⭐', '💬', '🖨️',
 const footerOptions = state => [...state.collections.map(c => c.title), ...state.pages.filter(p => p.slug && p.published).map(p => p.title), 'Mis pedidos', 'PQR', 'Contacto'];
 
 const DEVICES = { escritorio: { w: '100%', icon: Monitor }, tablet: { w: 820, icon: Tablet }, movil: { w: 390, icon: Smartphone } };
-const FONTS = ['Inter', 'Playfair Display', 'Space Grotesk', 'DM Serif Display', 'Georgia', 'system-ui'];
 
 export default function Editor({ pageId }) {
   const { state, mutate } = useStore();
+  useThemeFonts(state.theme);
   const page = state.pages.find(p => p.id === pageId);
   const [sel, setSel] = useState(null);
   const [device, setDevice] = useState('escritorio');
@@ -166,7 +168,7 @@ export default function Editor({ pageId }) {
             onClickCapture={e => { const a = e.target.closest('a'); if (a) e.preventDefault(); }}>
             <EditCtx.Provider value={editCtx}>
               <ShopCtx.Provider value={shopCtx}>
-                <div className="sf" style={themeVars(state.theme)}>
+                <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={themeVars(state.theme)} {...themeAttrs(state.theme)}>
                   {sections.map((s, i) => (
                     <div key={s.id} data-ed={s.id} className={'ed-sec' + (sel === s.id ? ' sel' : '') + (s.hidden ? ' is-hidden' : '')} onClick={e => { e.stopPropagation(); select(s.id); }}>
                       <div className="ed-sec-tag">{SECTIONS[s.type]?.name}{s.hidden && ' (oculta)'}{s.ab?.enabled && ` · A/B: editando ${(abEdit[s.id] || 'a').toUpperCase()}`}
@@ -371,28 +373,6 @@ function PageSettings({ page }) {
         <div className="serp"><div className="serp-t">{page.seo?.title || page.title}</div><div className="serp-u">tutienda.com/{page.slug}</div><div className="serp-d">{page.seo?.description}</div></div>
         <div className="tip"><b>Consejo:</b> selecciona una sección en la vista previa para editarla, o haz clic directamente en un texto para cambiarlo.</div>
       </div>
-    </div>
-  );
-}
-
-function ThemePanel() {
-  const { state, mutate } = useStore();
-  const t = state.theme;
-  const set = (k, v) => mutate(st => { st.theme[k] = v; });
-  const colors = [['primary', 'Color principal'], ['accent', 'Acento'], ['background', 'Fondo'], ['surface', 'Superficies (tarjetas)'], ['text', 'Texto'], ['muted', 'Texto secundario']];
-  return (
-    <div className="pad stack">
-      <div><h4>Estilos rápidos</h4><div className="preset-row">{themePresets.map(p => <button key={p.name} title={p.name} className={t.name === p.name ? 'on' : ''} onClick={() => mutate(st => { st.theme = structuredClone(p); })} style={{ background: p.background }}><i style={{ background: p.primary }} /><i style={{ background: p.accent }} /><span style={{ color: p.text }}>{p.name}</span></button>)}</div></div>
-      <div><h4>Colores</h4>{colors.map(([k, l]) => <label key={k} className="color-row"><input type="color" value={t[k]} onChange={e => set(k, e.target.value)} /><span>{l}</span><code>{t[k]}</code></label>)}</div>
-      <div><h4>Tipografía</h4>
-        <label className="field"><span>Títulos</span><select className="input" value={t.headingFont} onChange={e => set('headingFont', e.target.value)}>{FONTS.map(f => <option key={f}>{f}</option>)}</select></label>
-        <label className="field"><span>Texto</span><select className="input" value={t.bodyFont} onChange={e => set('bodyFont', e.target.value)}>{FONTS.map(f => <option key={f}>{f}</option>)}</select></label>
-      </div>
-      <div><h4>Forma y tamaño</h4>
-        <label className="field"><span>Bordes redondeados: {t.radius}px</span><input type="range" min={0} max={32} value={t.radius} onChange={e => set('radius', Number(e.target.value))} /></label>
-        <label className="field"><span>Ancho máximo: {t.width}px</span><input type="range" min={960} max={1600} step={20} value={t.width} onChange={e => set('width', Number(e.target.value))} /></label>
-      </div>
-      <p className="muted sm">El tema se aplica a todas las páginas al instante.</p>
     </div>
   );
 }

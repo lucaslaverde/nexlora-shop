@@ -13,6 +13,7 @@ import './storefront/print3d.css';
 import './admin/phase3-admin.css';
 import './glass.css';
 import './admin/pro.css';
+import './storefront/theme.css';
 
 startLiquid();
 

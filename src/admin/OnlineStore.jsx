@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Paintbrush, Plus, Copy, Trash2, Eye, Check, Code2 } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
-import { themePresets, uid } from '../seed.js';
+import { uid } from '../seed.js';
+import ThemeLibrary from './ThemeLibrary.jsx';
 import { SECTIONS, PAGE_TEMPLATES } from '../sections/registry.jsx';
 import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Toggle, Soon } from '../ui.jsx';
 
@@ -15,46 +16,9 @@ export default function OnlineStore({ sub }) {
     <div className="page">
       <PageHead title="Tienda online" actions={<><LinkBtn icon={Eye} href="#/tienda" target="_blank">Ver tienda</LinkBtn><LinkBtn variant="primary" icon={Paintbrush} href="#/editor/home">Personalizar</LinkBtn></>} />
       <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
-      {tab === 'temas' && <Themes />}
+      {tab === 'temas' && <ThemeLibrary />}
       {tab === 'paginas' && <Pages />}
       {tab === 'preferencias' && <Prefs />}
-    </div>
-  );
-}
-
-function Swatch({ t }) {
-  return <div className="swatch" style={{ background: t.background, color: t.text, borderRadius: Math.min(t.radius, 12) }}>
-    <div style={{ fontFamily: t.headingFont, fontSize: 22, fontWeight: 700 }}>Aa</div>
-    <div className="row" style={{ gap: 4 }}>{[t.primary, t.accent, t.surface, t.text].map((c, i) => <i key={i} style={{ background: c }} />)}</div>
-    <span style={{ background: t.primary, color: '#fff', borderRadius: Math.min(t.radius, 8) }}>Botón</span>
-  </div>;
-}
-
-function Themes() {
-  const { state, mutate } = useStore();
-  const home = state.pages.find(p => p.kind === 'inicio');
-  return (
-    <div className="stack">
-      <Card>
-        <div className="theme-cur">
-          <Swatch t={state.theme} />
-          <div>
-            <Badge tone="green">Tema actual</Badge>
-            <h2 style={{ margin: '8px 0 4px' }}>{state.theme.name}</h2>
-            <p className="muted">Última publicación: {home?.published?.at ? fmtDate(home.published.at) : '—'} {isDirty(home) && <Badge tone="yellow">Cambios sin publicar</Badge>}</p>
-            <div className="row"><LinkBtn variant="primary" icon={Paintbrush} href="#/editor/home">Personalizar</LinkBtn><Btn icon={Code2} onClick={() => alert('El editor de código (HTML/CSS propio) llega en una próxima fase.')}>Editar código</Btn></div>
-          </div>
-        </div>
-      </Card>
-      <Card title="Biblioteca de temas" actions={<span className="muted sm">Cambiar de tema conserva tus secciones y contenido</span>}>
-        <div className="themes">{themePresets.map(t => (
-          <div key={t.name} className="theme-card">
-            <Swatch t={t} />
-            <div className="row between"><b>{t.name}</b>{state.theme.name === t.name ? <Badge tone="green"><Check size={12} /> En uso</Badge> : <Btn onClick={() => mutate(st => { st.theme = structuredClone(t); })}>Aplicar</Btn>}</div>
-          </div>
-        ))}</div>
-      </Card>
-      <Soon title="Tienda de temas y temas con IA" text="Genera un tema completo a partir de tu logo o de una descripción de tu marca." />
     </div>
   );
 }

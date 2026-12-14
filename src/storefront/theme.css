@@ -1,0 +1,60 @@
+/* Tokens del tema aplicados a la tienda (ver src/theme/themes.js). Los atributos data-* van en la raíz .sf. */
+.sf { font-size: var(--sf-bsize, 16px); }
+.sf .sf-h1, .sf .sf-h2, .sf h3 { font-weight: var(--sf-hweight, 700); letter-spacing: var(--sf-track, 0); }
+.sf .sf-h1 { font-size: calc(clamp(34px, 6cqi, 68px) * var(--sf-hscale, 1)); }
+.sf .sf-h2 { font-size: calc(clamp(26px, 3.6cqi, 40px) * var(--sf-hscale, 1)); }
+.sf[data-hcase="mayusculas"] .sf-h1, .sf[data-hcase="mayusculas"] .sf-h2, .sf[data-hcase="mayusculas"] h3 { text-transform: uppercase; }
+
+/* Botones (en modo vidrio manda el estilo de vidrio). */
+.sf:not(.sf-glass) .sf-btn { border-radius: var(--sf-btn-radius, var(--sf-radius)); color: var(--sf-on-primary, #fff); }
+.sf[data-btn-case="mayusculas"] .sf-btn { text-transform: uppercase; letter-spacing: .06em; font-size: 14px; }
+.sf:not(.sf-glass)[data-btn="contorno"] .sf-btn:not(.ghost):not(.light) { background: transparent; color: var(--sf-primary); border-color: var(--sf-primary); }
+.sf:not(.sf-glass)[data-btn="contorno"] .sf-btn:not(.ghost):not(.light):hover { background: var(--sf-primary); color: var(--sf-on-primary); filter: none; }
+.sf:not(.sf-glass)[data-btn="sombra"] .sf-btn:not(.ghost) { box-shadow: 4px 4px 0 var(--sf-text); }
+.sf:not(.sf-glass)[data-btn="sombra"] .sf-btn:not(.ghost):hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--sf-text); filter: none; }
+.sf:not(.sf-glass)[data-btn="suave"] .sf-btn:not(.ghost) { box-shadow: 0 10px 24px color-mix(in srgb, var(--sf-primary) 35%, transparent); }
+.sf:not(.sf-glass)[data-btn="subrayado"] .sf-btn:not(.ghost):not(.light) { background: transparent; border: 0; border-bottom: 2px solid currentColor; border-radius: 0; color: var(--sf-text); padding-left: 2px; padding-right: 2px; }
+
+/* Tarjetas de producto */
+.sf .sf-card-img { aspect-ratio: var(--sf-ratio, 1 / 1); }
+.sf .sf-card-img img { object-fit: var(--sf-fit, cover); }
+.sf .sf-badge { background: var(--sf-badge); color: var(--sf-on-badge); }
+.sf[data-card="borde"] .sf-card { border: 1px solid color-mix(in srgb, var(--sf-text) 14%, transparent); border-radius: var(--sf-radius); padding: 10px; background: var(--sf-surface); }
+.sf[data-card="sombra"] .sf-card { border-radius: var(--sf-radius); padding: 10px; background: var(--sf-surface); box-shadow: 0 8px 28px rgba(0,0,0,.07); }
+.sf[data-card="elevado"] .sf-card { border-radius: var(--sf-radius); padding: 12px; background: var(--sf-surface); box-shadow: 0 18px 44px rgba(0,0,0,.12); }
+.sf[data-card="borde"] .sf-card-img, .sf[data-card="sombra"] .sf-card-img, .sf[data-card="elevado"] .sf-card-img { border-radius: calc(var(--sf-radius) * .7); }
+.sf[data-card-align="centro"] .sf-card { text-align: center; align-items: center; }
+.sf[data-hover="ninguno"] .sf-card-img img { transition: none; transform: none !important; }
+.sf[data-hover="ninguno"] .sf-card-alt, .sf[data-hover="zoom"] .sf-card-alt, .sf[data-hover="levantar"] .sf-card-alt { display: none; }
+.sf[data-hover="segunda-foto"] .sf-card:hover .sf-card-img > img:first-child { transform: none; }
+.sf[data-hover="levantar"] .sf-card { transition: transform .2s, box-shadow .2s; }
+.sf[data-hover="levantar"] .sf-card:hover { transform: translateY(-4px); }
+.sf[data-hover="levantar"] .sf-card:hover .sf-card-img img { transform: none; }
+.sf-card-vendor { font-size: 12px; color: var(--sf-muted); text-transform: uppercase; letter-spacing: .08em; }
+.sf-quick { margin-top: auto; }
+
+/* Encabezado */
+.sf[data-header="logo-centro"] .sf-header-in { display: grid; grid-template-columns: 1fr auto 1fr; }
+.sf[data-header="logo-centro"] .sf-header-in .sf-logo { grid-column: 2; grid-row: 1; justify-self: center; }
+.sf[data-header="logo-centro"] .sf-header-in .sf-nav { grid-column: 1; grid-row: 1; justify-self: start; }
+.sf[data-header="logo-centro"] .sf-header-in .sf-acct-btn { grid-column: 3; grid-row: 1; justify-self: end; margin-right: 110px; }
+.sf[data-header="logo-centro"] .sf-header-in .sf-cart-btn { grid-column: 3; grid-row: 1; justify-self: end; }
+.sf[data-header="menu-abajo"] .sf-header-in { flex-wrap: wrap; height: auto; padding-top: 14px; padding-bottom: 0; row-gap: 6px; }
+.sf[data-header="menu-abajo"] .sf-header-in .sf-logo { flex: 1; text-align: center; display: flex; justify-content: center; }
+.sf[data-header="menu-abajo"] .sf-header-in .sf-nav { order: 5; flex-basis: 100%; justify-content: center; padding: 8px 0 12px; }
+.sf[data-header-style="oscuro"] .sf-header { background: var(--sf-text); color: var(--sf-bg); }
+.sf[data-header-style="acento"] .sf-header { background: var(--sf-primary); color: var(--sf-on-primary); }
+.sf[data-header-style="acento"] .sf-cart-btn, .sf[data-header-style="oscuro"] .sf-cart-btn { color: inherit; }
+@container (max-width: 760px) {
+  .sf[data-header="logo-centro"] .sf-header-in, .sf[data-header="menu-abajo"] .sf-header-in { display: flex; flex-wrap: nowrap; height: 64px; padding-top: 0; }
+  .sf[data-header="logo-centro"] .sf-header-in .sf-acct-btn { margin-right: 0; }
+}
+
+/* Esquemas de color por sección */
+.sf .sch-1, .sf .sch-2, .sf .sch-3, .sf .sch-4 { background: var(--sch-bg); color: var(--sch-text); --sf-surface: var(--sch-surface); --sf-primary: var(--sch-primary); --sf-on-primary: var(--sch-on); --sf-text: var(--sch-text); --sf-muted: color-mix(in srgb, var(--sch-text) 65%, transparent); }
+.sf .sch-1 { --sch-bg: var(--sch1-bg); --sch-text: var(--sch1-text); --sch-surface: var(--sch1-surface); --sch-primary: var(--sch1-primary); --sch-on: var(--sch1-on); }
+.sf .sch-2 { --sch-bg: var(--sch2-bg); --sch-text: var(--sch2-text); --sch-surface: var(--sch2-surface); --sch-primary: var(--sch2-primary); --sch-on: var(--sch2-on); }
+.sf .sch-3 { --sch-bg: var(--sch3-bg); --sch-text: var(--sch3-text); --sch-surface: var(--sch3-surface); --sch-primary: var(--sch3-primary); --sch-on: var(--sch3-on); }
+.sf .sch-4 { --sch-bg: var(--sch4-bg); --sch-text: var(--sch4-text); --sch-surface: var(--sch4-surface); --sch-primary: var(--sch4-primary); --sch-on: var(--sch4-on); }
+.sf .sf-sec.w-angosto > * { max-width: 820px; margin-left: auto; margin-right: auto; }
+.sf .sf-sec.w-completo .sf-wrap { max-width: none; }

@@ -1,7 +1,8 @@
 import { Quote3D } from './Quote3D.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
-import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
+import { RenderSection, ShopCtx, ProductCard, themeVars, themeAttrs } from '../sections/registry.jsx';
+import { useThemeFonts } from '../theme/fonts.js';
 import { itemHours, workshopDays } from '../commerce/print3d.js';
 import { initTracking, track } from './tracking.js';
 import PqrPage from './Pqr.jsx';
@@ -41,6 +42,7 @@ export function readUtm() {
 export default function Storefront({ path, preview }) {
   const { state, server } = useStore();
   const live = !preview && server?.mode === 'public';
+  useThemeFonts(state.theme);
   const [cart, setCart] = useState(readCart);
   const [drawer, setDrawer] = useState(false);
   const [toast, setToast] = useState('');
@@ -117,7 +119,7 @@ export default function Storefront({ path, preview }) {
 
   return (
     <ShopCtx.Provider value={shop}>
-      <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={themeVars(state.theme)}>
+      <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={themeVars(state.theme)} {...themeAttrs(state.theme)}>
         {body}
         {drawer && <CartDrawer lines={lines} setCart={setCart} close={() => setDrawer(false)} />}
         {toast && <div className="sf-toast">{toast}</div>}

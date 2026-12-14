@@ -1,3 +1,4 @@
+import { THEME_LIBRARY } from './theme/themes.js';
 // Datos de la tienda de prueba "Café Aurora" (ficticia, solo para probar el sistema).
 export const uid = (p = 'id') => p + '_' + Math.random().toString(36).slice(2, 9);
 
@@ -80,12 +81,7 @@ export const defaultTheme = {
   width: 1200,
 };
 
-export const themePresets = [
-  { ...defaultTheme },
-  { name: 'Minimal', primary: '#111111', accent: '#d4d4d4', background: '#ffffff', surface: '#f6f6f6', text: '#111111', muted: '#6b6b6b', headingFont: 'Inter', bodyFont: 'Inter', radius: 4, buttonStyle: 'relleno', width: 1180 },
-  { name: 'Neón', primary: '#7c3aed', accent: '#22d3ee', background: '#0b0b14', surface: '#151527', text: '#f4f4ff', muted: '#a3a3c2', headingFont: 'Space Grotesk', bodyFont: 'Inter', radius: 18, buttonStyle: 'relleno', width: 1240 },
-  { name: 'Editorial', primary: '#1f3a2e', accent: '#c8a96a', background: '#f3efe6', surface: '#ffffff', text: '#1d1d1b', muted: '#6d6a60', headingFont: 'DM Serif Display', bodyFont: 'Inter', radius: 0, buttonStyle: 'contorno', width: 1160 },
-];
+export const themePresets = THEME_LIBRARY;
 
 const s = (type, settings) => ({ id: uid('s'), type, hidden: false, settings });
 
