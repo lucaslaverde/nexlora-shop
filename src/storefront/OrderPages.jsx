@@ -9,6 +9,7 @@ import { ShopCtx } from '../sections/registry.jsx';
 import { rpc, publicSlug } from '../server/client.js';
 import { orderSteps, publicOrder, findOrder, trackUrl } from '../commerce/tracking.js';
 import { billingOf, invoiceNo, REGIMES } from '../commerce/billing.js';
+import { goPay, returnedTxId, WOMPI_STATUS, WOMPI_METHOD } from '../commerce/wompi.js';
 
 const MINE = 'nx-my-orders';
 export function rememberOrder(number, token) {
@@ -22,31 +23,67 @@ export function rememberOrder(number, token) {
 const mine = () => { try { return JSON.parse(localStorage.getItem(MINE) || '[]'); } catch { return []; } };
 const when = iso => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const whenT = iso => (iso ? new Date(iso).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
-const PAY = { contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordado por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo' };
+const PAY = { wompi: 'En línea con Wompi', contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordado por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo' };
 
 // Carga un pedido por número + token (local o servidor).
 function useOrder(number, token) {
   const { state, server } = useStore();
   const pub = server.mode === 'public';
   const [res, setRes] = useState({ loading: pub, o: null });
+  const [tries, setTries] = useState(0);
   const local = !pub && state.orders.find(x => String(x.number) === String(number) && x.token && x.token === token);
   useEffect(() => {
     if (!pub) return;
-    let off = false;
-    setRes({ loading: true, o: null });
-    rpc('order_status', { p_slug: publicSlug(), p_number: +number, p_token: token }).then(o => !off && setRes({ loading: false, o }), () => !off && setRes({ loading: false, o: null }));
-    return () => { off = true; };
-  }, [pub, number, token]);
+    let off = false; let t;
+    if (!tries) setRes({ loading: true, o: null });
+    rpc('order_status', { p_slug: publicSlug(), p_number: +number, p_token: token }).then(o => {
+      if (off) return;
+      // Volvió de Wompi: la confirmación firmada llega en segundos. Se vuelve a mirar durante un minuto.
+      const waiting = !!o && waitingPay(o) && tries < 20;
+      setRes({ loading: false, o, waiting });
+      if (waiting) t = setTimeout(() => setTries(n => n + 1), 3000);
+    }, () => !off && setRes(r => (tries ? { ...r, waiting: false } : { loading: false, o: null })));
+    return () => { off = true; clearTimeout(t); };
+  }, [pub, number, token, tries]);
   if (!pub) return { loading: false, o: local ? publicOrder(local, state.customers.find(c => c.id === local.customerId)) : null };
   return res;
 }
 
-const headline = o => {
+const FAILED = ['DECLINED', 'ERROR', 'VOIDED'];
+const failedPay = o => FAILED.includes(o.wompi?.status);
+// Esperando a Wompi: pedido en línea sin pagar, recién vuelto de pagar, y ESA transacción aún sin respuesta final
+// (un rechazo de un intento anterior no cuenta).
+const waitingPay = o => {
+  const tx = returnedTxId();
+  return !!tx && o.paymentMethod === 'wompi' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && !(o.wompi?.id === tx && FAILED.includes(o.wompi.status));
+};
+
+// Botón para pagar (o reintentar) un pedido en línea.
+function PayNow({ o, token, net, S }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const go = async () => { setBusy(true); setErr(''); try { await goPay(o.number, token); } catch (e) { setErr(e.message); setBusy(false); } };
+  return (
+    <div className="sf-ord-note">
+      {failedPay(o) ? <>Tu último intento de pago quedó <b>{WOMPI_STATUS[o.wompi.status]}</b>. Puedes intentarlo de nuevo con el mismo u otro medio.</> : <>Tu pedido está separado. Págalo en línea para que empecemos a prepararlo.</>}
+      <div style={{ marginTop: 10 }}><button className="sf-btn" disabled={busy} onClick={go}>{busy ? 'Llevándote a Wompi…' : `Pagar ahora · ${money(net, S)}`}</button></div>
+      <small className="sf-muted">Tarjeta, PSE, Nequi o Bancolombia, en la página segura de Wompi.</small>
+      {err && <p className="sf-err" role="alert">{err}</p>}
+    </div>
+  );
+}
+
+const headline = (o, waiting) => {
   if (o.fulfillment === 'cancelado') return ['Pedido cancelado', 'Si tienes dudas, escríbenos.'];
   if (o.fulfillment === 'entregado') return ['¡Tu pedido fue entregado!', `Entregado el ${when(o.deliveredAt)}. Gracias por comprar.`];
   if (o.fulfillment === 'enviado') return ['Tu pedido va en camino', o.carrier ? `Lo lleva ${o.carrier}.` : 'Pronto llegará a tu dirección.'];
   if (o.fulfillment === 'preparado') return ['Estamos preparando tu pedido', 'Te avisaremos cuando salga.'];
   if (o.paymentMethod === 'contraentrega' && o.codStatus === 'por-confirmar') return ['Recibimos tu pedido', 'Te escribiremos por WhatsApp para confirmarlo antes de despacharlo.'];
+  if (o.payment !== 'pagado' && o.paymentMethod === 'wompi') {
+    if (waiting) return ['Estamos confirmando tu pago', 'Wompi nos avisa en unos segundos. No cierres esta página.'];
+    if (failedPay(o)) return ['Tu pago no se completó', 'No se te cobró este intento. Puedes pagar de nuevo aquí abajo.'];
+    return ['Tu pedido está separado', 'Lo preparamos apenas se confirme tu pago.'];
+  }
+  if (o.payment === 'pagado' && o.paymentMethod === 'wompi') return ['¡Pago recibido!', 'Tu pago quedó confirmado en Wompi. Ya estamos preparando tu pedido.'];
   if (o.payment !== 'pagado' && o.paymentMethod === 'transferencia') return ['Recibimos tu pedido', 'Lo preparamos apenas confirmemos tu transferencia.'];
   return ['Recibimos tu pedido', 'Te avisaremos cada vez que cambie de estado.'];
 };
@@ -56,7 +93,8 @@ export function OrderStatus({ number, token }) {
   const shop = useContext(ShopCtx);
   const S = state.settings;
   const wa = (S.checkout?.whatsapp || '').replace(/\D/g, '');
-  const { loading, o } = useOrder(number, token);
+  const { server } = useStore();
+  const { loading, o, waiting } = useOrder(number, token);
   useEffect(() => { if (o) rememberOrder(o.number, token); }, [o?.number]);
   if (loading) return <div className="sf-ord-wrap"><p className="sf-muted">Cargando tu pedido…</p></div>;
   if (!o) return (
@@ -67,7 +105,7 @@ export function OrderStatus({ number, token }) {
     </div>
   );
   const steps = orderSteps(o);
-  const [title, sub] = headline(o);
+  const [title, sub] = headline(o, waiting);
   const url = trackUrl(o);
   const net = o.total - (o.refunded || 0);
   const again = () => {
@@ -111,6 +149,9 @@ export function OrderStatus({ number, token }) {
       {o.paymentMethod === 'transferencia' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && S.checkout?.bankInfo && (
         <div className="sf-ord-note">Transfiere <b>{money(net, S)}</b> a: <b>{S.checkout.bankInfo}</b>. Escribe el número de pedido #{o.number} en la referencia{wa ? <> y <a className="sf-link" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${S.storeName}, envío el comprobante del pedido #${o.number}.`)}`} target="_blank" rel="noopener noreferrer">envíanos el comprobante por WhatsApp</a></> : ''}.</div>
       )}
+      {waiting && <div className="sf-ord-note" role="status">Confirmando tu pago con Wompi…</div>}
+      {o.paymentMethod === 'wompi' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && !waiting && server.mode === 'public' && <PayNow o={o} token={token} net={net} S={S} />}
+      {o.paymentMethod === 'wompi' && o.payment === 'pagado' && o.wompi?.status === 'APPROVED' && <p className="sf-muted sf-small">Pagado en línea con Wompi{WOMPI_METHOD[o.wompi.method] ? ` (${WOMPI_METHOD[o.wompi.method]})` : ''}{o.wompi.test ? ' · pago de prueba' : ''}.</p>}
       <p className="sf-muted sf-small">¿Algún problema con este pedido? <a className="sf-link" href={`#/tienda/pqr?pedido=${o.number}`}>Radica una petición, queja o reclamo</a> o pide tu <a className="sf-link" href={`#/tienda/pqr?tipo=retracto&pedido=${o.number}`}>retracto</a>.</p>
       {o.paymentMethod === 'contraentrega' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && <div className="sf-ord-note">Pagas <b>{money(net, S)}</b> en efectivo cuando recibas el pedido.</div>}
       <div className="sf-ord-grid">

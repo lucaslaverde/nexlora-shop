@@ -17,6 +17,7 @@ import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
 import { FormHost, FormPage } from './FormView.jsx';
 import { OrderStatus, OrderLookup, Account, rememberOrder } from './OrderPages.jsx';
 import { newToken } from '../commerce/tracking.js';
+import { wompiOn, goPay, WOMPI_LABEL } from '../commerce/wompi.js';
 import { restockAt, restockText } from '../commerce/restock.js';
 import { productImages } from '../admin/media.js';
 import { DEPARTAMENTOS } from '../seed2.js';
@@ -628,7 +629,7 @@ function CartDrawer({ lines, setCart, close }) {
 // Versión de los textos legales aceptados (cambia cuando se reescriben los términos).
 export const TERMS_VERSION = '2026-12-14';
 
-const PAY_LABEL = { contraentrega: 'Pago contra entrega', transferencia: 'Transferencia bancaria', whatsapp: 'Acordar por WhatsApp' };
+const PAY_LABEL = { wompi: WOMPI_LABEL, contraentrega: 'Pago contra entrega', transferencia: 'Transferencia bancaria', whatsapp: 'Acordar por WhatsApp' };
 
 function Checkout({ lines, onDone }) {
   const { state, mutate, server } = useStore();
@@ -638,7 +639,7 @@ function Checkout({ lines, onDone }) {
   const [busy, setBusy] = useState(false); const [sendErr, setSendErr] = useState('');
   // Si ganó un código en un juego, ya viene puesto.
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
-  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: 'contraentrega', notes: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: pub && wompiOn(S) ? 'wompi' : 'contraentrega', notes: '' });
   const docMode = ck.document || 'no';
   const docErr = docMode !== 'no' && (f.docNumber || docMode === 'obligatorio') ? checkDoc(f.docType, f.docNumber) : '';
   const extra = () => ({ docType: f.docNumber ? f.docType : undefined, docNumber: f.docNumber ? cleanDoc(f.docType, f.docNumber) : undefined, birthday: f.birthday || undefined, department: f.department, address: f.address, marketing: f.mktEmail, whatsappOk: f.mktWa });
@@ -655,8 +656,10 @@ function Checkout({ lines, onDone }) {
   }, [pub, itemsKey, code, f.department, f.method]);
   const pr = pub && sq ? { ...pr0, ...sq, code: !sq.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
   const set = k => e => setF({ ...f, [k]: e.target.value });
-  const payOptions = [{ id: 'contraentrega', ok: pr.cod.ok, why: pr.cod.why }, { id: 'transferencia', ok: true }];
-  const pay = payOptions.find(o => o.id === f.pay)?.ok ? f.pay : 'transferencia';
+  // Wompi solo en la tienda publicada (el servidor firma el pago y recibe la confirmación).
+  const online = pub && wompiOn(S);
+  const payOptions = [...(online ? [{ id: 'wompi', ok: true }] : []), { id: 'contraentrega', ok: pr.cod.ok, why: pr.cod.why }, { id: 'transferencia', ok: true }];
+  const pay = payOptions.find(o => o.id === f.pay)?.ok ? f.pay : online ? 'wompi' : 'transferencia';
 
   // Cuando ya dejó correo Y celular (o solo correo si el celular es opcional), el CRM lo conoce:
   // si no termina, entra al flujo de carrito abandonado. Se espera a tener ambos datos para no
@@ -729,6 +732,10 @@ function Checkout({ lines, onDone }) {
       track('purchase', { number: r.number, value: r.total, shipping: r.shipping, ids: lines.map(l => l.p.id) });
       try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number: r.number, token: r.token, total: r.total, paymentMethod: viaWa ? 'whatsapp' : pay })); rememberOrder(r.number, r.token); sessionStorage.removeItem('nx-code'); } catch { /* */ }
       onDone();
+      if (!viaWa && pay === 'wompi') {
+        // El pedido ya quedó separado: si Wompi no abre, el cliente paga después desde «Ver mi pedido».
+        try { await goPay(r.number, r.token); return; } catch { location.hash = `#/tienda/pedido/${r.number}/${r.token}`; setBusy(false); return; }
+      }
       location.hash = '#/tienda/gracias/' + r.number;
     } catch (e) { if (w) w.close(); setSendErr(e.message); }
     setBusy(false);
@@ -766,14 +773,14 @@ function Checkout({ lines, onDone }) {
         {payOptions.map(o => (
           <label key={o.id} className={'sf-pay' + (pay === o.id ? ' on' : '') + (o.ok ? '' : ' off')}>
             <input type="radio" name="pay" disabled={!o.ok} checked={pay === o.id} onChange={() => setF({ ...f, pay: o.id })} />
-            <span><b>{PAY_LABEL[o.id]}</b>{o.id === 'contraentrega' && (o.ok ? <small>Pagas al recibir. Te escribimos por WhatsApp para confirmar antes de despachar.</small> : <small>{o.why}</small>)}{o.id === 'transferencia' && <small>Te enviamos los datos y confirmamos el pago.</small>}</span>
+            <span><b>{PAY_LABEL[o.id]}</b>{o.id === 'contraentrega' && (o.ok ? <small>Pagas al recibir. Te escribimos por WhatsApp para confirmar antes de despachar.</small> : <small>{o.why}</small>)}{o.id === 'wompi' && <small>Pagas ahora en la página segura de Wompi y vuelves aquí. Empezamos a preparar tu pedido apenas se apruebe.</small>}{o.id === 'transferencia' && <small>Te enviamos los datos y confirmamos el pago.</small>}</span>
           </label>
         ))}
-        <label className="sf-pay off"><input type="radio" disabled /><span><b>Tarjeta, PSE, Nequi</b><small>Se activa al conectar una pasarela en Apps.</small></span></label>
+        {!online && <label className="sf-pay off"><input type="radio" disabled /><span><b>Tarjeta, PSE, Nequi</b><small>La tienda aún no activa los pagos en línea.</small></span></label>}
         {ck.orderNotes && <textarea placeholder="Notas para el pedido (opcional)" value={f.notes} onChange={set('notes')} rows={2} className="sf-textarea" />}
         {sendErr && <p className="sf-err" role="alert">{sendErr}</p>}
         <label className="sf-consent-req"><input type="checkbox" required checked={f.terms} onChange={e => setF({ ...f, terms: e.target.checked })} /> <span>Leí y acepto los <a href="#/tienda/p/terminos" target="_blank" rel="noreferrer">términos y condiciones</a> y autorizo el tratamiento de mis datos según la <a href="#/tienda/p/privacidad" target="_blank" rel="noreferrer">política de datos</a>. Conozco mi derecho de retracto (<a href="#/tienda/p/envios-y-devoluciones" target="_blank" rel="noreferrer">ver condiciones</a>).</span></label>
-        <button className="sf-btn" disabled={busy}>{busy ? 'Enviando tu pedido…' : `Confirmar pedido · ${money(pr.total, S)}`}</button>
+        <button className="sf-btn" disabled={busy}>{busy ? (pay === 'wompi' ? 'Llevándote a Wompi…' : 'Enviando tu pedido…') : `${pay === 'wompi' ? 'Ir a pagar' : 'Confirmar pedido'} · ${money(pr.total, S)}`}</button>
         {ck.whatsappOrder && ck.whatsapp && <button type="submit" data-wa="1" className="sf-btn sf-wa">Pedir por WhatsApp</button>}
         {ck.trustText && <p className="sf-trust">{ck.trustText}</p>}
       </div>

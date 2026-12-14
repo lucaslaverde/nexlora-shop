@@ -22,7 +22,7 @@ export default function Orders({ id, sub }) {
 }
 
 const riskTone = l => ({ bajo: 'green', medio: 'yellow', alto: 'red' }[l]);
-export const PAY_NAMES = { contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordar por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo', 'tarjeta de regalo': 'Tarjeta de regalo' };
+export const PAY_NAMES = { wompi: 'En línea (Wompi)', contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordar por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo', 'tarjeta de regalo': 'Tarjeta de regalo' };
 
 function waLink(state, o) {
   const c = state.customers.find(x => x.id === o.customerId);

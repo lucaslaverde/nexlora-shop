@@ -45,7 +45,7 @@ await owner.screenshot({ path: OUT + 'f5-servidor-conectado.png' });
 
 // ---------- 2) Un cambio del dueño llega a la tienda publicada ----------
 await owner.goto(BASE + '#/configuracion/envios'); await sleep(700);
-await owner.evaluate(() => { const lab = [...document.querySelectorAll('label, .field')].find(x => x.textContent.includes('Hora de corte')); const el = lab.querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '17'); el.dispatchEvent(new Event('input', { bubbles: true })); });
+await owner.evaluate(() => { const lab = [...document.querySelectorAll('label, .field')].find(x => x.textContent.includes('Hora de corte')); const el = lab.querySelector('select, input'); const sel = el.tagName === 'SELECT'; Object.getOwnPropertyDescriptor(sel ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value').set.call(el, '17'); el.dispatchEvent(new Event(sel ? 'change' : 'input', { bubbles: true })); });
 await sleep(3500);
 ok((await sql(`select data->'settings'->'shipping'->>'cutoffHour' h from shop_public`))[0].h === '17', 'cambio en el panel → guardado y publicado (hora de corte 17)');
 
@@ -68,6 +68,7 @@ await setVal(shopper, 'input[placeholder="Código de descuento"]', 'BIENVENIDA10
 const shown = await shopper.evaluate(() => document.querySelector('.sf-checkout button.sf-btn:not(.ghost)')?.textContent);
 ok(/Código BIENVENIDA10 aplicado/.test(await body(shopper)), 'el código secreto lo valida el servidor (no es público)');
 await shopper.screenshot({ path: OUT + 'f5-checkout.png', fullPage: true });
+await shopper.evaluate(() => document.querySelector('.sf-consent-req input')?.click()); await sleep(200);
 await click(shopper, '.sf-checkout button.sf-btn', 'Confirmar pedido');
 ok(await waitText(shopper, '¡Gracias por tu compra!', 8000), 'pedido enviado: página de gracias');
 const num = (await body(shopper)).match(/pedido #(\d+)/)?.[1];

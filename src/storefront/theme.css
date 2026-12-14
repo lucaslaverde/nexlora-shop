@@ -7,6 +7,8 @@
 
 /* Botones (en modo vidrio manda el estilo de vidrio). */
 .sf:not(.sf-glass) .sf-btn { border-radius: var(--sf-btn-radius, var(--sf-radius)); color: var(--sf-on-primary, #fff); }
+/* Los botones de contorno van sobre fondo claro: toman el color del texto, no el del botón principal. */
+.sf:not(.sf-glass) .sf-btn.ghost { color: inherit; }
 .sf[data-btn-case="mayusculas"] .sf-btn { text-transform: uppercase; letter-spacing: .06em; font-size: 14px; }
 .sf:not(.sf-glass)[data-btn="contorno"] .sf-btn:not(.ghost):not(.light) { background: transparent; color: var(--sf-primary); border-color: var(--sf-primary); }
 .sf:not(.sf-glass)[data-btn="contorno"] .sf-btn:not(.ghost):not(.light):hover { background: var(--sf-primary); color: var(--sf-on-primary); filter: none; }

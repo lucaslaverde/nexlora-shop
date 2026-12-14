@@ -93,7 +93,7 @@ ok(sf.stock['p1::v11'] === state.products[0].variants[0].stock, 'el público ve 
 
 // ---------- 3) Pedidos ----------
 const cust = { name: 'Ana Gómez', email: 'ana@x.co', phone: '3109998877', department: 'Antioquia', city: 'Medellín', address: 'Calle 1' };
-const place = (items, opts = {}, c = cust) => as('anon', async () => (await q('select public.place_order($1,$2,$3,$4) r', ['cafe-aurora', JSON.stringify(items), c, opts])).rows[0].r);
+const place = (items, opts = {}, c = cust) => as('anon', async () => (await q('select public.place_order($1,$2,$3,$4) r', ['cafe-aurora', JSON.stringify(items), c, { terms: true, ...opts }])).rows[0].r);
 const items1 = [{ productId: 'p1', variantId: 'v11', qty: 2, price: 1 }, { productId: 'p4', qty: 1 }];
 const exp = priceCart(state, toLines(items1), { department: 'Antioquia' });
 const o1 = await place(items1, { pay: 'contraentrega' });

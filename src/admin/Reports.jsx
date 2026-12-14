@@ -11,7 +11,7 @@ import { toCsv, download } from './csv.js';
 
 const DAY = 864e5;
 const PERIODS = [[7, '7 días'], [30, '30 días'], [90, '90 días'], [365, '12 meses'], [0, 'Todo']];
-const PAY = { contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordado por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo', datafono: 'Datáfono' };
+const PAY = { wompi: 'En línea (Wompi)', contraentrega: 'Contra entrega', transferencia: 'Transferencia', whatsapp: 'Acordado por WhatsApp', tarjeta: 'Tarjeta', efectivo: 'Efectivo', datafono: 'Datáfono' };
 
 // Ventas netas por línea: precio × cantidad − escalonado − su parte de los descuentos del pedido y reembolsos.
 export function orderLines(st, o) {

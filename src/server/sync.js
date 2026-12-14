@@ -9,7 +9,8 @@ import { restockAt } from '../commerce/restock.js';
 //   incorpora al CRM del panel con las mismas reglas del modo demo.
 import { addPqr } from '../crm/pqr.js';
 import { sb } from './client.js';
-import { ensureContact, log, addTag, moveDeal, onOrderCreated } from '../crm/engine.js';
+import { ensureContact, log, addTag, moveDeal, onOrderCreated, onOrderPaid } from '../crm/engine.js';
+import { WOMPI_METHOD } from '../commerce/wompi.js';
 import { uid } from '../seed.js';
 import { submitQuote } from '../crm/quotes.js';
 import { submitForm } from '../crm/forms.js';
@@ -193,6 +194,27 @@ export class Sync {
 }
 
 // Incorpora al CRM lo que llegó de la tienda pública (mismas reglas que el modo demo).
+// Pago aprobado (o anulado) por Wompi → estado del pedido + línea de tiempo.
+export function applyPayment(st, o, it) {
+  const amount = Number(it.amount) || 0;
+  const amt = '$' + amount.toLocaleString('es-CO');
+  const how = ['Wompi', WOMPI_METHOD[it.method] || it.method, `transacción ${it.txId}`, it.env === 'test' ? 'PRUEBA, no es plata real' : ''].filter(Boolean).join(' · ');
+  const say = text => (o.timeline ||= []).unshift({ at: it.at || new Date().toISOString(), text, by: 'Wompi' });
+  if (it.status === 'VOIDED') {
+    if (o.payment === 'pagado' && o.paymentMethod === 'wompi') o.payment = 'pendiente';
+    say(`Wompi ANULÓ el pago de ${amt} (${how}). Revisa antes de despachar.`);
+    log(st, 'pago_anulado', o.customerId, { pedido: o.number, orderId: o.id });
+  } else if (o.payment === 'pagado') {
+    say(`Wompi aprobó otro pago de ${amt} (${how}), pero el pedido ya estaba pagado. Revisa si hay que devolverlo.`);
+  } else if (amount + 0.5 >= o.total - (o.refunded || 0)) {
+    o.payment = 'pagado'; o.paidAt = it.at;
+    say(`Pago aprobado: ${amt} (${how}).`);
+    onOrderPaid(st, o);
+  } else {
+    say(`Wompi aprobó ${amt} (${how}), menos que el total del pedido. Cobra la diferencia o revisa.`);
+  }
+}
+
 export function ingest(st, { orders, inbox, stock }) {
   for (const raw of orders) {
     const o = structuredClone(raw);
@@ -230,6 +252,10 @@ export function ingest(st, { orders, inbox, stock }) {
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
     } else if (it.type === 'pqr') {
       addPqr(st, it, { untrusted: true });
+    } else if (it.type === 'pago') {
+      // Lo confirmó Wompi con un evento firmado (wompi_event en el servidor): no lo escribe el cliente.
+      const o = st.orders.find(x => x.id === it.orderId);
+      if (o) applyPayment(st, o, it);
     } else if (it.type === 'contacto' && it.quote) {
       submitQuote(st, { untrusted: true, name: String(it.name || '').slice(0, 80), phone: String(it.phone || '').slice(0, 20), email: String(it.email || '').slice(0, 120), city: String(it.city || '').slice(0, 60) }, it.quote);
     } else if (it.type === 'contacto' && it.formId) {

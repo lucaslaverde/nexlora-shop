@@ -2,6 +2,7 @@ import React from 'react';
 import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database } from 'lucide-react';
 import ServerSettings from '../server/ServerSettings.jsx';
 import NotifySettings from './NotifySettings.jsx';
+import WompiSettings from './WompiSettings.jsx';
 import { BillingSettings } from './Invoices.jsx';
 import { IaSettings } from '../ai/IaSettings.jsx';
 import { DEPARTAMENTOS } from '../seed2.js';
@@ -59,12 +60,14 @@ export default function SettingsPage({ tab }) {
       </>
     ); break;
     case 'pagos': body = (
-      <Card title="Métodos de pago">
+      <>
+      <WompiSettings />
+      <Card title="Otros métodos de pago">
         <div className="row between setting-row"><div><b>Pago contra entrega</b><p className="muted sm">{S.cod?.enabled ? 'Activo. Las reglas están en «Contra entrega».' : 'Apagado'}</p></div><a className="btn" href="#/configuracion/contraentrega">Configurar</a></div>
         <div className="row between setting-row"><div><b>Transferencia bancaria</b><p className="muted sm">Activo en el checkout. El cliente ve estos datos al terminar su pedido.</p></div></div>
         <Field label="Datos para transferir" hint="Banco, tipo de cuenta, número y a nombre de quién. También sirve una llave Bre-B o tu Nequi."><input className="input" value={S.checkout?.bankInfo || ''} onChange={e => mutate(st => { st.settings.checkout = { ...(st.settings.checkout || {}), bankInfo: e.target.value }; })} placeholder="Bancolombia ahorros 000-000000-00 a nombre de …" /></Field>
-        <Soon icon={CreditCard} title="Tarjetas, PSE, Nequi, PayPal" text="Se activan conectando una pasarela desde Apps e integraciones." />
       </Card>
+      </>
     ); break;
     case 'checkout': {
       const ck = S.checkout || {};
