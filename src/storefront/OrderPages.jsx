@@ -8,6 +8,7 @@ import { useStore, money } from '../store.jsx';
 import { ShopCtx } from '../sections/registry.jsx';
 import { rpc, publicSlug } from '../server/client.js';
 import { orderSteps, publicOrder, findOrder, trackUrl } from '../commerce/tracking.js';
+import { billingOf, invoiceNo, REGIMES } from '../commerce/billing.js';
 
 const MINE = 'nx-my-orders';
 export function rememberOrder(number, token) {
@@ -77,6 +78,11 @@ export function OrderStatus({ number, token }) {
   const help = `Hola ${S.storeName}, tengo una pregunta sobre mi pedido #${o.number}.`;
   return (
     <div className="sf-ord-wrap">
+      <div className="sf-print-only">
+        <b>{S.storeName} · Comprobante de venta {invoiceNo(o, S)}</b>
+        <p>{[S.legal?.name, S.legal?.doc && `${S.legal.docType || 'CC'} ${S.legal.doc}`, [S.legal?.address, S.legal?.city].filter(Boolean).join(', '), S.legal?.email].filter(Boolean).join(' · ')}</p>
+        <p>{REGIMES[billingOf(S).regime].note}</p>
+      </div>
       <div className="sf-ord-head">
         <div>
           <p className="sf-muted sm">Pedido #{o.number} · {when(o.createdAt)}</p>
@@ -105,6 +111,7 @@ export function OrderStatus({ number, token }) {
       {o.paymentMethod === 'transferencia' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && S.checkout?.bankInfo && (
         <div className="sf-ord-note">Transfiere <b>{money(net, S)}</b> a: <b>{S.checkout.bankInfo}</b>. Escribe el número de pedido #{o.number} en la referencia{wa ? <> y <a className="sf-link" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${S.storeName}, envío el comprobante del pedido #${o.number}.`)}`} target="_blank" rel="noopener noreferrer">envíanos el comprobante por WhatsApp</a></> : ''}.</div>
       )}
+      <p className="sf-muted sf-small">¿Algún problema con este pedido? <a className="sf-link" href={`#/tienda/pqr?pedido=${o.number}`}>Radica una petición, queja o reclamo</a> o pide tu <a className="sf-link" href={`#/tienda/pqr?tipo=retracto&pedido=${o.number}`}>retracto</a>.</p>
       {o.paymentMethod === 'contraentrega' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && <div className="sf-ord-note">Pagas <b>{money(net, S)}</b> en efectivo cuando recibas el pedido.</div>}
       <div className="sf-ord-grid">
         <section className="sf-ord-card">
@@ -128,6 +135,7 @@ export function OrderStatus({ number, token }) {
           <p>{PAY[o.paymentMethod] || o.paymentMethod || '—'} · {o.payment === 'pagado' ? 'pagado' : o.payment === 'reembolsado' ? 'reembolsado' : 'pendiente'}</p>
           <div className="sf-ord-actions">
             <button className="sf-btn" onClick={again}>Volver a comprar</button>
+            <button className="sf-btn ghost" onClick={() => window.print()}>Guardar comprobante (PDF)</button>
             {wa && <a className="sf-btn ghost" href={`https://wa.me/${wa}?text=${encodeURIComponent(help)}`} target="_blank" rel="noopener noreferrer">¿Ayuda? Escríbenos</a>}
           </div>
         </section>

@@ -5,6 +5,7 @@ import { newToken } from '../commerce/tracking.js';
 import { uid } from '../seed.js';
 import { priceCart, orderRisk, norm, resolveLine } from '../commerce/pricing.js';
 import { rfmMap } from './fields.js';
+import { marketingWindow, nextMarketingTime } from '../commerce/calendar.js';
 
 export const EVENT_LABELS = {
   lead_creado: 'Nuevo contacto', formulario_enviado: 'Llenó un formulario', cumpleanos: 'Cumpleaños', inactivo: '60 días sin comprar', juego_jugado: 'Jugó', premio_entregado: 'Recibió premio', chat_recibido: 'Escribió',
@@ -139,7 +140,7 @@ const varsFor = (st, contactId, ctx = {}) => {
 
 // ---------- Pedidos ----------
 // Crear un pedido desde CUALQUIER canal (web, chat, tarea de pago) pasa por aquí.
-export function createOrder(st, { contactId, items, department, city, address, paymentMethod, channel, code, notes, paid = false, utm = null, document = null, token = null }) {
+export function createOrder(st, { contactId, items, department, city, address, paymentMethod, channel, code, notes, paid = false, utm = null, document = null, token = null, consent = null }) {
   const lines = items.map(i => resolveLine(st, i)).filter(Boolean);
   const pr = priceCart(st, lines, { code, department, contactId });
   const number = Math.max(1000, ...st.orders.map(o => o.number)) + 1;
@@ -151,6 +152,7 @@ export function createOrder(st, { contactId, items, department, city, address, p
     payment: paid ? 'pagado' : 'pendiente', fulfillment: 'sin preparar', channel, createdAt: new Date().toISOString(),
     department, city, address, paymentMethod, codStatus: isCod ? 'por-confirmar' : null, code: pr.code?.code || '', notes: notes || '', utm, document: document || (() => { const c = st.customers.find(x => x.id === contactId); return c?.docNumber ? `${c.docType || 'CC'} ${c.docNumber}` : null; })(),
   };
+  if (consent) order.consent = consent;
   st.orders.push(order);
   // Descuenta inventario de la variante (y deja el total del producto sincronizado).
   for (const l of lines) {
@@ -331,6 +333,11 @@ export function advance(st, run, fast = false) {
       if ((step[branch] || []).length) run.path = [...run.path, branch, 0];
       else run.path = nextPath(wf, run.path);
       continue;
+    }
+    // Ley 2300 de 2023: la publicidad solo en horario permitido. Un WhatsApp de marketing espera al
+    // siguiente horario legal en vez de salir de noche, en domingo o festivo («Probar ahora» no espera).
+    if (!fast && step.type === 'whatsapp' && st.templates.find(x => x.id === step.template)?.category === 'Marketing' && !marketingWindow().ok) {
+      run.nextAt = nextMarketingTime().toISOString(); run.log.push({ at: now, text: 'Espera el horario legal de publicidad (Ley 2300)' }); ss.n--; return;
     }
     if (step.type === 'salir') { run.status = 'salió'; ss.ok++; run.log.push({ at: now, text: 'Salió del flujo (paso «Terminar»)' }); return; }
     const res = runAction(st, wf, run, step, vars, now);

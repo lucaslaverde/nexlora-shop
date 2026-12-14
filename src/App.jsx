@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift, Truck } from 'lucide-react';
+import { Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift, Truck , Scale } from 'lucide-react';
 import { useStore } from './store.jsx';
 import Storefront from './storefront/Storefront.jsx';
 import Editor from './editor/Editor.jsx';
@@ -15,6 +15,7 @@ import OnlineStore from './admin/OnlineStore.jsx';
 import Apps from './admin/Apps.jsx';
 import SettingsPage from './admin/Settings.jsx';
 import Community from './admin/Community.jsx';
+import Pqr from './admin/Pqr.jsx';
 import Inbox from './admin/Inbox.jsx';
 import Pipelines from './admin/Pipelines.jsx';
 import Automations from './admin/Automations.jsx';
@@ -43,6 +44,7 @@ const NAV = [
   { to: '/analiticas', label: 'Analíticas', icon: BarChart3, sub: [['/analiticas/tableros', 'Tableros'], ['/analiticas/informes', 'Informes'], ['/analiticas/resumen', 'Resumen y preguntas'], ['/analiticas/anuncios', 'Anuncios y atribución'], ['/analiticas/crm', 'CRM, WhatsApp y juegos'], ['/analiticas/utm', 'Enlaces con UTM']] },
   { sep: 'CRM y ventas por chat' },
   { to: '/conversaciones', label: 'Conversaciones', icon: MessagesSquare, badge: 'chats' },
+  { to: '/pqr', label: 'PQR y reclamos', icon: Scale, badge: 'pqr' },
   { to: '/pipelines', label: 'Pipelines y tareas', icon: KanbanSquare, badge: 'tasks', sub: [['/pipelines/chat', 'Ventas por chat'], ['/pipelines/leads', 'Leads'], ['/pipelines/post', 'Postventa'], ['/pipelines/tareas', 'Tareas']] },
   { to: '/automatizaciones', label: 'Automatizaciones', icon: Zap, sub: [['/automatizaciones/plantillas', 'Plantillas de WhatsApp'], ['/automatizaciones/registro', 'Registro']] },
   { sep: 'Marketing' },
@@ -76,6 +78,7 @@ function AdminShell({ path }) {
   const pending = state.orders.filter(o => o.fulfillment === 'sin preparar').length;
   const review = (state.community || []).filter(c => c.status === 'pendiente').length;
   const chats = (state.conversations || []).filter(c => c.unread > 0 || c.messages.some(m => m.from === 'sugerencia')).length;
+  const pqrs = (state.pqrs || []).filter(q => q.status === 'radicada' || q.status === 'tramite').length;
   const tasks = (state.tasks || []).filter(t => !t.done).length;
   useEffect(() => setMenu(false), [path]);
 
@@ -94,6 +97,7 @@ function AdminShell({ path }) {
     case 'apps': page = <Apps sub={seg[1]} id={seg[2]} sub2={seg[3]} />; break;
     case 'comunidad': page = <Community sub={seg[1]} />; break;
     case 'conversaciones': page = <Inbox id={seg[1]} />; break;
+    case 'pqr': page = <Pqr id={seg[1]} />; break;
     case 'pipelines': page = <Pipelines sub={seg[1]} />; break;
     case 'automatizaciones': page = <Automations sub={seg[1]} />; break;
     case 'juegos': page = <Games id={seg[1]} />; break;
@@ -121,7 +125,7 @@ function AdminShell({ path }) {
         <nav>
           {NAV.map((n, i) => n.sep ? <div key={i} className="nav-sep">{n.sep}</div> : (
             <React.Fragment key={n.to}>
-              <a href={'#' + n.to} className={active(n.to) && !(n.sub || []).some(([to]) => path.startsWith(to)) ? 'on' : active(n.to) ? 'on-parent' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}</a>
+              <a href={'#' + n.to} className={active(n.to) && !(n.sub || []).some(([to]) => path.startsWith(to)) ? 'on' : active(n.to) ? 'on-parent' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}{n.badge === 'pqr' && pqrs > 0 && <em className="warn">{pqrs}</em>}</a>
               {active(n.to) && n.sub && <div className="nav-sub">{n.sub.map(([to, label]) => <a key={to} href={'#' + to} className={path.startsWith(to) ? 'on' : ''}>{label}</a>)}</div>}
             </React.Fragment>
           ))}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Megaphone, Plus, Send, Target, Share2 } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
+import { marketingWindow } from '../commerce/calendar.js';
 import { audience, sendCampaign, campaignResults, newCampaign, WA_DAILY_LIMIT, sentToday } from '../crm/campaigns.js';
 import { segmentMembers } from '../crm/segments.js';
 import { render } from '../crm/engine.js';
@@ -45,6 +46,7 @@ function Campaign({ c }) {
   }
   const seg = state.segments.find(s => s.id === c.segmentId);
   const aud = audience(state, c);
+  const legal = marketingWindow();
   const tpl = state.templates.find(t => t.id === c.template);
   const preview = c.channel === 'whatsapp' ? render(tpl?.body, { nombre: 'Laura', tienda: S.storeName, codigo: c.codePct ? 'CAMP-AB12C' : '' }) : render(c.subject, { nombre: 'Laura' });
   return (
@@ -68,9 +70,10 @@ function Campaign({ c }) {
         {aud.skipped.frecuencia > 0 && <span> {aud.skipped.frecuencia} ya recibieron un WhatsApp en las últimas 24 h (así evitas el error 131049 de Meta).</span>}
       </div>
       {err && <p className="ai-err">⚠️ {err}</p>}
+      {!legal.ok && <p className="ai-err">⏰ {legal.why} Envíala dentro del horario permitido.</p>}
       <div className="row end">
         <Btn onClick={() => mutate(st => { st.campaigns = st.campaigns.filter(x => x.id !== c.id); })}>Descartar</Btn>
-        <Btn variant="primary" icon={Send} disabled={!aud.ok.length || (c.channel === 'whatsapp' && tpl?.status !== 'aprobada')} onClick={() => { try { setErr(''); mutate(st => sendCampaign(st, c.id)); } catch (e) { setErr(e.message); } }}>Enviar a {aud.ok.length}</Btn>
+        <Btn variant="primary" icon={Send} disabled={!legal.ok || !aud.ok.length || (c.channel === 'whatsapp' && tpl?.status !== 'aprobada')} onClick={() => { try { setErr(''); mutate(st => sendCampaign(st, c.id)); } catch (e) { setErr(e.message); } }}>Enviar a {aud.ok.length}</Btn>
       </div>
       {c.channel === 'whatsapp' && tpl?.status !== 'aprobada' && <p className="muted sm">Esta plantilla todavía no está aprobada por Meta: elige otra o márcala aprobada en Automatizaciones → Plantillas.</p>}
     </Card>

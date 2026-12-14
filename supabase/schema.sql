@@ -379,6 +379,7 @@ begin
   if coalesce(p_customer->>'email', '') !~ '^\S+@\S+\.\S+$' and length(public.nx_phone(p_customer->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido'; end if;
   if length(coalesce(p_customer->>'address', '')) > 200 or length(coalesce(p_customer->>'city', '')) > 80 or length(coalesce(p_opts->>'notes', '')) > 500 then raise exception 'Algún dato es demasiado largo'; end if;
   if pay not in ('contraentrega', 'transferencia', 'whatsapp') then raise exception 'Método de pago no válido'; end if;
+  if not coalesce((p_opts->>'terms')::boolean, false) then raise exception 'Para comprar debes aceptar los términos y la política de datos'; end if;
   contact := jsonb_build_object('phone', p_customer->>'phone', 'email', p_customer->>'email');
   -- Anti-abuso: 3 pedidos por persona cada 10 min y 30 por tienda por minuto.
   select count(*) into recent from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.created_at > now() - interval '10 minutes'
@@ -434,7 +435,9 @@ begin
     'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'department', p_customer->>'department', 'city', p_customer->>'city', 'address', p_customer->>'address', 'method', coalesce(p_opts->>'method', 'envio'),
     'paymentMethod', pay, 'codStatus', case when pay = 'contraentrega' then 'por-confirmar' else null end,
-    'code', coalesce(pr->'code'->>'code', ''), 'notes', coalesce(p_opts->>'notes', ''), 'utm', p_opts->'utm');
+    'code', coalesce(pr->'code'->>'code', ''), 'notes', coalesce(p_opts->>'notes', ''), 'utm', p_opts->'utm',
+    'consent', jsonb_build_object('terms', true, 'termsVersion', left(coalesce(p_opts->>'termsVersion', ''), 20), 'marketingWa', coalesce((p_customer->>'whatsappOk')::boolean, false), 'marketingEmail', coalesce((p_customer->>'marketing')::boolean, false),
+      'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
   insert into public.records (shop_id, kind, id, data) values (s.id, 'orders', oid, ord);
   return jsonb_build_object('id', oid, 'number', num, 'token', ord->>'token', 'total', pr->'total', 'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount');
 end $$;
@@ -581,6 +584,162 @@ grant execute on function public.create_shop(text, text, jsonb, jsonb, jsonb), p
 grant execute on function public.nx_live(jsonb, timestamptz), public.nx_money(numeric), public.nx_phone(text), public.nx_same_person(jsonb, jsonb),
   public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) to authenticated;
 
+-- ---------- PQR: peticiones, quejas y reclamos (Ley 1480 art. 50, mod. Ley 2439 de 2024) ----------
+-- El cliente radica desde la tienda y recibe un número de radicado con fecha y hora (constancia).
+-- Va a la bandeja del panel (tipo 'pqr'); el dueño tiene 15 días hábiles para responder.
+create or replace function public.submit_pqr(p_slug text, p_data jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; n int; rad text; v_kind text := coalesce(p_data->>'kind', ''); v_key text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  if coalesce(p_data->>'website', '') <> '' then return jsonb_build_object('radicado', 'PQR-0', 'at', now()); end if; -- trampa para robots
+  if v_kind not in ('peticion', 'queja', 'reclamo', 'garantia', 'retracto', 'reversion', 'datos', 'felicitacion') then raise exception 'Elige el tipo de solicitud'; end if;
+  if length(btrim(coalesce(p_data->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;
+  if coalesce(p_data->>'email', '') !~ '^\S+@\S+\.\S+$' and length(public.nx_phone(p_data->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido para responderte'; end if;
+  if length(btrim(coalesce(p_data->>'message', ''))) < 10 then raise exception 'Cuéntanos con más detalle qué pasó (mínimo 10 caracteres)'; end if;
+  if length(p_data::text) > 6000 then raise exception 'El mensaje es demasiado largo'; end if;
+  if not coalesce((p_data->>'consent')::boolean, false) then raise exception 'Debes autorizar el tratamiento de tus datos para poder responderte'; end if;
+  v_key := coalesce(nullif(lower(btrim(p_data->>'email')), ''), public.nx_phone(p_data->>'phone'));
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '10 minutes'
+    and coalesce(nullif(lower(data->>'email'), ''), public.nx_phone(data->>'phone')) = v_key;
+  if n >= 3 then raise exception 'Ya recibimos tus solicitudes. Espera unos minutos.'; end if;
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '1 hour';
+  if n >= 60 then raise exception 'Intenta de nuevo en unos minutos'; end if;
+  rad := 'PQR-' || to_char(now() at time zone 'America/Bogota', 'YYMMDD') || '-' || (select string_agg(substr(letters, 1 + floor(random() * length(letters))::int, 1), '') from generate_series(1, 4));
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+    jsonb_build_object('type', 'pqr', 'radicado', rad, 'kind', v_kind, 'name', left(btrim(p_data->>'name'), 80), 'email', left(lower(btrim(coalesce(p_data->>'email', ''))), 120),
+      'phone', left(coalesce(p_data->>'phone', ''), 20), 'orderNumber', left(coalesce(p_data->>'orderNumber', ''), 12), 'message', left(btrim(p_data->>'message'), 2000),
+      'wants', left(coalesce(p_data->>'wants', ''), 40), 'consent', true, 'at', now()));
+  return jsonb_build_object('radicado', rad, 'at', now());
+end $$;
+
+-- ---------- Claves privadas de la tienda (solo escritura) ----------
+-- La clave de Brevo (correos) no va en el documento del panel: se guarda aquí y nadie la puede leer
+-- desde el navegador, ni siquiera el dueño (solo cambiarla o borrarla). La usan los disparadores.
+create table if not exists public.shop_secrets (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  name text not null check (name in ('brevo_key')),
+  value text not null,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, name)
+);
+alter table public.shop_secrets enable row level security;
+revoke all on public.shop_secrets from anon, authenticated;
+
+create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_value text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  if p_name not in ('brevo_key') then raise exception 'Clave no válida'; end if;
+  if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;
+  if length(p_value) > 300 then raise exception 'Clave demasiado larga'; end if;
+  insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))
+    on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();
+  return true;
+end $$;
+create or replace function public.shop_secret_status(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  return (select coalesce(jsonb_object_agg(name, jsonb_build_object('set', true, 'updatedAt', updated_at, 'hint', '…' || right(value, 4))), '{}') from public.shop_secrets where shop_id = p_shop);
+end $$;
+
+-- ---------- Correos al cliente (Brevo) ----------
+create or replace function public.nx_esc(t text) returns text language sql immutable as $$
+  select replace(replace(replace(replace(coalesce(t, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;') $$;
+
+-- Arma el correo con la marca de la tienda y lo encola en pg_net. Nunca bloquea el pedido.
+create or replace function public.nx_mail_req(p_shop uuid, p_to text, p_name text, p_subject text, p_body text) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare k text; m jsonb; st jsonb; html text; foot text; rid bigint;
+begin
+  if coalesce(p_to, '') !~ '^\S+@\S+\.\S+$' then return null; end if;
+  select value into k from public.shop_secrets where shop_id = p_shop and name = 'brevo_key';
+  select a.data->'settings' into st from public.shop_admin a where a.shop_id = p_shop;
+  m := st->'mail';
+  if k is null or m is null or not coalesce((m->>'enabled')::boolean, false) or coalesce(m->>'fromEmail', '') !~ '^\S+@\S+\.\S+$' then return null; end if;
+  foot := public.nx_esc(coalesce(st->'legal'->>'name', st->>'storeName')) || case when coalesce(st->'legal'->>'doc', '') <> '' then ' · ' || public.nx_esc(coalesce(st->'legal'->>'docType', 'CC')) || ' ' || public.nx_esc(st->'legal'->>'doc') else '' end
+    || ' · ' || public.nx_esc(coalesce(st->'legal'->>'city', 'Medellín')) || ', Colombia';
+  html := '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1c1c1e">'
+    || '<h2 style="margin:0 0 4px">' || public.nx_esc(st->>'storeName') || '</h2><hr style="border:0;border-top:1px solid #eee">'
+    || p_body
+    || '<hr style="border:0;border-top:1px solid #eee;margin-top:24px"><p style="font-size:12px;color:#888">' || foot
+    || '<br>¿Algo no salió bien? Responde este correo o radica una PQR en la tienda. Superintendencia de Industria y Comercio: <a href="https://www.sic.gov.co">www.sic.gov.co</a></p></div>';
+  select net.http_post(url := 'https://api.brevo.com/v3/smtp/email',
+    body := jsonb_build_object('sender', jsonb_build_object('email', m->>'fromEmail', 'name', coalesce(nullif(m->>'fromName', ''), st->>'storeName')),
+      'to', jsonb_build_array(jsonb_build_object('email', lower(btrim(p_to)), 'name', left(coalesce(p_name, ''), 80))),
+      'replyTo', jsonb_build_object('email', coalesce(nullif(m->>'replyTo', ''), m->>'fromEmail')),
+      'subject', left(p_subject, 150), 'htmlContent', html),
+    headers := jsonb_build_object('api-key', k, 'Content-Type', 'application/json', 'accept', 'application/json')) into rid;
+  return rid;
+exception when others then return null;
+end $$;
+create or replace function public.nx_mail(p_shop uuid, p_to text, p_name text, p_subject text, p_body text) returns boolean
+language sql volatile security definer set search_path = public as $$ select public.nx_mail_req(p_shop, p_to, p_name, p_subject, p_body) is not null $$;
+
+create or replace function public.nx_items_html(items jsonb) returns text language sql immutable as $$
+  select '<table style="width:100%;border-collapse:collapse;font-size:14px">' || coalesce(string_agg('<tr><td style="padding:6px 0">' || (i->>'qty') || ' × ' || public.nx_esc(i->>'title') || '</td><td style="text-align:right">'
+    || public.nx_money((i->>'price')::numeric * (i->>'qty')::int) || '</td></tr>', ''), '') || '</table>'
+  from jsonb_array_elements(coalesce(items, '[]')) i $$;
+
+create or replace function public.nx_mail_events() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare d jsonb := new.data; o jsonb := case when tg_op = 'UPDATE' then old.data else null end; url text; st jsonb; email text; nm text;
+begin
+  select a.data->'settings' into st from public.shop_admin a where a.shop_id = new.shop_id;
+  url := coalesce(nullif(st->>'storeUrl', ''), '');
+  if new.kind = 'orders' then
+    email := coalesce(nullif(d->'customer'->>'email', ''), d->>'email');
+    nm := split_part(btrim(coalesce(d->'customer'->>'name', d->>'name', '')), ' ', 1);
+    if tg_op = 'INSERT' and coalesce((d->>'pending')::boolean, false) then
+      perform public.nx_mail(new.shop_id, email, nm, 'Recibimos tu pedido #' || (d->>'number'),
+        '<p>Hola ' || public.nx_esc(nm) || ', recibimos tu pedido <b>#' || (d->>'number') || '</b>. Esta es tu constancia.</p>' || public.nx_items_html(d->'items')
+        || '<p>Envío: ' || case when coalesce((d->>'shipping')::numeric, 0) = 0 then 'gratis' else public.nx_money((d->>'shipping')::numeric) end || '<br><b>Total: ' || public.nx_money((d->>'total')::numeric) || '</b><br>Pago: '
+        || case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (te escribimos para confirmar)' when 'transferencia' then 'transferencia' || case when coalesce(st->'checkout'->>'bankInfo', '') <> '' then ' a ' || public.nx_esc(st->'checkout'->>'bankInfo') || '. Escribe el número de pedido en la referencia.' else '' end else 'acordado por WhatsApp' end || '</p>'
+        || case when url <> '' and coalesce(d->>'token', '') <> '' then '<p><a href="' || url || '#/tienda/pedido/' || (d->>'number') || '/' || (d->>'token') || '" style="background:#111;color:#fff;padding:10px 16px;border-radius:999px;text-decoration:none">Ver mi pedido</a></p>' else '' end
+        || '<p style="font-size:13px;color:#666">Tienes derecho de retracto: 5 días hábiles desde que recibes (no aplica a piezas hechas a tu medida). Te devolvemos el dinero en máximo 15 días calendario.</p>');
+    elsif tg_op = 'UPDATE' and coalesce(d->>'fulfillment', '') = 'enviado' and coalesce(o->>'fulfillment', '') <> 'enviado' then
+      perform public.nx_mail(new.shop_id, email, nm, 'Tu pedido #' || (d->>'number') || ' va en camino',
+        '<p>Hola ' || public.nx_esc(nm) || ', tu pedido <b>#' || (d->>'number') || '</b> salió del taller.</p><p>Transportadora: <b>' || public.nx_esc(coalesce(nullif(d->>'carrier', ''), 'por confirmar')) || '</b>'
+        || case when coalesce(d->>'tracking', '') <> '' then '<br>Guía: <b>' || public.nx_esc(d->>'tracking') || '</b>' else '' end || '</p>');
+    end if;
+  elsif new.kind = 'inbox' and tg_op = 'INSERT' and d->>'type' = 'pqr' then
+    perform public.nx_mail(new.shop_id, d->>'email', d->>'name', 'Radicamos tu solicitud ' || (d->>'radicado'),
+      '<p>Hola ' || public.nx_esc(split_part(d->>'name', ' ', 1)) || ', recibimos tu solicitud.</p><p>Radicado: <b>' || (d->>'radicado') || '</b><br>Fecha y hora: '
+      || to_char((d->>'at')::timestamptz at time zone 'America/Bogota', 'DD/MM/YYYY HH24:MI') || ' (hora de Colombia)<br>Tipo: ' || public.nx_esc(d->>'kind') || '</p><p>Te respondemos en máximo 15 días hábiles. Tu mensaje:</p><blockquote style="color:#555">'
+      || public.nx_esc(d->>'message') || '</blockquote>');
+  end if;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists nx_mail_events on public.records;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_net') then
+    create trigger nx_mail_events after insert or update on public.records for each row execute function public.nx_mail_events();
+  end if;
+end $$;
+
+-- Correo de prueba (solo el dueño). Devuelve el id de la solicitud para leer la respuesta de Brevo.
+drop function if exists public.send_test_email(uuid, text);
+drop function if exists public.mail_status(uuid, bigint);
+create or replace function public.send_test_email(p_shop uuid, p_to text) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  return public.nx_mail_req(p_shop, p_to, '', 'Prueba de correo de tu tienda', '<p>¡Funciona! Así les llegarán los correos a tus clientes. ✅</p>');
+end $$;
+-- Respuesta de Brevo a ESA prueba (solo esa solicitud, nunca la de otra tienda).
+create or replace function public.mail_status(p_shop uuid, p_req bigint) returns jsonb
+language plpgsql stable security definer set search_path = public, net as $$
+declare r jsonb;
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  select jsonb_build_object('status', status_code, 'body', left(coalesce(content::text, error_msg, ''), 300)) into r from net._http_response where id = p_req;
+  return r;
+exception when others then return null;
+end $$;
+
 -- ---------- Avisos al celular del dueño (ntfy) ----------
 -- Cuando entra un pedido de la tienda o una cotización, el servidor manda una notificación al tema
 -- de ntfy que el dueño eligió en Configuración → Notificaciones. Solo datos mínimos: número, total,
@@ -607,6 +766,8 @@ begin
     tags := '["printer"]';
   elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'formId' then
     title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'pqr' then
+    title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Un cliente') || case when coalesce(d->>'orderNumber', '') <> '' then ' · pedido #' || (d->>'orderNumber') else '' end || E'\n' || left(coalesce(d->>'message', ''), 160) || E'\nTienes 15 días hábiles para responder.'; tags := '["warning"]';
   elsif new.kind = 'inbox' and d->>'type' = 'resena' then
     title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)) || ' ' || left(coalesce(d->>'text', ''), 120); tags := '["star"]';
   else return new; end if;
@@ -649,3 +810,10 @@ begin
       using (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;
   end if;
 end $$;
+
+
+-- Permisos de PQR, correos y claves (después de crear las funciones).
+revoke execute on function public.nx_mail(uuid, text, text, text, text), public.nx_mail_req(uuid, text, text, text, text), public.nx_mail_events(), public.nx_items_html(jsonb), public.nx_esc(text) from public, anon, authenticated;
+revoke execute on function public.submit_pqr(text, jsonb), public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) from public, anon;
+grant execute on function public.submit_pqr(text, jsonb) to anon, authenticated;
+grant execute on function public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) to authenticated;

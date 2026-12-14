@@ -69,7 +69,7 @@ export const print3dProducts = [
 
 export function print3dState(base) {
   const st = structuredClone(base);
-  const footerCfg = { text: 'Nexlora 3D · impresión 3D hecha en Colombia', columns: [{ title: 'Tienda', links: 'Hogar, Lámparas, Figuras, Regalos, Cotizar' }, { title: 'Ayuda', links: 'Mis pedidos, Envíos y devoluciones, Términos, Privacidad, Contacto' }] };
+  const footerCfg = { text: 'Nexlora 3D · impresión 3D hecha en Colombia', columns: [{ title: 'Tienda', links: 'Hogar, Lámparas, Figuras, Regalos, Cotizar' }, { title: 'Ayuda', links: 'Mis pedidos, Envíos y devoluciones, PQR, Términos, Privacidad, Contacto' }] };
   st.products = structuredClone(print3dProducts);
   st.settings.storeName = 'Nexlora 3D';
   // Contacto real: lo llena el dueño (nada de números o correos de ejemplo en una tienda que vende).
@@ -119,8 +119,9 @@ export function print3dState(base) {
     { id: 'cotiz', name: 'Cotizaciones 3D', stages: [{ id: 'nueva', name: 'Nueva solicitud' }, { id: 'revisando', name: 'Revisando modelo' }, { id: 'enviada', name: 'Cotización enviada' }, { id: 'aprobada', name: 'Aprobada · imprimiendo' }, { id: 'compro', name: 'Entregada y pagada' }, { id: 'perdido', name: 'No siguió' }] },
     ...(st.pipelines || []).filter(p => p.id !== 'cotiz'),
   ];
+  st.settings.billing = { regime: 'no_iva', prefix: 'NX' };
   st.settings.assistant = { ...(st.settings.assistant || {}), name: 'Nexi', greeting: '¡Hola! Soy Nexi 🧩 ¿Buscas algo del catálogo o quieres imprimir una idea tuya?',
-    rules: ['Buscar SIEMPRE en el catálogo antes de responder.', 'Si la persona quiere algo a medida, mandarla al cotizador (#/tienda/cotizar) y pedir foto o enlace del modelo y medidas.', 'Explicar que el PLA no es para calor ni sol directo; para exteriores o agua se usa PETG.', 'Tiempos: lo del catálogo se imprime al comprar y la fecha exacta sale en la ficha y en el checkout (depende de la cola); a medida 5 a 7 días; express 48 horas con recargo.', 'Nunca inventar precios de piezas a medida: dar el rango del cotizador y decir que se confirma al revisar el modelo.'] };
+    rules: ['Buscar SIEMPRE en el catálogo antes de responder.', 'Si la persona quiere algo a medida, mandarla al cotizador (#/tienda/cotizar) y pedir foto o enlace del modelo y medidas.', 'Explicar que el PLA no es para calor ni sol directo; para exteriores o agua se usa PETG.', 'Tiempos: lo del catálogo se imprime al comprar y la fecha exacta sale en la ficha y en el checkout (depende de la cola); a medida 5 a 7 días; express 48 horas con recargo.', 'Nunca inventar precios de piezas a medida: dar el rango del cotizador y decir que se confirma al revisar el modelo.', 'Ante una queja, garantía, retracto o reclamo: disculparse, NUNCA negar ni discutir un derecho, explicar el camino legal (retracto 5 días hábiles y devolución en 15 días calendario; garantía de 6 meses; respuesta en 15 días hábiles) y mandar a radicar la PQR (#/tienda/pqr) para que quede constancia.', 'Si mencionan abogado, demanda o la SIC: responder con calma, ofrecer la PQR como primer paso y el contacto por WhatsApp. No prometer indemnizaciones.', 'Nunca pedir datos de tarjetas ni contraseñas por chat.'] };
   st.templates = (st.templates || []).map(t => ({ ...t, image: undefined, body: {
     bienvenida_primera_compra: 'Hola {{nombre}} 🧩 Gracias por escribirnos. Tu primera compra tiene 10 % con el código {{codigo}}. Válido 7 días.',
     pedir_resena: '{{nombre}}, ¿cómo quedó tu impresión? Mándanos una foto y te regalamos envío gratis en la próxima.',
@@ -163,43 +164,76 @@ export function print3dState(base) {
 
   // Páginas legales (Colombia). {{responsable}} sale de Configuración → Políticas (settings.legal).
   const legal = (id, title, slug, text, desc) => page(id, title, slug, [s('announcement', { text: 'Envío gratis desde $120.000', dynamic: true }), s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }), s('rich-text', { title, text, align: 'izquierda' }), s('footer', footerCfg)], { title: title + ' — Nexlora 3D', description: desc });
-  const ENV = `Despachamos desde Medellín de lunes a viernes. Lo que pidas antes de las 2:00 p. m. de un producto en existencia sale el mismo día; lo que imprimimos bajo pedido sale cuando termina de imprimirse: la fecha estimada aparece en cada producto y en el checkout.
+  // Textos legales revisados con: Ley 1480 de 2011 (arts. 7-17, 47, 50, 51, 58) y su reforma Ley 2439 de 2024,
+  // Ley 1581 de 2012 y Decreto 1074 de 2015 (datos personales) y Ley 2300 de 2023 (horarios de publicidad).
+  // {{responsable}} y {{correo}} salen de Configuración → Políticas; si faltan, la línea no se muestra.
+  const ENV = `Última actualización: 14 de diciembre de 2026.
 
-Tarifas: el valor del envío depende del departamento y lo ves exacto en el checkout antes de pagar. Es gratis en compras desde $120.000 (menos en zonas remotas: San Andrés, Amazonas y Orinoquía). También puedes recoger en nuestro taller en Medellín sin costo.
+1. Despachos. Enviamos desde Medellín a toda Colombia de lunes a viernes. Las piezas se imprimen cuando haces tu pedido: la fecha estimada aparece en cada producto y en el checkout, antes de pagar. Si no acordamos otra cosa, entregamos en máximo 30 días calendario.
 
-Transportadoras: trabajamos con Interrapidísimo, Coordinadora y Servientrega según tu ciudad. Te enviamos el número de guía por WhatsApp y puedes seguir tu pedido en «Mis pedidos».
+2. Costo del envío. Depende del departamento y lo ves exacto en el checkout antes de confirmar. Es gratis en compras desde $120.000, excepto en zonas remotas (San Andrés y Providencia, Amazonas, Vaupés, Guainía, Vichada y Guaviare). También puedes recoger sin costo en nuestro taller de Medellín.
 
-Derecho de retracto (Ley 1480 de 2011, art. 47): tienes 5 días hábiles desde que recibes tu compra para retractarte, devolviendo el producto sin uso y en su empaque. Te devolvemos el dinero en máximo 30 días calendario. Los costos de transporte de la devolución corren por tu cuenta.
+3. Transportadoras. Interrapidísimo, Coordinadora o Servientrega, según tu ciudad. Te enviamos el número de guía y puedes seguir tu pedido en «Mis pedidos».
 
-Productos personalizados o hechos a la medida (con tu nombre, tus medidas o tu propio diseño) no tienen derecho de retracto, porque se fabrican especialmente para ti (art. 47, parágrafo).
+4. Si un producto no está disponible. Te avisamos de inmediato y te devolvemos el 100 % de lo pagado, o te ofrecemos otra pieza si la prefieres.
 
-Garantía: si tu pieza llega rota o con un defecto de impresión, escríbenos por WhatsApp en las primeras 48 horas con una foto y te la reimprimimos o te devolvemos el dinero.`
-  const TER = `Estos términos aplican a las compras en la tienda Nexlora 3D. Al hacer un pedido aceptas estas condiciones.
+5. Derecho de retracto (Ley 1480 de 2011, art. 47, modificado por la Ley 2439 de 2024). Tienes 5 días hábiles desde que recibes el producto para retractarte, sin dar explicaciones. Pídelo en «Peticiones, quejas y reclamos» (tipo «Retracto») o escríbenos. Devuelves la pieza sin uso, en su empaque y en el estado en que la recibiste; el envío de la devolución corre por tu cuenta. Te devolvemos todo lo pagado en máximo 15 días calendario desde que ejerces el derecho. No aplica a piezas hechas según tus especificaciones o personalizadas (con tu nombre, tus medidas o tu propio diseño).
 
-Quiénes somos: {{responsable}}.
+6. Garantía legal (Ley 1480, arts. 7 a 17). Todas nuestras piezas tienen garantía de 6 meses desde la entrega por defectos de fabricación o de impresión: piezas que se despegan, se parten sin mal uso o no corresponden a lo que compraste. Tú eliges reparación o cambio; si el defecto se repite o no tiene arreglo, te devolvemos el dinero. Si la pieza llega rota, cuéntanos con una foto. Respondemos en máximo 15 días hábiles y, si la garantía aplica, nosotros pagamos los envíos. No cubre daños por mal uso, calor (más de 55 °C en piezas de PLA), golpes o modificaciones.
 
-Productos: son piezas impresas en 3D capa por capa. Las líneas de capa, pequeñas variaciones de color entre lotes de filamento y marcas mínimas de los soportes son propias de esta tecnología y no se consideran defectos. Las fotos son de referencia.
+7. Reversión del pago (Ley 1480, art. 51). Si pagaste en línea con tarjeta, PSE u otro medio electrónico y hubo fraude, no hiciste esa compra, no recibiste el producto, o lo que recibiste no es lo que pediste o está defectuoso, puedes pedir la reversión dentro de los 5 días hábiles siguientes. Avísanos en «Peticiones, quejas y reclamos» (tipo «Reversión del pago»), avisa también a tu banco y devuelve el producto si lo recibiste.
 
-Precios: están en pesos colombianos e incluyen IVA cuando aplique. El precio de las piezas a medida es el de la cotización que aceptes por escrito.
+8. Peticiones, quejas y reclamos. Radícalos en la página «PQR» de la tienda: recibes un número de radicado con fecha y hora, y te respondemos en máximo 15 días hábiles. Si no quedas conforme, puedes acudir a la Superintendencia de Industria y Comercio (www.sic.gov.co).
 
-Pagos: contra entrega en las ciudades habilitadas, transferencia o pago en línea. Los pedidos a medida requieren un anticipo del 50 %.
+Contacto: {{responsable}}.`
+  const TER = `Términos y condiciones de compra · Última actualización: 14 de diciembre de 2026.
 
-Diseños de terceros: algunos productos se basan en modelos publicados con licencias que permiten su venta (Creative Commons BY, BY-SA o CC0). En cada uno damos el crédito a su autor.
+1. Quiénes somos. Nexlora 3D es una tienda de impresión 3D con taller en Medellín, Colombia.
+Responsable y dirección de notificaciones: {{responsable}}.
 
-Cambios, envíos y garantía: ver la página «Envíos y devoluciones».
+2. Aceptación. Para comprar marcas la casilla en la que aceptas estos términos y la política de datos. Guardamos la fecha y hora de esa aceptación junto con tu pedido.
 
-Uso del PLA: no es apto para calor (más de 55 °C), lavavajillas ni contacto prolongado con alimentos.`
-  const PRI = `Política de tratamiento de datos personales (Ley 1581 de 2012 y Decreto 1377 de 2013).
+3. Productos. Son piezas impresas en 3D capa por capa. Las líneas de capa, pequeñas variaciones de color entre lotes de filamento y marcas mínimas de los soportes son propias de esta tecnología y no se consideran defectos. Las fotos de modelos de diseñadores son de referencia: tu pieza se imprime en el color que elijas.
 
-Responsable del tratamiento: {{responsable}}.
+4. Precios. Están en pesos colombianos y son precios finales: incluyen todos los impuestos que apliquen. El envío se muestra aparte en el checkout, antes de confirmar. Si un precio aparece publicado con un error evidente, te avisamos antes de despachar y puedes cancelar sin ningún costo.
 
-Qué datos recogemos: nombre, celular, correo, documento (si lo das), dirección y ciudad de entrega, y lo que nos cuentes en cotizaciones o formularios.
+5. Pedido y constancia. Antes de confirmar ves el resumen: productos, cantidades, precio total, envío, medio de pago y fecha estimada de entrega. Al confirmar recibes el número de pedido y un enlace para seguirlo; si diste tu correo, también te llega la constancia por correo.
 
-Para qué: procesar y entregar tus pedidos, enviarte la guía y el estado de tu compra, responder cotizaciones, facturar y, solo si lo autorizas marcando la casilla, enviarte ofertas por WhatsApp o correo.
+6. Medios de pago. Contra entrega en las ciudades habilitadas, transferencia bancaria y, cuando esté activo, pago en línea. Si pagas por transferencia, imprimimos tu pedido cuando confirmamos el pago. Las piezas a medida requieren un anticipo del 50 % y su precio final es el de la cotización que aceptes por escrito.
 
-Tus derechos: conocer, actualizar, rectificar y suprimir tus datos, y revocar la autorización en cualquier momento. Escríbenos y respondemos en máximo 15 días hábiles.
+7. Entregas, retracto, garantía y reversión del pago. Están en la página «Envíos y devoluciones», que hace parte de estos términos.
 
-No vendemos tus datos. Solo los compartimos con la transportadora (para entregar) y con la pasarela de pago (para cobrar).`
+8. Diseños de terceros. Algunos productos se basan en modelos publicados con licencias que permiten venderlos (Creative Commons BY, BY-SA o CC0). En cada uno damos el crédito a su autor. No imprimimos marcas registradas ni personajes protegidos sin autorización. Si nos envías un archivo para imprimir, declaras que tienes derecho a usarlo.
+
+9. Uso del PLA. No es apto para calor (más de 55 °C), lavavajillas ni contacto prolongado con alimentos.
+
+10. Menores de edad. Las compras deben hacerlas mayores de 18 años o menores con autorización de sus padres o acudientes.
+
+11. Peticiones, quejas y reclamos. Radícalos en la página «PQR»: recibes un radicado con fecha y hora y te respondemos en máximo 15 días hábiles.
+
+12. Ley aplicable. Estos términos se rigen por las leyes de Colombia, en especial el Estatuto del Consumidor (Ley 1480 de 2011, con la reforma de la Ley 2439 de 2024). La autoridad de protección al consumidor es la Superintendencia de Industria y Comercio (www.sic.gov.co).`
+  const PRI = `Política de tratamiento de datos personales · Ley 1581 de 2012 y Decreto 1074 de 2015 · Vigente desde el 14 de diciembre de 2026.
+
+1. Responsable del tratamiento: {{responsable}}.
+
+2. Qué datos recogemos: nombre, celular, correo, documento (si lo das), dirección y ciudad de entrega, lo que nos cuentes en cotizaciones, formularios y solicitudes, y el historial de tus pedidos. No pedimos datos sensibles ni datos de menores de edad.
+
+3. Para qué los usamos: (a) procesar, cobrar y entregar tus pedidos; (b) enviarte la confirmación, la guía y el estado de tu compra; (c) responder cotizaciones, garantías y PQR; (d) cumplir obligaciones legales y contables; y (e) solo si lo autorizas en una casilla aparte, enviarte ofertas por WhatsApp o correo, únicamente en el horario permitido por la Ley 2300 de 2023 (lunes a viernes de 7:00 a. m. a 7:00 p. m. y sábados de 8:00 a. m. a 3:00 p. m.). Puedes dejar de recibirlas cuando quieras.
+
+4. Tus derechos (Ley 1581, art. 8): conocer, actualizar y rectificar tus datos; pedir prueba de la autorización que nos diste; saber cómo los usamos; revocar la autorización o pedir que los borremos cuando no exista un deber legal de conservarlos; acceder a ellos gratis; y presentar quejas ante la Superintendencia de Industria y Comercio.
+
+5. Cómo ejercerlos: radica una solicitud de tipo «Mis datos personales» en la página «PQR» de la tienda.
+También puedes escribirnos a {{correo}}.
+Las consultas las respondemos en máximo 10 días hábiles y los reclamos en máximo 15 días hábiles (la ley permite prorrogarlos 5 y 8 días hábiles más, avisándote el motivo). Las solicitudes las atiende directamente el responsable de la tienda.
+
+6. Con quién los compartimos: con la transportadora, para entregarte; y con los proveedores tecnológicos que alojan la tienda y envían mensajes, que actúan como encargados: Supabase (base de datos, con servidores en Estados Unidos), Brevo (correos de tu pedido) y, solo si aceptas las cookies de medición, Meta y Google. Al aceptar esta política autorizas esa transmisión internacional a proveedores con niveles adecuados de protección. No vendemos tus datos.
+
+7. Cookies: usamos almacenamiento propio del navegador para tu carrito y tus pedidos. Las cookies de Meta y Google solo se activan si las aceptas en el aviso de cookies.
+
+8. Seguridad: la tienda funciona con conexión cifrada (HTTPS), solo el responsable accede al panel con su usuario y contraseña, y las reglas de la base de datos impiden que otras personas lean tus datos.
+
+9. Conservación: guardamos tus datos mientras tengamos relación comercial contigo y el tiempo que exijan las normas contables y tributarias. Si cambiamos esta política de forma importante, te avisaremos antes.`
+  // Página de PQR (formulario con radicado) en #/tienda/pqr.
   st.pages = [
     page('home', 'Inicio', '', homeSecs, { title: 'Nexlora 3D — impresión 3D en Colombia', description: 'Jarrones, lámparas, figuras articuladas, regalos y piezas a medida impresas en 3D. Cotiza tu idea en un minuto.' }),
     legal('envios', 'Envíos y devoluciones', 'envios-y-devoluciones', ENV, 'Tiempos, tarifas, retracto y garantía.'),

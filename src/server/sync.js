@@ -6,6 +6,7 @@ import { restockAt } from '../commerce/restock.js';
 // · Tienda publicada (sin costos, clientes ni códigos) → shop_public.
 // · Lo que llega de la tienda (pedidos nuevos, leads de juegos, reseñas, carritos) se
 //   incorpora al CRM del panel con las mismas reglas del modo demo.
+import { addPqr } from '../crm/pqr.js';
 import { sb } from './client.js';
 import { ensureContact, log, addTag, moveDeal, onOrderCreated } from '../crm/engine.js';
 import { uid } from '../seed.js';
@@ -226,6 +227,8 @@ export function ingest(st, { orders, inbox, stock }) {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, city: it.city, source: 'Checkout', lead: false, untrusted: true });
       log(st, 'checkout_iniciado', c.id, { productos: it.productos, total: it.total });
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
+    } else if (it.type === 'pqr') {
+      addPqr(st, it, { untrusted: true });
     } else if (it.type === 'contacto' && it.quote) {
       submitQuote(st, { untrusted: true, name: String(it.name || '').slice(0, 80), phone: String(it.phone || '').slice(0, 20), email: String(it.email || '').slice(0, 120), city: String(it.city || '').slice(0, 60) }, it.quote);
     } else if (it.type === 'contacto' && it.formId) {

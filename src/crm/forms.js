@@ -134,6 +134,8 @@ export function formMetrics(st, form) {
 // ¿Se muestra este formulario en esta visita?
 export function shouldShow(form, { path, isCustomer }) {
   if (!form.active || !['popup', 'flyout'].includes(form.type)) return false;
+  // Nunca interrumpir a quien paga, revisa su pedido, reclama o lee las políticas.
+  if (/^\/?(checkout|gracias|pedido|pqr|p\/)/.test(String(path || '').split('?')[0])) return false;
   const t = form.trigger || {};
   if (t.pages === 'inicio' && path !== '' && path !== '/') return false;
   if (t.pages === 'productos' && !path.startsWith('/producto')) return false;

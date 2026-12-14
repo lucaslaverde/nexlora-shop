@@ -40,8 +40,8 @@ export default function ChatWidget() {
       const replies = think(st, conv, t);
       const mode = assistantMode(st);
       for (const r of replies) {
-        if (mode === 'sugerido') pushMessage(st, conv, 'sugerencia', r.text, { products: r.products });
-        else pushMessage(st, conv, 'asistente', r.text, { products: r.products });
+        if (mode === 'sugerido') pushMessage(st, conv, 'sugerencia', r.text, { products: r.products, links: r.links });
+        else pushMessage(st, conv, 'asistente', r.text, { products: r.products, links: r.links });
       }
       if (mode === 'sugerido' && replies.length && !conv.messages.some(m => m.from === 'aviso')) pushMessage(st, conv, 'aviso', 'Un asesor revisa tu mensaje y te responde en un momento 🙌');
       conv.unread = (conv.unread || 0);
@@ -61,6 +61,7 @@ export default function ChatWidget() {
         {visible.map((m, i) => (
           <div key={i} className={'ch-msg ' + (m.from === 'cliente' ? 'me' : m.from === 'aviso' ? 'note' : 'bot')}>
             <span style={{ whiteSpace: 'pre-line' }}>{m.text}</span>
+            {!!m.links?.length && <div className="ch-links">{m.links.map(([label, href]) => <a key={href} href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{label}</a>)}</div>}
             {!!m.products?.length && <div className="ch-prods">{m.products.map(id => { const p = state.products.find(x => x.id === id); return p && (
               <div key={id} className="ch-prod"><img src={p.image} alt="" /><div><b>{p.title}</b><small>{money(p.price, state.settings)}</small></div>
                 <button disabled={p.stock <= 0} onClick={() => shop.add(p)}>{p.stock <= 0 ? 'Agotado' : 'Agregar'}</button></div>

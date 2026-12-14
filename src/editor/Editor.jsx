@@ -11,7 +11,7 @@ import { Toggle, TagPicker, Combo } from '../ui.jsx';
 
 const EMOJIS = ['✨', '🚚', '🎁', '💳', '🔒', '⭐', '💬', '🖨️', '🧩', '🌱', '♻️', '🏆', '⚡', '❤️', '📦', '🛡️', '🎨', '📏', '🕑', '🇨🇴', '💡', '🤝', '✅', '🔥'];
 // Enlaces de la tienda que el pie de página entiende por su nombre.
-const footerOptions = state => [...state.collections.map(c => c.title), ...state.pages.filter(p => p.slug && p.published).map(p => p.title), 'Mis pedidos', 'Contacto'];
+const footerOptions = state => [...state.collections.map(c => c.title), ...state.pages.filter(p => p.slug && p.published).map(p => p.title), 'Mis pedidos', 'PQR', 'Contacto'];
 
 const DEVICES = { escritorio: { w: '100%', icon: Monitor }, tablet: { w: 820, icon: Tablet }, movil: { w: 390, icon: Smartphone } };
 const FONTS = ['Inter', 'Playfair Display', 'Space Grotesk', 'DM Serif Display', 'Georgia', 'system-ui'];

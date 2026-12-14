@@ -3,7 +3,11 @@
 // en Configuración → General → Medición. Eventos: vista de página, agregar al carrito y compra.
 let ready = false; let cfg = {};
 
+export const cookieChoice = () => { try { return localStorage.getItem('nx-cookies') || ''; } catch { return ''; } };
+export const setCookieChoice = v => { try { localStorage.setItem('nx-cookies', v); } catch { /* */ } };
+
 export function initTracking(settings) {
+  if (cookieChoice() !== 'si') return; // sin consentimiento no se carga nada de terceros
   const t = settings?.tracking || {};
   const pixel = /^\d{6,20}$/.test(t.metaPixel || '') ? t.metaPixel : '';
   const ga = /^G-[A-Z0-9]{4,15}$/.test(t.ga4 || '') ? t.ga4 : '';

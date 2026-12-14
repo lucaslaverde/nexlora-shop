@@ -4,6 +4,8 @@ import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
 import { itemHours, workshopDays } from '../commerce/print3d.js';
 import { initTracking, track } from './tracking.js';
+import PqrPage from './Pqr.jsx';
+import CookieBar from './CookieBar.jsx';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
@@ -104,6 +106,7 @@ export default function Storefront({ path, preview }) {
     else if (parts[0] === 'f') inner = <FormPage id={parts[1]} />;
     else if (parts[0] === 'pedido') inner = parts[2] ? <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} /> : <OrderLookup />;
     else if (parts[0] === 'cuenta') inner = <Account />;
+    else if (parts[0].split('?')[0] === 'pqr') inner = <PqrPage />;
     else if (parts[0] === 'cotizar') inner = <Quote3D title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
     else inner = <NotFound />;
     body = <>{header.map(s => <RenderSection key={s.id} section={s} />)}<div className="sf-wrap">{inner}</div>{footer.map(s => <RenderSection key={s.id} section={s} />)}</>;
@@ -124,6 +127,7 @@ export default function Storefront({ path, preview }) {
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <SocialProof />}
+        {live && <CookieBar />}
         {!live && <div className="sf-preview-bar">{preview ? 'Vista previa del borrador' : 'Tienda en vivo'} <a href="#/">Volver al panel</a></div>}
       </div>
     </ShopCtx.Provider>
@@ -590,6 +594,9 @@ function CartDrawer({ lines, setCart, close }) {
   );
 }
 
+// Versión de los textos legales aceptados (cambia cuando se reescriben los términos).
+export const TERMS_VERSION = '2026-12-14';
+
 const PAY_LABEL = { contraentrega: 'Pago contra entrega', transferencia: 'Transferencia bancaria', whatsapp: 'Acordar por WhatsApp' };
 
 function Checkout({ lines, onDone }) {
@@ -600,7 +607,7 @@ function Checkout({ lines, onDone }) {
   const [busy, setBusy] = useState(false); const [sendErr, setSendErr] = useState('');
   // Si ganó un código en un juego, ya viene puesto.
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
-  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: 'contraentrega', notes: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: 'contraentrega', notes: '' });
   const docMode = ck.document || 'no';
   const docErr = docMode !== 'no' && (f.docNumber || docMode === 'obligatorio') ? checkDoc(f.docType, f.docNumber) : '';
   const extra = () => ({ docType: f.docNumber ? f.docType : undefined, docNumber: f.docNumber ? cleanDoc(f.docType, f.docNumber) : undefined, birthday: f.birthday || undefined, department: f.department, address: f.address, marketing: f.mktEmail, whatsappOk: f.mktWa });
@@ -647,6 +654,7 @@ function Checkout({ lines, onDone }) {
     e.preventDefault();
     if (!lines.length) return;
     if (docErr) { setSendErr('Documento: ' + docErr); document.querySelector('.sf-doc input')?.focus(); return; }
+    if (!f.terms) { setSendErr('Para comprar debes aceptar los términos y la política de datos.'); return; }
     const viaWa = e.nativeEvent?.submitter?.dataset?.wa === '1';
     const number = Math.max(1000, ...state.orders.map(o => o.number)) + 1; // createOrder usa la misma regla
     const utm = readUtm();
@@ -665,6 +673,7 @@ function Checkout({ lines, onDone }) {
       createOrder(st, {
         contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address,
         paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: f.notes, utm, token,
+        consent: { terms: true, termsVersion: TERMS_VERSION, marketingWa: f.mktWa, marketingEmail: f.mktEmail, at: new Date().toISOString() },
       });
     });
     onDone();
@@ -680,7 +689,7 @@ function Checkout({ lines, onDone }) {
       const r = await rpc('place_order', {
         p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })),
         p_customer: { name: f.name, email: f.email, phone: f.phone, department: f.department, city: f.city, address: f.address, ...extra() },
-        p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm },
+        p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm, terms: f.terms, termsVersion: TERMS_VERSION },
       });
       if (w) {
         const msg = [`Hola ${S.storeName}, hice el pedido #${r.number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), `Total: ${money(r.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
@@ -732,6 +741,7 @@ function Checkout({ lines, onDone }) {
         <label className="sf-pay off"><input type="radio" disabled /><span><b>Tarjeta, PSE, Nequi</b><small>Se activa al conectar una pasarela en Apps.</small></span></label>
         {ck.orderNotes && <textarea placeholder="Notas para el pedido (opcional)" value={f.notes} onChange={set('notes')} rows={2} className="sf-textarea" />}
         {sendErr && <p className="sf-err" role="alert">{sendErr}</p>}
+        <label className="sf-consent-req"><input type="checkbox" required checked={f.terms} onChange={e => setF({ ...f, terms: e.target.checked })} /> <span>Leí y acepto los <a href="#/tienda/p/terminos" target="_blank" rel="noreferrer">términos y condiciones</a> y autorizo el tratamiento de mis datos según la <a href="#/tienda/p/privacidad" target="_blank" rel="noreferrer">política de datos</a>. Conozco mi derecho de retracto (<a href="#/tienda/p/envios-y-devoluciones" target="_blank" rel="noreferrer">ver condiciones</a>).</span></label>
         <button className="sf-btn" disabled={busy}>{busy ? 'Enviando tu pedido…' : `Confirmar pedido · ${money(pr.total, S)}`}</button>
         {ck.whatsappOrder && ck.whatsapp && <button type="submit" data-wa="1" className="sf-btn sf-wa">Pedir por WhatsApp</button>}
         {ck.trustText && <p className="sf-trust">{ck.trustText}</p>}
@@ -748,7 +758,7 @@ function Checkout({ lines, onDone }) {
         {pr.codeDiscount > 0 && <div className="sf-sumrow"><span>Código {pr.code.code}</span><span>−{money(pr.codeDiscount, S)}</span></div>}
         <div className="sf-sumrow"><span>Envío</span><span>{pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
         <div className="sf-sumrow" style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}><span>Total</span><span>{money(pr.total, S)}</span></div>
-        {S.taxIncluded && <p className="sf-muted" style={{ fontSize: 12 }}>Incluye IVA ({S.taxRate}%)</p>}
+        {(S.billing?.regime || 'no_iva') === 'no_iva' ? <p className="sf-muted" style={{ fontSize: 12 }}>Precio final. No responsables de IVA.</p> : S.taxIncluded && <p className="sf-muted" style={{ fontSize: 12 }}>Incluye IVA ({S.taxRate}%)</p>}
       </div>
     </form>
   );

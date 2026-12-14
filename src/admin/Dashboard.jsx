@@ -89,6 +89,7 @@ export default function Dashboard() {
     { done: false, optional: true, label: 'Conecta tu dominio (opcional)', to: '#/configuracion/dominios', icon: Globe },
   ];
   const todos = [
+    [(state.pqrs || []).filter(q => q.status === 'radicada' || q.status === 'tramite').length, 'PQR por responder (plazo legal)', '#/pqr', '#d70015'],
     [toConfirm.length, 'contra entrega por confirmar', '#/pedidos?f=por-confirmar', '#ff9500'],
     [toShip.length, 'pedidos por preparar', '#/pedidos?f=sin-preparar', '#007aff'],
     [toPay.length, 'pagos pendientes', '#/pedidos?f=sin-pagar', '#ff3b30'],

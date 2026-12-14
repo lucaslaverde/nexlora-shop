@@ -113,6 +113,38 @@ export function think(st, cv, text) {
   const wantsBuy = /quiero|comprar|pedir|pedido|me lo llevo|lo llevo|lo quiero|separa|encarg/.test(t);
   const wantsHuman = /asesor|humano|persona|hablar con/.test(t);
 
+  // --- Quejas, garantías, retracto, devoluciones y datos personales ---
+  // Nunca negar un derecho ni discutir: reconocer, explicar el camino legal y dejar constancia (PQR).
+  const wa = String(S.checkout?.whatsapp || '').replace(/\D/g, '');
+  const waLink = wa && wa !== '573000000000' ? [['Escribir por WhatsApp', `https://wa.me/${wa}`]] : [];
+  const angry = /queja|quejar|reclam|demand|abogad|denunci|superintendencia|\bsic\b|estafa|robo|me robaron|indignad|pesim|horrible|nunca lleg|no ha llegado|no me ha llegado|no lleg/.test(t);
+  const wantsWarranty = /garant|defect|dañad|danad|roto|rota|partid|se rompio|se despeg|llego mal|mal estado|no funciona/.test(t);
+  const wantsReturn = /retract|devolv|devoluc|reembols|me arrepent|cancelar (el|mi) pedido|cancelar pedido|plata de vuelta|dinero de vuelta|reversi|contracargo/.test(t);
+  const wantsData = /mis datos|datos personales|borr(a|e)n? mis|eliminar mis|habeas|no me (escriban|manden|envien)|dejar de recibir|darme de baja/.test(t);
+  if (angry || wantsWarranty || wantsReturn || wantsData) {
+    if (contact) addTag(st, cv.contactId, 'reclamo');
+    log(st, 'chat_recibido', cv.contactId, { canal: cv.channel, texto: text, tema: wantsData ? 'datos' : wantsReturn ? 'retracto' : wantsWarranty ? 'garantia' : 'queja' });
+    const tipo = wantsData ? 'datos' : wantsReturn ? (/reversi|contracargo/.test(t) ? 'reversion' : 'retracto') : wantsWarranty ? 'garantia' : 'reclamo';
+    const intro = wantsData ? 'Claro que sí. Tus datos son tuyos y puedes pedir que los corrijamos o los borremos cuando quieras.'
+      : 'Lamento mucho lo que pasó 🙏 Queremos solucionarlo y tienes todo el derecho a reclamar.';
+    const how = {
+      datos: 'Radica una solicitud de «Mis datos personales» y te respondemos en máximo 10 días hábiles. Si solo quieres dejar de recibir ofertas, dilo en el mensaje y te sacamos de inmediato.',
+      retracto: 'Tienes 5 días hábiles desde que recibiste el pedido para retractarte (no aplica a piezas hechas a tu medida). Devuelves la pieza sin uso y te devolvemos todo el dinero en máximo 15 días calendario.',
+      reversion: 'Si pagaste en línea y hubo fraude, no recibiste o no es lo que pediste, puedes pedir la reversión del pago dentro de los 5 días hábiles siguientes: radícala aquí y avisa también a tu banco.',
+      garantia: 'Tu pieza tiene garantía: podemos repararla, cambiarla o, si el defecto se repite, devolverte el dinero. Mándanos una foto del problema; si aplica, nosotros pagamos los envíos.',
+      reclamo: 'Para que quede constancia, radica tu reclamo: recibes un número de radicado con fecha y hora y te respondemos en máximo 15 días hábiles (normalmente mucho antes).',
+    }[tipo];
+    say(`${intro}\n\n${how}${waLink.length ? '\n\nSi prefieres, también te atendemos por WhatsApp.' : ''}`,
+      { links: [['Radicar ' + (tipo === 'datos' ? 'solicitud de datos' : tipo === 'garantia' ? 'garantía' : tipo === 'retracto' ? 'retracto' : tipo === 'reversion' ? 'reversión del pago' : 'reclamo'), `#/tienda/pqr?tipo=${tipo}`], ...waLink] });
+    if (/demand|abogad|sic\b|superintendencia|denunci/.test(t)) say('Entendemos. Antes de cualquier proceso, el primer paso legal es la reclamación directa con nosotros (PQR): te respondemos por escrito y, si no quedas conforme, puedes acudir a la Superintendencia de Industria y Comercio (www.sic.gov.co).');
+    return out;
+  }
+  const wantsPolicy = /terminos|condiciones|politica|privacidad|cuanto dura la garantia|devoluciones/.test(t);
+  if (wantsPolicy) {
+    say('Aquí están nuestras políticas: envíos, retracto (5 días hábiles), garantía de 6 meses y cómo tratamos tus datos.', { links: [['Envíos y devoluciones', '#/tienda/p/envios-y-devoluciones'], ['Términos', '#/tienda/p/terminos'], ['Privacidad', '#/tienda/p/privacidad']] });
+    return out;
+  }
+
   if (wantsHuman) { cv.status = 'humano'; say(A.handoff || 'Te paso con un asesor.'); log(st, 'chat_recibido', cv.contactId, { canal: cv.channel, texto: text, pide: 'asesor' }); return out; }
   if (adQuestion && !ses.lastProductId) {
     addTag(st, cv.contactId, 'anuncio-sin-producto');

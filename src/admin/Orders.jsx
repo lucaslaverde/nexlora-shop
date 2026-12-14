@@ -10,12 +10,13 @@ import { statusLink, trackUrl } from '../commerce/tracking.js';
 import DraftOrder, { DraftList } from './DraftOrder.jsx';
 import { toCsv, download } from './csv.js';
 import PrintOrders from './PrintOrders.jsx';
+import { InvoiceList } from './Invoices.jsx';
 
 export default function Orders({ id, sub }) {
   if (id === 'nuevo') return <DraftOrder />;
   if (id === 'imprimir') return <PrintOrders />;
   if (id === 'borradores' && sub) return <DraftOrder id={sub} />;
-  if (id === 'borradores' || id === 'abandonados') return <OrderList view={id} />;
+  if (id === 'borradores' || id === 'abandonados' || id === 'comprobantes') return <OrderList view={id} />;
   if (id) return <OrderDetail id={id} />;
   return <OrderList view="pedidos" />;
 }
@@ -90,7 +91,7 @@ function OrderList({ view }) {
   return (
     <div className="page">
       <PageHead title="Pedidos" actions={<><Btn icon={Download} onClick={() => exportOrders(state)}>Exportar</Btn><a className="btn primary" href="#/pedidos/nuevo"><FilePlus size={16} />Crear pedido</a></>} />
-      <Tabs className="subnav-tabs" value={view} onChange={setView} tabs={[{ id: 'pedidos', label: 'Pedidos', count: state.orders.length }, { id: 'borradores', label: 'Borradores' }, { id: 'abandonados', label: 'Checkouts sin terminar', count: (state.events || []).filter(e => e.type === 'checkout_iniciado').length }]} />
+      <Tabs className="subnav-tabs" value={view} onChange={setView} tabs={[{ id: 'pedidos', label: 'Pedidos', count: state.orders.length }, { id: 'borradores', label: 'Borradores' }, { id: 'comprobantes', label: 'Comprobantes' }, { id: 'abandonados', label: 'Checkouts sin terminar', count: (state.events || []).filter(e => e.type === 'checkout_iniciado').length }]} />
       {view === 'pedidos' && <>
         <div className="stat-strip">
           <div><span>Pedidos (30 días)</span><b>{last30.length}</b></div>
@@ -139,6 +140,7 @@ function OrderList({ view }) {
       </>}
       {view === 'borradores' && <DraftList />}
       {view === 'abandonados' && <Abandoned />}
+      {view === 'comprobantes' && <InvoiceList />}
     </div>
   );
 }

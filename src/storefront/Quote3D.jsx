@@ -22,6 +22,7 @@ export function Quote3D({ title, text }) {
   const wa = String(state.apps?.whatsapp?.phone ?? S.checkout?.whatsapp ?? '').replace(/\D/g, '');
   const summary = `Hola, quiero cotizar una impresión 3D:\n• ${q.idea || 'Pieza'}${q.link ? `\n• Modelo: ${q.link}` : ''}\n• ${q.height} cm · ${q.material} · ${q.color} · relleno ${q.infill}\n• ${q.qty} unidad(es) · ${SPEED[q.speed].label}\nEl cotizador me dio ${money(est.low, S)} – ${money(est.high, S)}.`;
 
+  const [hp, setHp] = useState('');
   const submit = async e => {
     e.preventDefault();
     const er = {};
@@ -31,6 +32,7 @@ export function Quote3D({ title, text }) {
     if (c.email && !emailOk(c.email)) er.email = 'Revisa el correo.';
     if (q.link && !/^https?:\/\/\S+$/.test(q.link.trim())) er.link = 'Pega el enlace completo (https://…).';
     setErr(er); if (Object.keys(er).length) return;
+    if (hp) { setSent({ low: est.low, high: est.high }); return; } // un robot llenó el campo oculto: fingimos éxito y no guardamos nada
     const quote = { idea: q.idea.trim().slice(0, 300), link: q.link.trim().slice(0, 300), height: +q.height, shape: q.shape, material: q.material, color: q.color, infill: q.infill, qty: est.qty, speed: q.speed, grams: est.grams, hours: est.hours, low: est.low, high: est.high, unit: est.unit };
     const contact = { name: c.name.trim().slice(0, 80), phone: c.phone.trim(), email: c.email.trim().toLowerCase(), city: c.city.trim().slice(0, 60) };
     setBusy(true);
@@ -84,9 +86,10 @@ export function Quote3D({ title, text }) {
             <input placeholder="Correo (opcional)" type="email" value={c.email} onChange={e => setCt('email', e.target.value)} aria-label="Correo" />{err.email && <small className="sf-field-err">{err.email}</small>}
             <input placeholder="Ciudad" value={c.city} onChange={e => setCt('city', e.target.value)} aria-label="Ciudad" />
           </div>
+          <input className="sf-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={e => setHp(e.target.value)} placeholder="No llenar" />
           {err.form && <small className="sf-field-err">{err.form}</small>}
           <button className="sf-btn q3-send" disabled={busy}>{busy ? 'Enviando…' : 'Pedir cotización'}</button>
-          <p className="q3-fine">El precio final se confirma al revisar tu modelo. Sin compromiso.</p>
+          <p className="q3-fine">El precio final se confirma al revisar tu modelo. Sin compromiso. Al enviar autorizas que usemos tus datos para responderte esta cotización (<a href="#/tienda/p/privacidad">política de datos</a>).</p>
         </aside>
       </form>
     </div>

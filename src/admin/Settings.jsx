@@ -2,6 +2,7 @@ import React from 'react';
 import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database } from 'lucide-react';
 import ServerSettings from '../server/ServerSettings.jsx';
 import NotifySettings from './NotifySettings.jsx';
+import { BillingSettings } from './Invoices.jsx';
 import { IaSettings } from '../ai/IaSettings.jsx';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { useStore, money } from '../store.jsx';
@@ -20,7 +21,7 @@ const TABS = [
   { id: 'contraentrega', label: 'Contra entrega', icon: HandCoins },
   { id: 'rentabilidad', label: 'Rentabilidad', icon: Calculator },
   { id: 'ia', label: 'IA (Claude)', icon: Sparkles },
-  { id: 'impuestos', label: 'Impuestos', icon: Receipt },
+  { id: 'impuestos', label: 'Impuestos y facturación', icon: Receipt },
   { id: 'dominios', label: 'Dominios', icon: Globe },
   { id: 'mercados', label: 'Mercados e idiomas', icon: Languages },
   { id: 'usuarios', label: 'Usuarios y permisos', icon: Users },
@@ -173,12 +174,13 @@ export default function SettingsPage({ tab }) {
     }
     case 'ia': body = <IaSettings />; break;
     case 'servidor': body = <ServerSettings />; break;
-    case 'impuestos': body = (
+    case 'impuestos': body = (<>
+      <BillingSettings />
       <Card title="Impuestos">
         <Field label="Tasa de IVA (%)"><input className="input" type="number" value={S.taxRate} onChange={e => set('taxRate', Number(e.target.value))} /></Field>
         <div className="row between setting-row"><div><b>Precios con impuestos incluidos</b><p className="muted sm">Se muestra "Incluye IVA" en el checkout</p></div><Toggle checked={S.taxIncluded} onChange={v => set('taxIncluded', v)} /></div>
       </Card>
-    ); break;
+    </>); break;
     case 'politicas': body = (<>
       <Card title="Datos del responsable (obligatorio en Colombia)">
         <p className="muted sm" style={{ marginTop: 0 }}>Salen en las páginas de Términos y Privacidad. Mientras un dato esté vacío, esa línea no aparece en la tienda.</p>

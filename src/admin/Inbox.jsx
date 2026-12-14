@@ -132,7 +132,7 @@ function Thread({ cv }) {
   const suggest = () => edit((c, st) => {
     const lastClient = [...c.messages].reverse().find(m => m.from === 'cliente');
     if (!lastClient) return;
-    for (const r of think(st, c, lastClient.text)) pushMessage(st, c, 'sugerencia', r.text, { products: r.products });
+    for (const r of think(st, c, lastClient.text)) pushMessage(st, c, 'sugerencia', r.text, { products: r.products, links: r.links });
   });
   const slash = text.startsWith('/') ? quick.filter(r => norm(r.key).startsWith(norm(text.slice(1)))) : [];
   const ses = cv.session;

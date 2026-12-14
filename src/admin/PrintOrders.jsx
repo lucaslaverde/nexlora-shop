@@ -5,6 +5,7 @@ import { Printer } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { PageHead, Btn } from '../ui.jsx';
 import { PAY_NAMES } from './Orders.jsx';
+import { billingOf, invoiceNo, REGIMES } from '../commerce/billing.js';
 
 export default function PrintOrders() {
   const { state } = useStore();
@@ -23,8 +24,8 @@ export default function PrintOrders() {
         return (
           <section key={o.id} className="slip">
             <header>
-              <div><h2>{S.storeName}</h2><p>{S.email}</p></div>
-              <div className="r"><h3>{kind === 'factura' ? 'Comprobante de venta' : 'Lista de empaque'}</h3><p>Pedido <b>#{o.number}</b><br />{fmtDate(o.createdAt)}</p></div>
+              <div><h2>{S.storeName}</h2>{kind === 'factura' && S.legal?.name ? <p>{S.legal.name}{S.legal.doc ? ` · ${S.legal.docType || 'CC'} ${S.legal.doc}` : ''}<br />{[S.legal.address, S.legal.city].filter(Boolean).join(', ')}<br />{S.legal.email || S.email}{S.checkout?.whatsapp ? ' · +' + S.checkout.whatsapp : ''}</p> : <p>{S.email}</p>}</div>
+              <div className="r"><h3>{kind === 'factura' ? 'Comprobante de venta' : 'Lista de empaque'}</h3><p>{kind === 'factura' && <>N.º <b>{invoiceNo(o, S)}</b><br /></>}Pedido <b>#{o.number}</b><br />{fmtDate(o.createdAt)}</p></div>
             </header>
             <div className="slip-to">
               <div><small>Enviar a</small><b>{c.name || '—'}</b><span>{o.address}</span><span>{[o.city, o.department].filter(Boolean).join(', ')}</span><span>{c.phone}</span></div>
@@ -43,7 +44,7 @@ export default function PrintOrders() {
                 <div className="t"><span>Total</span><span>{money(o.total - (o.refunded || 0), S)}</span></div>
               </div>
             ) : <p className="slip-units">{o.items.reduce((a, i) => a + i.qty, 0)} unidades en total{o.notes ? ` · Nota: ${o.notes}` : ''}</p>}
-            <footer>Gracias por tu compra en {S.storeName}.{kind === 'factura' ? ' Documento de soporte, no es factura electrónica.' : ''}</footer>
+            <footer>Gracias por tu compra en {S.storeName}.{kind === 'factura' ? ' ' + REGIMES[billingOf(S).regime].note + ' Garantía y retracto según la Ley 1480 de 2011; PQR en la tienda.' : ''}</footer>
           </section>
         );
       })}

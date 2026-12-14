@@ -334,6 +334,7 @@ function footerLink(state, item) {
   const col = state.collections.find(c => plain(c.title) === k || plain(c.title).startsWith(k) || c.id === k);
   if (col) return [item, '#/tienda/coleccion/' + col.id];
   if (k === 'mis pedidos' || k === 'rastrear pedido') return [item, '#/tienda/cuenta'];
+  if (k === 'pqr' || k.startsWith('peticiones') || k.startsWith('quejas')) return [item, '#/tienda/pqr'];
   if (k === 'contacto') { const wa = String(state.apps?.whatsapp?.phone ?? state.settings.checkout?.whatsapp ?? '').replace(/\D/g, ''); return [item, wa ? 'https://wa.me/' + wa : '#/tienda']; }
   return [item, null];
 }
@@ -348,7 +349,10 @@ function Footer({ s }) {
           <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="sf-muted sf-foot-links">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).map((x, j) => { const [label, href] = footerLink(state, x); return href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>; })}</p></div>
         ))}
       </div>
-      <div className="sf-wrap sf-copy">© {new Date().getFullYear()} {state.settings.storeName}</div>
+      <div className="sf-wrap sf-copy">© {new Date().getFullYear()} {state.settings.storeName}
+        <p className="sf-legal-bar">{legalVars(state.settings).responsable && <>{legalVars(state.settings).responsable}<br /></>}
+          <a href="#/tienda/pqr">Peticiones, quejas y reclamos</a> · <a href="#/tienda/p/terminos">Términos</a> · <a href="#/tienda/p/privacidad">Privacidad</a> · <a href="#/tienda/pqr?tipo=retracto">Retracto</a> · Superintendencia de Industria y Comercio: <a href="https://www.sic.gov.co" target="_blank" rel="noopener noreferrer">www.sic.gov.co</a></p>
+      </div>
     </footer>
   );
 }
