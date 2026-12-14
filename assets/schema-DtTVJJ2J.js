@@ -705,10 +705,10 @@ begin
         || case when coalesce(d->>'tracking', '') <> '' then '<br>Guía: <b>' || public.nx_esc(d->>'tracking') || '</b>' else '' end || '</p>');
     end if;
   elsif new.kind = 'inbox' and tg_op = 'INSERT' and d->>'type' = 'pqr' then
-    perform public.nx_mail(new.shop_id, d->>'email', d->>'name', 'Radicamos tu solicitud ' || (d->>'radicado'),
-      '<p>Hola ' || public.nx_esc(split_part(d->>'name', ' ', 1)) || ', recibimos tu solicitud.</p><p>Radicado: <b>' || (d->>'radicado') || '</b><br>Fecha y hora: '
-      || to_char((d->>'at')::timestamptz at time zone 'America/Bogota', 'DD/MM/YYYY HH24:MI') || ' (hora de Colombia)<br>Tipo: ' || public.nx_esc(d->>'kind') || '</p><p>Te respondemos en máximo 15 días hábiles. Tu mensaje:</p><blockquote style="color:#555">'
-      || public.nx_esc(d->>'message') || '</blockquote>');
+    perform public.nx_mail(new.shop_id, d->>'email', '', 'Radicamos tu solicitud ' || (d->>'radicado'),
+      -- Texto fijo: nunca repite lo que escribió quien radicó (así no sirve para mandar spam a terceros).
+      '<p>Hola, recibimos tu solicitud.</p><p>Radicado: <b>' || (d->>'radicado') || '</b><br>Fecha y hora: '
+      || to_char((d->>'at')::timestamptz at time zone 'America/Bogota', 'DD/MM/YYYY HH24:MI') || ' (hora de Colombia)<br>Tipo: ' || public.nx_esc(d->>'kind') || '</p><p>Te respondemos por escrito en máximo 15 días hábiles. Si no hiciste esta solicitud, ignora este correo.</p>');
   end if;
   return new;
 exception when others then return new;
@@ -723,11 +723,20 @@ end $$;
 -- Correo de prueba (solo el dueño). Devuelve el id de la solicitud para leer la respuesta de Brevo.
 drop function if exists public.send_test_email(uuid, text);
 drop function if exists public.mail_status(uuid, bigint);
+-- Cada prueba queda ligada a su tienda: nadie puede leer la respuesta de otra.
+create table if not exists public.shop_mail_tests (shop_id uuid not null references public.shops(id) on delete cascade, req_id bigint not null, at timestamptz not null default now(), primary key (shop_id, req_id));
+alter table public.shop_mail_tests enable row level security;
+revoke all on public.shop_mail_tests from anon, authenticated;
 create or replace function public.send_test_email(p_shop uuid, p_to text) returns bigint
 language plpgsql volatile security definer set search_path = public as $$
+declare rid bigint; n int;
 begin
   if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
-  return public.nx_mail_req(p_shop, p_to, '', 'Prueba de correo de tu tienda', '<p>¡Funciona! Así les llegarán los correos a tus clientes. ✅</p>');
+  select count(*) into n from public.shop_mail_tests where shop_id = p_shop and at > now() - interval '1 hour';
+  if n >= 10 then raise exception 'Demasiadas pruebas: espera un rato'; end if;
+  rid := public.nx_mail_req(p_shop, p_to, '', 'Prueba de correo de tu tienda', '<p>¡Funciona! Así les llegarán los correos a tus clientes. ✅</p>');
+  if rid is not null then insert into public.shop_mail_tests (shop_id, req_id) values (p_shop, rid); end if;
+  return rid;
 end $$;
 -- Respuesta de Brevo a ESA prueba (solo esa solicitud, nunca la de otra tienda).
 create or replace function public.mail_status(p_shop uuid, p_req bigint) returns jsonb
@@ -735,6 +744,7 @@ language plpgsql stable security definer set search_path = public, net as $$
 declare r jsonb;
 begin
   if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  if not exists (select 1 from public.shop_mail_tests where shop_id = p_shop and req_id = p_req) then return null; end if;
   select jsonb_build_object('status', status_code, 'body', left(coalesce(content::text, error_msg, ''), 300)) into r from net._http_response where id = p_req;
   return r;
 exception when others then return null;
