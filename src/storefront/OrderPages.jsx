@@ -102,6 +102,9 @@ export function OrderStatus({ number, token }) {
           {url && <a className="sf-btn" href={url} target="_blank" rel="noopener noreferrer">Rastrear envío</a>}
         </div>
       )}
+      {o.paymentMethod === 'transferencia' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && S.checkout?.bankInfo && (
+        <div className="sf-ord-note">Transfiere <b>{money(net, S)}</b> a: <b>{S.checkout.bankInfo}</b>. Escribe el número de pedido #{o.number} en la referencia{wa ? <> y <a className="sf-link" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${S.storeName}, envío el comprobante del pedido #${o.number}.`)}`} target="_blank" rel="noopener noreferrer">envíanos el comprobante por WhatsApp</a></> : ''}.</div>
+      )}
       {o.paymentMethod === 'contraentrega' && o.payment !== 'pagado' && o.fulfillment !== 'cancelado' && <div className="sf-ord-note">Pagas <b>{money(net, S)}</b> en efectivo cuando recibas el pedido.</div>}
       <div className="sf-ord-grid">
         <section className="sf-ord-card">

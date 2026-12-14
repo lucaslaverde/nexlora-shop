@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars } from '../sections/registry.jsx';
 import { itemHours, workshopDays } from '../commerce/print3d.js';
+import { initTracking, track } from './tracking.js';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
@@ -36,7 +37,8 @@ export function readUtm() {
 }
 
 export default function Storefront({ path, preview }) {
-  const { state } = useStore();
+  const { state, server } = useStore();
+  const live = !preview && server?.mode === 'public';
   const [cart, setCart] = useState(readCart);
   const [drawer, setDrawer] = useState(false);
   const [toast, setToast] = useState('');
@@ -44,6 +46,21 @@ export default function Storefront({ path, preview }) {
   useEffect(() => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* */ } }, [cart]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2200); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { window.scrollTo(0, 0); }, [path]);
+  // Título y descripción de cada página (Google y al compartir el enlace) + medición.
+  useEffect(() => {
+    if (preview) return;
+    const S = state.settings; const [kind, slug] = path.split('/').filter(Boolean);
+    const p = kind === 'producto' && state.products.find(x => x.slug === slug);
+    const c = kind === 'coleccion' && state.collections.find(x => x.id === slug);
+    const pg = kind === 'p' && state.pages.find(x => x.slug === slug);
+    const home = state.pages.find(x => x.kind === 'inicio');
+    const title = p ? (p.seoTitle || `${p.title} · ${S.storeName}`) : c ? `${c.title} · ${S.storeName}` : pg ? (pg.seo?.title || `${pg.title} · ${S.storeName}`) : kind === 'cotizar' ? `Cotiza tu impresión · ${S.storeName}` : (home?.seo?.title || S.storeName);
+    const desc = (p ? (p.seoDesc || p.description) : c ? c.description : pg ? pg.seo?.description : home?.seo?.description) || '';
+    document.title = title;
+    let m = document.querySelector('meta[name="description"]'); if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.appendChild(m); }
+    m.content = String(desc).replace(/\s+/g, ' ').slice(0, 160);
+    if (live) { initTracking(S); track('page'); if (kind === 'checkout') track('checkout', { value: lines.reduce((a, l) => a + l.p.price * l.qty, 0) }); }
+  }, [path, preview, live]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ícono de la pestaña y título con la marca de la tienda.
   useEffect(() => {
     const ic = state.settings.favicon; if (preview || !ic) return;
@@ -63,6 +80,7 @@ export default function Storefront({ path, preview }) {
     const k = lineKey(p.id, vid);
     setCart(c => { const ex = c.find(i => lineKey(i.productId, i.variantId) === k); return ex ? c.map(i => lineKey(i.productId, i.variantId) === k ? { ...i, qty: i.qty + qty } : i) : [...c, { productId: p.id, variantId: vid, qty }]; });
     setToast(`Agregado: ${p.title}`);
+    if (live) track('add', { id: p.id, title: p.title, value: (p.variants?.find(v => v.id === vid)?.price ?? p.price) * qty, qty });
     setDrawer(true);
   };
   const lines = cart.map(i => resolveLine(state, i)).filter(Boolean);
@@ -106,7 +124,7 @@ export default function Storefront({ path, preview }) {
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <SocialProof />}
-        <div className="sf-preview-bar">{preview ? 'Vista previa del borrador' : 'Tienda en vivo'} <a href="#/">Volver al panel</a></div>
+        {!live && <div className="sf-preview-bar">{preview ? 'Vista previa del borrador' : 'Tienda en vivo'} <a href="#/">Volver al panel</a></div>}
       </div>
     </ShopCtx.Provider>
   );
@@ -296,7 +314,7 @@ function ProductPage({ slug, add }) {
             {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>}
             <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p0, qty, v?.id)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
           </div>
-          {p.stock > 0 && p.stock < 10 && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>}
+          {p.stock > 0 && p.stock < 10 && !state.settings.print3d && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>}
           {p.stock > 0 && <DeliveryEstimate hours={itemHours(state.settings, p0, v?.id) * qty} />}
           {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
           {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
@@ -668,6 +686,7 @@ function Checkout({ lines, onDone }) {
         const msg = [`Hola ${S.storeName}, hice el pedido #${r.number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), `Total: ${money(r.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
         w.opener = null; w.location.href = `https://wa.me/${(ck.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
       }
+      track('purchase', { number: r.number, value: r.total, shipping: r.shipping, ids: lines.map(l => l.p.id) });
       try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number: r.number, token: r.token, total: r.total, paymentMethod: viaWa ? 'whatsapp' : pay })); rememberOrder(r.number, r.token); sessionStorage.removeItem('nx-code'); } catch { /* */ }
       onDone();
       location.hash = '#/tienda/gracias/' + r.number;

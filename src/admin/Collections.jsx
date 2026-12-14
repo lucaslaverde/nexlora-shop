@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Wand2, Hand, ExternalLink } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { uid } from '../seed.js';
-import { Card, PageHead, Btn, Badge, Empty } from '../ui.jsx';
+import { Card, PageHead, Btn, Badge, Empty, Combo } from '../ui.jsx';
 import { RULE_FIELDS, OPS, isAuto, productsIn, inCollection } from '../commerce/collections.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -95,7 +95,8 @@ export function CollectionEdit({ id }) {
                   <select className="input" value={r.op} onChange={e => setRule(i, { op: e.target.value })} aria-label="Condición">{f.ops.map(o => <option key={o} value={o}>{OPS[o]}</option>)}</select>
                   {r.field === 'sale' ? <span className="muted sm">tiene precio antes (tachado)</span>
                     : r.field === 'supplier' ? <select className="input" value={r.value} onChange={e => setRule(i, { value: e.target.value })} aria-label="Valor"><option value="">Elige…</option>{(state.suppliers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-                    : <input className="input" type={f.num ? 'number' : 'text'} value={r.value} onChange={e => setRule(i, { value: e.target.value })} list={'rl-' + r.field} aria-label="Valor" placeholder={f.num ? '100000' : ''} />}
+                    : !f.num && { tag: tags, type: types, vendor: vendors }[r.field] ? <Combo value={r.value} options={{ tag: tags, type: types, vendor: vendors }[r.field]} onChange={v => setRule(i, { value: v })} placeholder="Elige o escribe" ariaLabel="Valor" />
+                    : <input className="input" type={f.num ? 'number' : 'text'} value={r.value} onChange={e => setRule(i, { value: e.target.value })} aria-label="Valor" placeholder={f.num ? '100000' : ''} />}
                   <button className="icon-btn" aria-label="Quitar condición" onClick={() => set({ rules: c.rules.filter((_, k) => k !== i) })}><Trash2 size={15} /></button>
                 </div>
               ); })}

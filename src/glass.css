@@ -383,3 +383,6 @@ html.nx-scrolled .sf-glass .sec-header .sf-header { background-color: rgba(255,2
 }
 /* La portada empieza detrás del encabezado flotante (sin franja blanca) */
 .sf-glass .sf-hero, .sf-glass .sf-hero:is(*) { margin-top: -80px !important; }
+.picker { border: 0; border-radius: 11px; background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 .5px rgba(60,60,67,.12); font-size: 14.5px; }
+.picker:focus-within { background: rgba(255,255,255,.9); box-shadow: 0 0 0 3px rgba(0,122,255,.25); }
+.picker-menu { background: #fff; color: #1c1c1e; }

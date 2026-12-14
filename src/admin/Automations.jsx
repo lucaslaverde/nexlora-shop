@@ -4,7 +4,7 @@ import { useStore, fmtDate, money } from '../store.jsx';
 import { uid } from '../seed.js';
 import { TRIGGERS, STEP_LABELS, CONDITIONS, enroll, advance, render, walkSteps, condText } from '../crm/engine.js';
 import { RFM_GROUPS } from '../crm/fields.js';
-import { Card, Badge, PageHead, Tabs, Btn, Field, Toggle, Empty } from '../ui.jsx';
+import { Card, Badge, PageHead, Tabs, Btn, Field, Toggle, Empty, TagPicker } from '../ui.jsx';
 
 export default function Automations({ sub }) {
   const tab = sub || 'flujos';
@@ -281,7 +281,7 @@ function Templates() {
           <Field label="Texto"><textarea className="input" rows={2} value={t.body} onChange={e => mutate(st => { st.templates[i].body = e.target.value; })} /></Field>
           <div className="grid-2">
             <Field label="Imagen de encabezado (opcional)"><input className="input" value={t.image || ''} placeholder="https://…" onChange={e => mutate(st => { st.templates[i].image = e.target.value; })} /></Field>
-            <Field label="Botones (separados por coma, máx. 3)"><input className="input" value={(t.buttons || []).join(', ')} placeholder="Comprar ahora, Llamar" onChange={e => mutate(st => { st.templates[i].buttons = e.target.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 3); })} /></Field>
+            <Field label="Botones (máx. 3)"><TagPicker value={t.buttons || []} options={['Comprar ahora', 'Ver producto', 'Hablar con un asesor', 'Llamar', 'Rastrear pedido']} onChange={v => mutate(st => { st.templates[i].buttons = v.slice(0, 3); })} placeholder="Elige o escribe un botón" ariaLabel="Botones" /></Field>
           </div>
           <div className="wa-phone">
             <div className="wa-bubble">

@@ -7,7 +7,11 @@ import { AbPanel, SchedulePop, AuditPanel } from './panels.jsx';
 import AiDesign from './AiPanel.jsx';
 import { themePresets, uid } from '../seed.js';
 import { newSection, isDirty, NewPageForm } from '../admin/OnlineStore.jsx';
-import { Toggle } from '../ui.jsx';
+import { Toggle, TagPicker, Combo } from '../ui.jsx';
+
+const EMOJIS = ['✨', '🚚', '🎁', '💳', '🔒', '⭐', '💬', '🖨️', '🧩', '🌱', '♻️', '🏆', '⚡', '❤️', '📦', '🛡️', '🎨', '📏', '🕑', '🇨🇴', '💡', '🤝', '✅', '🔥'];
+// Enlaces de la tienda que el pie de página entiende por su nombre.
+const footerOptions = state => [...state.collections.map(c => c.title), ...state.pages.filter(p => p.slug && p.published).map(p => p.title), 'Mis pedidos', 'Contacto'];
 
 const DEVICES = { escritorio: { w: '100%', icon: Monitor }, tablet: { w: 820, icon: Tablet }, movil: { w: 390, icon: Smartphone } };
 const FONTS = ['Inter', 'Playfair Display', 'Space Grotesk', 'DM Serif Display', 'Georgia', 'system-ui'];
@@ -267,7 +271,12 @@ function AddSection({ onPick, close }) {
 
 export function FieldInput({ f, value, onChange }) {
   const { state } = useStore();
+  const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
   switch (f.type) {
+    case 'links': return <TagPicker value={list(value)} options={[...new Set(footerOptions(state))]} onChange={v => onChange(v.join(', '))} placeholder="Elige páginas o colecciones" ariaLabel={f.label} />;
+    case 'tags': return <TagPicker value={list(value)} options={f.options || []} onChange={v => onChange(v.join(', '))} placeholder="Escribe y pulsa Enter" ariaLabel={f.label} />;
+    case 'combo': return <Combo value={value || ''} options={f.options || []} onChange={onChange} placeholder="Buscar o agregar" ariaLabel={f.label} />;
+    case 'emoji': return <div className="emoji-pick">{EMOJIS.map(e => <button type="button" key={e} className={value === e ? 'on' : ''} onClick={() => onChange(e)} aria-label={'Icono ' + e}>{e}</button>)}<input className="input" value={value || ''} onChange={ev => onChange(ev.target.value)} aria-label="Otro icono" style={{ width: 56, textAlign: 'center' }} /></div>;
     case 'textarea': return <textarea className="input" rows={4} value={value || ''} onChange={e => onChange(e.target.value)} />;
     case 'color': return <div className="row"><input type="color" value={value || '#ffffff'} onChange={e => onChange(e.target.value)} /><input className="input" value={value || ''} placeholder="Por defecto del tema" onChange={e => onChange(e.target.value)} />{value && <button className="icon-btn" onClick={() => onChange('')} title="Quitar"><X size={14} /></button>}</div>;
     case 'select': return <select className="input" value={value} onChange={e => onChange(e.target.value)}>{f.options.map(o => <option key={o}>{o}</option>)}</select>;
@@ -302,7 +311,7 @@ export function ItemsField({ f, items = [], onChange }) {
             <span>{it[f.sub[0].key]?.toString().slice(0, 28) || `Elemento ${i + 1}`}</span>
             <span className="row" onClick={e => e.stopPropagation()}><button onClick={() => mv(i, -1)}><ChevronUp size={14} /></button><button onClick={() => mv(i, 1)}><ChevronDown size={14} /></button><button onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={14} /></button></span>
           </div>
-          {open === i && <div className="item-b">{f.sub.map(sf => <label key={sf.key} className="field"><span>{sf.label}</span><FieldInput f={sf} value={it[sf.key]} onChange={v => set(i, sf.key, v)} /></label>)}</div>}
+          {open === i && <div className="item-b">{f.sub.map(sf => <label key={sf.key} className="field"><span>{sf.label}</span><FieldInput f={sf.fromItems ? { ...sf, options: [...new Set(items.map(x => x[sf.key]).filter(Boolean))] } : sf} value={it[sf.key]} onChange={v => set(i, sf.key, v)} /></label>)}</div>}
         </div>
       ))}
       <button className="btn sm" onClick={() => { onChange([...items, structuredClone(f.blank)]); setOpen(items.length); }}><Plus size={14} />Agregar</button>

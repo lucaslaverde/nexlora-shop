@@ -17,7 +17,7 @@ import { CollectionList, CollectionEdit } from './Collections.jsx';
 import ImportProducts from './ImportProducts.jsx';
 import PrintCost from './PrintCost.jsx';
 import { productsCsv, download } from './csv.js';
-import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone } from '../ui.jsx';
+import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Soon, Empty, statusTone, TagPicker, Combo } from '../ui.jsx';
 
 const SUBTABS = [{ id: 'todos', label: 'Productos' }, { id: 'colecciones', label: 'Colecciones' }, { id: 'inventario', label: 'Inventario' }, { id: 'tarjetas', label: 'Tarjetas de regalo' }];
 const slugify = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -117,8 +117,7 @@ function ProductList() {
             {act && <span className="row bulk-act">
               {act === 'collection' ? <select className="input" value={actVal} onChange={e => setActVal(e.target.value)} aria-label="Colección">{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
                 : act === 'supplier' ? <select className="input" value={actVal} onChange={e => setActVal(e.target.value)} aria-label="Proveedor"><option value="">Sin proveedor</option>{(state.suppliers || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-                : <input className="input" autoFocus value={actVal} onChange={e => setActVal(e.target.value)} onKeyDown={e => e.key === 'Enter' && runAct()} placeholder="oferta, navidad" aria-label="Etiquetas" list="nx-all-tags" />}
-              <datalist id="nx-all-tags">{[...new Set(state.products.flatMap(p => p.tags || []))].map(t => <option key={t} value={t} />)}</datalist>
+                : <div style={{ width: 320 }}><TagPicker value={actVal ? actVal.split(',') : []} onChange={v => setActVal(v.join(','))} options={[...new Set(state.products.flatMap(p => p.tags || []))]} create={act === 'addTags'} placeholder="Buscar o agregar etiquetas" ariaLabel="Etiquetas" /></div>}
               <Btn variant="primary" onClick={runAct}>Aplicar</Btn><Btn onClick={() => setAct(null)}>Cancelar</Btn>
             </span>}
             <Btn onClick={() => setSel([])}>Quitar selección</Btn>
@@ -231,11 +230,12 @@ function ProductEdit({ id }) {
           {!isNew && <WaitList productIds={[p.id]} title="Esperan que vuelva" compact />}
           <Card title="Estado"><select className="input" value={p.status} onChange={e => set('status', e.target.value)}><option value="activo">Activo</option><option value="borrador">Borrador</option><option value="archivado">Archivado</option></select></Card>
           <Card title="Organización">
-            <Field label="Colección"><select className="input" value={p.collection} onChange={e => set('collection', e.target.value)}>{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></Field>
+            <Field label="Colección"><Combo value={p.collection} options={state.collections.map(c => ({ value: c.id, label: c.title }))} onChange={v => set('collection', v)} placeholder="Buscar o crear colección" ariaLabel="Colección"
+              onCreate={title => { let id = slugify(title) || uid('c'); if (state.collections.some(c => c.id === id)) id += '-' + uid('').slice(-4); mutate(st => { st.collections.push({ id, title, description: '', image: p.image || '' }); }); return id; }} /></Field>
             <Field label="Proveedor" hint={<a className="link" href="#/proveedores">Administrar proveedores</a>}><select className="input" value={p.supplierId || ''} onChange={e => set('supplierId', e.target.value || undefined)}><option value="">Sin proveedor</option>{(state.suppliers || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-            <Field label="Tipo de producto"><input className="input" list="nx-types" value={p.type || ''} onChange={e => set('type', e.target.value)} placeholder="Audífonos, Camisetas…" /><datalist id="nx-types">{[...new Set(state.products.map(x => x.type).filter(Boolean))].map(t => <option key={t} value={t} />)}</datalist></Field>
-            <Field label="Marca"><input className="input" value={p.vendor || ''} onChange={e => set('vendor', e.target.value)} /></Field>
-            <Field label="Etiquetas (separadas por coma)"><input className="input" value={(p.tags || []).join(', ')} onChange={e => set('tags', e.target.value.split(',').map(t => t.trim()).filter(Boolean))} /></Field>
+            <Field label="Tipo de producto"><Combo value={p.type || ''} options={[...new Set(state.products.map(x => x.type).filter(Boolean))].sort()} onChange={v => set('type', v)} placeholder="Buscar o crear tipo" ariaLabel="Tipo de producto" clearable /></Field>
+            <Field label="Marca"><Combo value={p.vendor || ''} options={[...new Set(state.products.map(x => x.vendor).filter(Boolean))].sort()} onChange={v => set('vendor', v)} placeholder="Buscar o crear marca" ariaLabel="Marca" clearable /></Field>
+            <Field label="Etiquetas"><TagPicker value={p.tags || []} options={[...new Set(state.products.flatMap(x => x.tags || []))].sort()} onChange={v => set('tags', v)} placeholder="Buscar o crear etiquetas" ariaLabel="Etiquetas" /></Field>
           </Card>
         </div>
       </div>

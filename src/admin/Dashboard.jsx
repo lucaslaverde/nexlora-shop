@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Paintbrush, Package, CreditCard, Truck, Globe, CheckCircle2, Circle, ChevronRight } from 'lucide-react';
+import { Paintbrush, Package, CreditCard, Truck, Globe, CheckCircle2, Circle, ChevronRight, MessageCircle, FileText, Bell, Printer, BarChart3 } from 'lucide-react';
 import { totalStock } from '../commerce/pricing.js';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { readyToNotify } from './WaitList.jsx';
@@ -64,7 +64,7 @@ export default function Dashboard() {
   const toPay = orders.filter(o => o.payment === 'pendiente' && o.paymentMethod !== 'contraentrega');
   const tasks = (state.tasks || []).filter(t => !t.done);
   const toApprove = (state.conversations || []).filter(c => c.messages.some(m => m.from === 'sugerencia') || c.status === 'humano').length;
-  const lowStock = state.products.filter(p => p.status === 'activo' && totalStock(p) < 10).sort((a, b) => totalStock(a) - totalStock(b));
+  const lowStock = state.products.filter(p => p.status === 'activo' && p.physical !== false && totalStock(p) < (settings.print3d && p.print ? 1 : 10)).sort((a, b) => totalStock(a) - totalStock(b));
   const incoming = (state.purchaseOrders || []).filter(p => ['enviada', 'parcial'].includes(p.status));
   const reviews = (state.reviews || []).filter(r => r.status === 'pendiente').length;
   const home = state.pages.find(p => p.kind === 'inicio');
@@ -74,12 +74,19 @@ export default function Dashboard() {
   const ch = {}; paid.forEach(o => { ch[o.channel] = (ch[o.channel] || 0) + o.total; });
   const chList = Object.entries(ch).sort((a, b) => b[1] - a[1]); const chMax = Math.max(1, ...chList.map(c => c[1]));
 
+  // Lo que falta para lanzar (lo opcional va al final y no bloquea).
+  const p3 = state.products.filter(p => p.print && p.physical !== false);
   const steps = [
-    { done: state.products.length > 0, label: 'Agrega tu primer producto', to: '#/productos/nuevo', icon: Package },
-    { done: (home?.versions?.length || 0) > 0, label: 'Personaliza y publica tu página de inicio', to: '#/tienda-online/secciones', icon: Paintbrush },
-    { done: false, label: 'Conecta una pasarela de pago', to: '#/apps', icon: CreditCard },
-    { done: (settings.shipping?.zones?.length || 0) > 0, label: 'Configura tus envíos por departamento', to: '#/configuracion/envios', icon: Truck },
-    { done: false, label: 'Conecta tu dominio', to: '#/configuracion/dominios', icon: Globe },
+    { done: state.products.some(p => p.status === 'activo'), label: 'Agrega tus productos', to: '#/productos/nuevo', icon: Package },
+    { done: (settings.shipping?.zones?.length || 0) > 0, label: 'Configura tus envíos', to: '#/configuracion/envios', icon: Truck },
+    { done: String(settings.checkout?.whatsapp || '').replace(/\D/g, '').length >= 10 && settings.checkout.whatsapp !== '573000000000', label: 'Pon el WhatsApp de la tienda', to: '#/configuracion/politicas', icon: MessageCircle },
+    { done: !!(settings.legal?.name && settings.legal?.doc), label: 'Llena tus datos legales (nombre y CC/NIT)', to: '#/configuracion/politicas', icon: FileText },
+    { done: !!settings.checkout?.bankInfo, label: 'Pon los datos para transferencias', to: '#/configuracion/pagos', icon: CreditCard },
+    { done: !!(settings.notify?.enabled && settings.notify?.ntfyTopic), label: 'Activa los avisos al celular', to: '#/configuracion/notificaciones', icon: Bell },
+    ...(p3.length ? [{ done: p3.filter(p => p.tested).length >= 10, label: `Prueba tus piezas (${p3.filter(p => p.tested).length}/10 probadas)`, to: '#/productos', icon: Printer }] : []),
+    { done: !!(settings.tracking?.metaPixel || settings.tracking?.ga4), optional: true, label: 'Conecta Meta Pixel o Google Analytics (opcional)', to: '#/configuracion/general', icon: BarChart3 },
+    { done: false, optional: true, label: 'Pagos en línea con Wompi (opcional)', to: '#/apps', icon: CreditCard },
+    { done: false, optional: true, label: 'Conecta tu dominio (opcional)', to: '#/configuracion/dominios', icon: Globe },
   ];
   const todos = [
     [toConfirm.length, 'contra entrega por confirmar', '#/pedidos?f=por-confirmar', '#ff9500'],
@@ -87,7 +94,7 @@ export default function Dashboard() {
     [toPay.length, 'pagos pendientes', '#/pedidos?f=sin-pagar', '#ff3b30'],
     [tasks.length, 'tareas abiertas', '#/pipelines/tareas', '#5856d6'],
     [toApprove, 'chats esperan a un asesor', '#/conversaciones', '#34c759'],
-    [lowStock.length, 'productos con poco stock', '#/proveedores/reponer', '#ff9f0a'],
+    [lowStock.length, settings.print3d ? 'piezas agotadas' : 'productos con poco stock', '#/proveedores/reponer', '#ff9f0a'],
     [incoming.length, 'órdenes de compra en camino', '#/proveedores/ordenes', '#a2845e'],
     [reviews, 'reseñas por aprobar', '#/apps', '#af52de'],
     ...(readyToNotify(state) ? [[readyToNotify(state), 'clientes esperan un producto que ya volvió', '#/productos', '#30b0c7']] : []),
@@ -96,6 +103,11 @@ export default function Dashboard() {
   return (
     <div className="page dash">
       <PageHead title={`Hola 👋 Así va ${settings.storeName}`} subtitle={`Últimos ${days} días comparados con los ${days} anteriores`} actions={<><div className="ios-seg">{[[7, '7 días'], [30, '30 días'], [90, '90 días']].map(([d, t]) => <button key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>{t}</button>)}</div><LinkBtn href="#/tienda" target="_blank">Ver tienda</LinkBtn></>} />
+      {steps.some(s => !s.done && !s.optional) && (
+        <Card title="Antes de lanzar" actions={<Badge tone="blue">{steps.filter(s => s.done && !s.optional).length}/{steps.filter(s => !s.optional).length}</Badge>}>
+          <div className="steps-row">{steps.map((s, i) => <a key={i} href={s.to} className={'step' + (s.done ? ' done' : '')}>{s.done ? <CheckCircle2 size={18} /> : <Circle size={18} />}<s.icon size={16} />{s.label}</a>)}</div>
+        </Card>
+      )}
       <div className="kpis">
         <div className="kpi"><span>Ventas reales (pagadas)</span><b>{money(total, S)}</b><small><Delta now={total} before={totalPrev} /> {paid.length} pedidos pagados</small><Spark values={series.map(d => d.total)} /></div>
         <div className="kpi"><span>Pedidos</span><b>{cur.length}</b><small><Delta now={cur.length} before={prev.length} /> {units(cur)} artículos</small><Spark values={countSeries} color="#34c759" /></div>
@@ -139,11 +151,6 @@ export default function Dashboard() {
           {incoming.length > 0 && <div className="card-b dash-incoming">{incoming.map(po => <a key={po.id} href={'#/proveedores/ordenes/' + po.id}><Truck size={15} /> OC-{po.number} · {po.items.reduce((a, i) => a + i.qty - (i.received || 0), 0)} unidades en camino{po.expectedAt ? ' · llega ' + fmtDate(po.expectedAt).split(',')[0] : ''}</a>)}</div>}
         </Card>
       </div>
-      {steps.some(s => !s.done) && (
-        <Card title="Configura tu tienda" actions={<Badge tone="blue">{steps.filter(s => s.done).length}/{steps.length}</Badge>}>
-          <div className="steps-row">{steps.map((s, i) => <a key={i} href={s.to} className={'step' + (s.done ? ' done' : '')}>{s.done ? <CheckCircle2 size={18} /> : <Circle size={18} />}<s.icon size={16} />{s.label}</a>)}</div>
-        </Card>
-      )}
       <details className="card diff-card">
         <summary><b>Lo que Nexlora tiene y Shopify no</b><Badge tone="purple">12 funciones</Badge></summary>
         <div className="diff">

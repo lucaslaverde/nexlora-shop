@@ -1,25 +1,25 @@
 import { productImages } from './media.js';
-import React, { useState } from 'react';
+import React from 'react';
 import { Plus, Trash2, Layers } from 'lucide-react';
 import { useStore, money } from '../store.jsx';
 import { buildVariants, variantLabel } from '../commerce/pricing.js';
-import { Card, Btn } from '../ui.jsx';
+import { Card, Btn, Combo, TagPicker } from '../ui.jsx';
+
+const COMMON = { Color: ['Negro', 'Blanco', 'Gris', 'Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Rosa', 'Morado', 'Café', 'Crema', 'Dorado', 'Plateado'], Talla: ['XS', 'S', 'M', 'L', 'XL', 'XXL'], Tamaño: ['Pequeño', 'Mediano', 'Grande'], Material: ['PLA', 'PLA seda', 'PETG', 'TPU'] };
 
 // Editor de variantes: hasta 3 opciones (Color, Talla, Material…) y la tabla de combinaciones,
 // cada una con su precio, precio antes, stock, SKU e imagen (para «fotos por color»).
 export default function VariantsEditor({ p, setP }) {
   const { state } = useStore();
   const opts = p.options || [];
-  const [draft, setDraft] = useState(() => opts.map(o => o.values.join(', ')));
   const apply = (options) => setP({ ...p, options, variants: buildVariants(options, p.variants || [], Number(p.price) || 0) });
   const setOptName = (i, name) => { const o = opts.map((x, j) => (j === i ? { ...x, name } : x)); apply(o); };
-  const setOptValues = (i, text) => {
-    const d = [...draft]; d[i] = text; setDraft(d);
-    const values = [...new Set(text.split(',').map(v => v.trim()).filter(Boolean))];
-    apply(opts.map((x, j) => (j === i ? { ...x, values } : x)));
-  };
-  const addOpt = () => { if (opts.length >= 3) return; const names = ['Color', 'Talla', 'Material']; setDraft([...draft, '']); apply([...opts, { name: names.find(n => !opts.some(o => o.name === n)) || 'Opción', values: [] }]); };
-  const delOpt = i => { setDraft(draft.filter((_, j) => j !== i)); apply(opts.filter((_, j) => j !== i)); };
+  const setOptValues = (i, values) => apply(opts.map((x, j) => (j === i ? { ...x, values: [...new Set(values)] } : x)));
+  const addOpt = () => { if (opts.length >= 3) return; const names = ['Color', 'Talla', 'Material']; apply([...opts, { name: names.find(n => !opts.some(o => o.name === n)) || 'Opción', values: [] }]); };
+  const delOpt = i => apply(opts.filter((_, j) => j !== i));
+  // Nombres y valores que ya usas en otros productos, más los comunes.
+  const usedNames = [...new Set([...Object.keys(COMMON), ...state.products.flatMap(x => (x.options || []).map(o => o.name))])];
+  const usedValues = name => [...new Set([...state.products.flatMap(x => (x.options || []).filter(o => o.name === name).flatMap(o => o.values)), ...(COMMON[name] || [])])];
   const setV = (id, k, v) => setP({ ...p, variants: p.variants.map(x => (x.id === id ? { ...x, [k]: v } : x)) });
   const images = [...new Set([...productImages(p).map(i => i.src), ...(p.variants || []).map(v => v.image), ...(state.files || []).map(f => f.url)].filter(Boolean))].slice(0, 20);
   const vs = p.variants || [];
@@ -28,8 +28,8 @@ export default function VariantsEditor({ p, setP }) {
       {!opts.length && <p className="muted sm" style={{ margin: 0 }}><Layers size={14} /> Sin variantes: el producto se vende con un solo precio y un solo stock.</p>}
       {opts.map((o, i) => (
         <div key={i} className="opt-row">
-          <input className="input" value={o.name} onChange={e => setOptName(i, e.target.value)} aria-label="Nombre de la opción" />
-          <input className="input" value={draft[i] ?? o.values.join(', ')} onChange={e => setOptValues(i, e.target.value)} placeholder="Negro, Crema, Café" aria-label="Valores separados por coma" />
+          <Combo value={o.name} options={usedNames.filter(n => n === o.name || !opts.some(x => x.name === n))} onChange={v => v && setOptName(i, v)} placeholder="Color, Talla…" ariaLabel="Nombre de la opción" />
+          <TagPicker value={o.values} options={usedValues(o.name)} onChange={v => setOptValues(i, v)} placeholder="Elige o escribe valores" ariaLabel={'Valores de ' + o.name} />
           <button className="icon-btn" onClick={() => delOpt(i)} aria-label="Quitar opción"><Trash2 size={15} /></button>
         </div>
       ))}

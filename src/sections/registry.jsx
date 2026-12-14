@@ -278,11 +278,26 @@ function Logos({ s }) {
   );
 }
 
+// Variables de los textos legales: {{responsable}}, {{correo}}, {{whatsapp}} (Configuración → Políticas).
+export function legalVars(S) {
+  const L = S.legal || {};
+  const wa = String(S.checkout?.whatsapp || '').replace(/\D/g, '');
+  const place = [L.address, L.city || (L.address ? 'Medellín' : '')].filter(Boolean).join(', ');
+  const parts = [L.name, L.doc && `${L.docType || 'CC'} ${L.doc}`, place && place + ', Colombia', L.email, wa && 'WhatsApp +' + wa];
+  return { responsable: L.name ? parts.filter(Boolean).join(' · ') : '', correo: L.email || '', whatsapp: wa ? '+' + wa : '' };
+}
+// Una línea con una variable vacía no se muestra (nunca «[número]» a la vista del cliente).
+export const fillVars = (text, vars) => String(text || '').split('\n')
+  .filter(line => [...line.matchAll(/\{\{(\w+)\}\}/g)].every(m => vars[m[1]]))
+  .map(line => line.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k])).join('\n').replace(/\n{3,}/g, '\n\n');
+
 function RichText({ s }) {
+  const { state } = useStore();
+  const { editing } = useContext(EditCtx);
   return (
     <div className={'sf-wrap sf-narrow ' + (s.align === 'centro' ? 'center' : '')}>
       <T k="title" as="h2" className="sf-h2" />
-      <T k="text" as="p" className="sf-lead sf-rich" />
+      {editing || !/\{\{\w+\}\}/.test(s.text || '') ? <T k="text" as="p" className="sf-lead sf-rich" /> : <p className="sf-lead sf-rich">{fillVars(s.text, legalVars(state.settings))}</p>}
     </div>
   );
 }
@@ -513,7 +528,7 @@ export const SECTIONS = {
   },
   features: {
     name: 'Beneficios con iconos', cat: 'Contenido', C: Features,
-    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Beneficios', type: 'items', sub: [{ key: 'icon', label: 'Icono (emoji)' }, { key: 'title', label: 'Título' }, { key: 'text', label: 'Texto' }], blank: { icon: '✨', title: 'Beneficio', text: 'Descripción corta' } }],
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Beneficios', type: 'items', sub: [{ key: 'icon', label: 'Icono', type: 'emoji' }, { key: 'title', label: 'Título' }, { key: 'text', label: 'Texto' }], blank: { icon: '✨', title: 'Beneficio', text: 'Descripción corta' } }],
     defaults: { title: 'Por qué elegirnos', items: [{ icon: '🚚', title: 'Envío rápido', text: 'En 24-48 horas.' }, { icon: '🔒', title: 'Pago seguro', text: 'Tus datos protegidos.' }, { icon: '↩️', title: 'Devolución fácil', text: '30 días para cambiar.' }] },
   },
   testimonials: {
@@ -533,12 +548,12 @@ export const SECTIONS = {
     defaults: { title: 'La oferta termina en', text: 'No te lo pierdas.', date: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 16), button: 'Aprovechar', link: '#/tienda' },
   },
   cta: { name: 'Llamado a la acción', cat: 'Marketing', C: Cta, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'text' }, { key: 'button', label: 'Botón', type: 'text' }, { key: 'link', label: 'Enlace', type: 'link' }], defaults: { title: '¿Listo para empezar?', text: 'Compra hoy y recibe mañana.', button: 'Comprar', link: '#/tienda' } },
-  'collection-tiles': { name: 'Colecciones con foto', cat: 'Productos', C: CollectionTiles, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Tarjetas', type: 'items', sub: [{ key: 'title', label: 'Nombre' }, { key: 'image', label: 'Foto', type: 'image' }, { key: 'link', label: 'Enlace' }], blank: { title: 'Colección', image: 'https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=1000&fit=crop', link: '#/tienda' } }], defaults: { title: 'Compra por categoría', items: [{ title: 'Novedades', image: 'https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=1000&fit=crop', link: '#/tienda' }] } },
+  'collection-tiles': { name: 'Colecciones con foto', cat: 'Productos', C: CollectionTiles, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Tarjetas', type: 'items', sub: [{ key: 'title', label: 'Nombre' }, { key: 'image', label: 'Foto', type: 'image' }, { key: 'link', label: 'Enlace', type: 'link' }], blank: { title: 'Colección', image: 'https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=1000&fit=crop', link: '#/tienda' } }], defaults: { title: 'Compra por categoría', items: [{ title: 'Novedades', image: 'https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=1000&fit=crop', link: '#/tienda' }] } },
   gallery: { name: 'Galería', cat: 'Contenido', C: Gallery, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Imágenes', type: 'items', sub: [{ key: 'image', label: 'URL de imagen', type: 'image' }], blank: { image: 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=800&h=800&fit=crop' } }], defaults: { title: 'Galería', items: [{ image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800&h=800&fit=crop' }, { image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800&h=800&fit=crop' }, { image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=800&h=800&fit=crop' }] } },
   logos: { name: 'Logos / prensa', cat: 'Confianza', C: Logos, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Marcas', type: 'items', sub: [{ key: 'text', label: 'Nombre' }], blank: { text: 'Marca' } }], defaults: { title: 'Confían en nosotros', items: [{ text: 'Marca 1' }, { text: 'Marca 2' }, { text: 'Marca 3' }] } },
   'rich-text': { name: 'Texto enriquecido', cat: 'Contenido', C: RichText, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }], defaults: { title: 'Título', text: 'Escribe aquí tu contenido.', align: 'centro' } },
   video: { name: 'Video', cat: 'Contenido', C: Video, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'url', label: 'Enlace de YouTube', type: 'text' }], defaults: { title: 'Mira cómo funciona', url: '' } },
-  footer: { name: 'Pie de página', cat: 'Pie', C: Footer, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }, { key: 'columns', label: 'Columnas', type: 'items', sub: [{ key: 'title', label: 'Título' }, { key: 'links', label: 'Enlaces (separados por coma)' }], blank: { title: 'Columna', links: 'Enlace 1, Enlace 2' } }], defaults: { text: 'Gracias por visitarnos.', columns: [] } },
+  footer: { name: 'Pie de página', cat: 'Pie', C: Footer, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }, { key: 'columns', label: 'Columnas', type: 'items', sub: [{ key: 'title', label: 'Título' }, { key: 'links', label: 'Enlaces', type: 'links' }], blank: { title: 'Columna', links: 'Enlace 1, Enlace 2' } }], defaults: { text: 'Gracias por visitarnos.', columns: [] } },
   'custom-code': {
     name: 'Código propio (HTML + CSS)', cat: 'Avanzado', C: CustomCode, pad: [24, 24],
     fields: [{ key: 'html', label: 'HTML', type: 'code' }, { key: 'css', label: 'CSS', type: 'code' }, { key: 'height', label: 'Alto mínimo (px)', type: 'range', min: 80, max: 900 }],
@@ -557,7 +572,7 @@ export const SECTIONS = {
   },
   pyramid: {
     name: 'Pirámide de notas', cat: 'Contenido', C: Pyramid,
-    fields: [{ key: 'eyebrow', label: 'Antetítulo', type: 'text' }, { key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Niveles', type: 'items', sub: [{ key: 'level', label: 'Nivel' }, { key: 'notes', label: 'Notas (separadas por coma)' }], blank: { level: 'Nivel', notes: 'Nota 1, Nota 2' } }],
+    fields: [{ key: 'eyebrow', label: 'Antetítulo', type: 'text' }, { key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Niveles', type: 'items', sub: [{ key: 'level', label: 'Nivel' }, { key: 'notes', label: 'Notas', type: 'tags' }], blank: { level: 'Nivel', notes: 'Nota 1, Nota 2' } }],
     defaults: { eyebrow: 'Perfil de taza', title: 'Lo que vas a sentir', items: [{ level: 'Al oler', notes: 'Panela, flores blancas' }, { level: 'En boca', notes: 'Durazno, caramelo, cacao' }, { level: 'Al final', notes: 'Chocolate amargo, nuez' }] },
   },
   steps: {
@@ -572,7 +587,7 @@ export const SECTIONS = {
   },
   'faq-cats': {
     name: 'Preguntas por categoría', cat: 'Confianza', C: FaqCats,
-    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'items', label: 'Preguntas', type: 'items', sub: [{ key: 'cat', label: 'Categoría' }, { key: 'q', label: 'Pregunta' }, { key: 'a', label: 'Respuesta' }], blank: { cat: 'General', q: '¿Nueva pregunta?', a: 'Respuesta.' } }],
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'items', label: 'Preguntas', type: 'items', sub: [{ key: 'cat', label: 'Categoría', type: 'combo', fromItems: true }, { key: 'q', label: 'Pregunta' }, { key: 'a', label: 'Respuesta' }], blank: { cat: 'General', q: '¿Nueva pregunta?', a: 'Respuesta.' } }],
     defaults: { title: 'Preguntas frecuentes', subtitle: 'Si no encuentras tu respuesta, escríbenos por el chat.', items: [{ cat: 'Pedidos', q: '¿Cómo hago un pedido?', a: 'En la tienda o por el chat: te lo armamos ahí mismo.' }, { cat: 'Pedidos', q: '¿Puedo pagar contra entrega?', a: 'Sí, en la mayoría del país, en pedidos de hasta $400.000.' }, { cat: 'Envíos', q: '¿Cuánto cuesta el envío?', a: 'Depende del departamento. Lo ves exacto en el checkout y es gratis desde $150.000.' }, { cat: 'Cambios', q: '¿Puedo devolver un producto?', a: 'Sí, si está sin abrir, dentro de 30 días.' }] },
   },
   'form-embed': {

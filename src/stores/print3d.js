@@ -40,6 +40,9 @@ const bySize = (id, sizes, stock = 15) => sizes.map(([label, price, grams, hours
 
 // Producto de MakerWorld → producto de la tienda. Precio = costo real (calculadora) con 60 % de margen.
 const MWIMG = (u, w) => u.replace('w_900', 'w_' + w);
+// Stock con UNA impresora (18 h al día): cuántas piezas puedes prometer antes de reponer.
+// Piezas cortas: más unidades; piezas de muchas horas: 1 o 2. Al agotarse, la tienda ofrece «Avísame».
+const capStock = (hours, perColor) => { const h = Math.max(0.2, +hours || 1); return perColor ? Math.min(4, Math.max(1, Math.round(12 / h))) : Math.min(8, Math.max(2, Math.round(24 / h))); };
 const fromMW = e => {
   const print = { grams: e.grams, hours: e.hours, material: e.material, ...(e.labor != null ? { labor: e.labor } : {}) };
   const price = Math.max(9900, suggestPrice(printCost(settings0, print).total, DEFAULT_PRINT3D.margin));
@@ -50,8 +53,8 @@ const fromMW = e => {
     description: e.desc + `\n\nSe imprime bajo pedido en ${e.material === 'PETG' ? 'PETG (resiste agua y sol)' : 'PLA'}. Abajo ves la fecha estimada de entrega según los pedidos que tenemos en cola.${multi ? ' Elige el color abajo.' : ''}`,
     specs: [['Material', e.material], ['Peso aprox.', `${e.grams} g`], ['Impresión', `${String(e.hours).replace('.', ',')} h`], ['Entrega', 'Se imprime al comprar']],
     credit: { author: e.author, url: e.url, license: e.license === 'CC0' ? 'CC0 (dominio público)' : 'CC ' + e.license, source: 'MakerWorld' },
-    sku: 'N3D-' + e.mw, stock: 25, print, mw: e.mw,
-    ...(multi ? { options: [{ name: 'Color', values: e.colors }], variants: byColor('m' + e.mw, price, e.colors, 25) } : { tags: [...e.tags, e.colors[0].toLowerCase()] }),
+    sku: 'N3D-' + e.mw, stock: capStock(e.hours, false), print, mw: e.mw,
+    ...(multi ? { options: [{ name: 'Color', values: e.colors }], variants: byColor('m' + e.mw, price, e.colors, capStock(e.hours, true)) } : { tags: [...e.tags, e.colors[0].toLowerCase()] }),
   });
 };
 const best = e => (e.tags.includes('más vendido') ? 1 : 0);
@@ -69,13 +72,16 @@ export function print3dState(base) {
   const footerCfg = { text: 'Nexlora 3D · impresión 3D hecha en Colombia', columns: [{ title: 'Tienda', links: 'Hogar, Lámparas, Figuras, Regalos, Cotizar' }, { title: 'Ayuda', links: 'Mis pedidos, Envíos y devoluciones, Términos, Privacidad, Contacto' }] };
   st.products = structuredClone(print3dProducts);
   st.settings.storeName = 'Nexlora 3D';
+  // Contacto real: lo llena el dueño (nada de números o correos de ejemplo en una tienda que vende).
+  st.settings.email = '';
+  st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: '', bankInfo: '' };
   st.settings.logoImage = 'brand/nexlora-3d-mark.svg';
   st.settings.favicon = 'brand/nexlora-3d-mark.svg';
   st.settings.print3d = structuredClone(DEFAULT_PRINT3D);
   // Envíos desde Medellín. Tarifas ESTIMADAS de un paquete de hasta 1 kg (lo normal en impresión 3D):
   // actualízalas con tu cotización real de envia.com. Al cliente se le cobra tarifa + $2.000 de manejo.
   const Z = (id, name, departments, carrier, carrierCost, days) => ({ id, name, departments, carrier, carrierCost, price: carrierCost + 2000, days });
-  st.settings.shipping = { mode: 'departamento', freeFrom: 80000, cutoffHour: 14, handling: 2000,
+  st.settings.shipping = { mode: 'departamento', freeFrom: 120000, cutoffHour: 14, handling: 2000,
     zones: [
       Z('z-ant', 'Antioquia', ['Antioquia'], 'Interrapidísimo', 9500, '1-2 días hábiles'),
       Z('z-bog', 'Bogotá y Cundinamarca', ['Bogotá D.C.', 'Cundinamarca'], 'Coordinadora', 12500, '2-3 días hábiles'),
@@ -127,7 +133,7 @@ export function print3dState(base) {
   (st.forms || []).forEach(f => { f.stats = { views: 0, submits: 0, closes: 0 }; });
   st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Hogar', link: '#/tienda/coleccion/hogar' }, { label: 'Lámparas', link: '#/tienda/coleccion/lamparas' }, { label: 'Figuras', link: '#/tienda/coleccion/figuras' }, { label: 'Fidgets', link: '#/tienda/coleccion/fidgets' }, { label: 'Navidad', link: '#/tienda/coleccion/navidad' }, { label: 'Todo', link: '#/tienda/coleccion/todo' }, { label: 'Cotiza tu idea', link: '#/tienda/cotizar' }] }];
   const homeSecs = [
-    s('announcement', { text: 'Envío gratis desde $80.000 · Imprimimos tu idea: cotiza en 1 minuto', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
+    s('announcement', { text: 'Envío gratis desde $120.000 · Imprimimos tu idea: cotiza en 1 minuto', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
     s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }),
     s('hero', { eyebrow: 'Impresión 3D en Colombia', title: 'Lo imaginas, lo imprimimos', subtitle: 'Decoración, lámparas, regalos y piezas a medida impresas capa por capa. Elige del catálogo o cotiza tu propia idea en un minuto.', button: 'Ver catálogo', link: '#/tienda/coleccion/todo', button2: 'Cotizar mi idea', link2: '#/tienda/cotizar', image: I('hero', 1800, 1100), align: 'centro', height: 'alto', overlay: 45 }),
     s('collection-tiles', { title: 'Compra por categoría', items: ['figuras', 'hogar', 'fidgets', 'navidad', 'lamparas', 'escritorio'].map(id => { const c = st.collections.find(x => x.id === id); return { title: c.title, image: c.image, link: '#/tienda/coleccion/' + id }; }) }),
@@ -155,11 +161,11 @@ export function print3dState(base) {
   ];
   const page = (id, title, slug, secs, seo) => ({ id, title, slug, kind: id === 'home' ? 'inicio' : 'pagina', seo, sections: secs, published: { sections: structuredClone(secs), at: new Date().toISOString() }, versions: [] });
 
-  // Páginas legales (Colombia). Completa razón social, NIT y dirección antes de vender.
-  const legal = (id, title, slug, text, desc) => page(id, title, slug, [s('announcement', { text: 'Envío gratis desde $80.000', dynamic: true }), s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }), s('rich-text', { title, text, align: 'izquierda' }), s('footer', footerCfg)], { title: title + ' — Nexlora 3D', description: desc });
+  // Páginas legales (Colombia). {{responsable}} sale de Configuración → Políticas (settings.legal).
+  const legal = (id, title, slug, text, desc) => page(id, title, slug, [s('announcement', { text: 'Envío gratis desde $120.000', dynamic: true }), s('header', { logo: 'nexlora 3D', logoImage: 'brand/nexlora-3d-mark.svg', sticky: true }), s('rich-text', { title, text, align: 'izquierda' }), s('footer', footerCfg)], { title: title + ' — Nexlora 3D', description: desc });
   const ENV = `Despachamos desde Medellín de lunes a viernes. Lo que pidas antes de las 2:00 p. m. de un producto en existencia sale el mismo día; lo que imprimimos bajo pedido sale cuando termina de imprimirse: la fecha estimada aparece en cada producto y en el checkout.
 
-Tarifas: el valor del envío depende del departamento y lo ves exacto en el checkout antes de pagar. Es gratis en compras desde $80.000 (menos en zonas remotas: San Andrés, Amazonas y Orinoquía). También puedes recoger en nuestro taller en Medellín sin costo.
+Tarifas: el valor del envío depende del departamento y lo ves exacto en el checkout antes de pagar. Es gratis en compras desde $120.000 (menos en zonas remotas: San Andrés, Amazonas y Orinoquía). También puedes recoger en nuestro taller en Medellín sin costo.
 
 Transportadoras: trabajamos con Interrapidísimo, Coordinadora y Servientrega según tu ciudad. Te enviamos el número de guía por WhatsApp y puedes seguir tu pedido en «Mis pedidos».
 
@@ -170,7 +176,7 @@ Productos personalizados o hechos a la medida (con tu nombre, tus medidas o tu p
 Garantía: si tu pieza llega rota o con un defecto de impresión, escríbenos por WhatsApp en las primeras 48 horas con una foto y te la reimprimimos o te devolvemos el dinero.`
   const TER = `Estos términos aplican a las compras en la tienda Nexlora 3D. Al hacer un pedido aceptas estas condiciones.
 
-Quiénes somos: [Tu nombre o razón social] · NIT/CC [número] · [dirección], Medellín, Colombia · WhatsApp [número].
+Quiénes somos: {{responsable}}.
 
 Productos: son piezas impresas en 3D capa por capa. Las líneas de capa, pequeñas variaciones de color entre lotes de filamento y marcas mínimas de los soportes son propias de esta tecnología y no se consideran defectos. Las fotos son de referencia.
 
@@ -185,7 +191,7 @@ Cambios, envíos y garantía: ver la página «Envíos y devoluciones».
 Uso del PLA: no es apto para calor (más de 55 °C), lavavajillas ni contacto prolongado con alimentos.`
   const PRI = `Política de tratamiento de datos personales (Ley 1581 de 2012 y Decreto 1377 de 2013).
 
-Responsable: [Tu nombre o razón social] · NIT/CC [número] · [correo] · WhatsApp [número].
+Responsable del tratamiento: {{responsable}}.
 
 Qué datos recogemos: nombre, celular, correo, documento (si lo das), dirección y ciudad de entrega, y lo que nos cuentes en cotizaciones o formularios.
 

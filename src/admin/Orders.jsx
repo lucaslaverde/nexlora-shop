@@ -3,7 +3,7 @@ import { ShoppingCart, FilePlus, Printer, MessageCircle, ShieldAlert, Check, X, 
 import { useStore, money, fmtDate } from '../store.jsx';
 import { orderRisk, orderProfit, attributedSource, sourceLabel } from '../commerce/pricing.js';
 import { onOrderPaid, log, render } from '../crm/engine.js';
-import { Card, Badge, PageHead, Tabs, Btn, Soon, Empty, statusTone } from '../ui.jsx';
+import { Card, Badge, PageHead, Tabs, Btn, Soon, Empty, statusTone, TagPicker } from '../ui.jsx';
 import IndexFilters, { opt, daysAgo } from './IndexFilters.jsx';
 import { CARRIERS, ship, deliver, cancel, refund, refundable, note } from './orderOps.js';
 import { statusLink, trackUrl } from '../commerce/tracking.js';
@@ -233,7 +233,7 @@ function OrderDetail({ id }) {
           <Card title="Cliente">{c ? <><a className="link" href={'#/clientes/' + c.id}><b>{c.name}</b></a><p className="muted sm">{c.email}<br />{c.phone}<br />{o.address}<br />{o.city}{o.department ? `, ${o.department}` : ''}</p></> : '—'}</Card>
           <TrackCard o={o} c={c} />
           <Card title="Origen">{att ? <p><Badge tone="blue">{sourceLabel(att.source)}</Badge> {att.campaign}<br /><span className="muted sm">Último clic en anuncio, {Math.round((new Date(o.createdAt) - new Date(att.at)) / 864e5)} días antes de comprar.</span></p> : <p className="muted sm">Sin anuncio en los 7 días previos (directo u orgánico).</p>}</Card>
-          <Card title="Etiquetas"><input className="input" defaultValue={(o.tags || []).join(', ')} onBlur={e => set({ tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })} placeholder="regalo, mayorista" aria-label="Etiquetas del pedido" /></Card>
+          <Card title="Etiquetas"><TagPicker value={o.tags || []} options={[...new Set(state.orders.flatMap(x => x.tags || []))].sort()} onChange={v => set({ tags: v })} placeholder="regalo, mayorista…" ariaLabel="Etiquetas del pedido" /></Card>
           <Card title="Notas"><textarea className="input" rows={4} value={o.notes || ''} onChange={e => set({ notes: e.target.value })} placeholder="Notas internas del pedido" /></Card>
           <Card title={<><History size={15} /> Historial</>}>
             <div className="row" style={{ flexWrap: 'nowrap', gap: 6, marginBottom: 10 }}><input className="input" value={msg} onChange={e => setMsg(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && msg.trim()) { mutate(st => note(st.orders.find(x => x.id === id), msg.trim())); setMsg(''); } }} placeholder="Escribe un comentario…" aria-label="Comentario" /></div>

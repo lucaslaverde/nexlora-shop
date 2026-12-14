@@ -6,7 +6,7 @@ import { useStore, money, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { FIELD_KINDS, FORM_TYPES, blankForm, newField, formMetrics } from '../crm/forms.js';
 import { cleanDoc } from '../crm/fields.js';
-import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
+import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty, TagPicker } from '../ui.jsx';
 import { FormBody } from '../storefront/FormView.jsx';
 import { themeVars } from '../sections/registry.jsx';
 
@@ -120,7 +120,7 @@ function FormEditor({ id }) {
                       <input className="input" value={x.label} onChange={e => setF(i, { label: e.target.value })} aria-label="Pregunta" />
                       <Badge>{FIELD_KINDS[x.kind]?.label}</Badge>
                     </div>
-                    {FIELD_KINDS[x.kind]?.options && <input className="input sm" value={(x.options || []).join(', ')} onChange={e => setF(i, { options: e.target.value.split(',').map(o => o.trim()).filter(Boolean) })} placeholder="Opciones separadas por coma" aria-label="Opciones" />}
+                    {FIELD_KINDS[x.kind]?.options && <TagPicker value={x.options || []} onChange={v => setF(i, { options: v })} placeholder="Escribe una opción y pulsa Enter" ariaLabel="Opciones" />}
                     {FIELD_KINDS[x.kind]?.check && <input className="input sm" value={x.text ?? FIELD_KINDS[x.kind].text} onChange={e => setF(i, { text: e.target.value })} aria-label="Texto de la casilla" />}
                     <div className="muted sm">{FIELD_KINDS[x.kind]?.to ? 'Se guarda en la ficha del cliente' : 'Se guarda en «Respuestas de formularios» del cliente'}</div>
                   </div>
@@ -161,7 +161,7 @@ function FormEditor({ id }) {
               <Field label="% de descuento"><input className="input" type="number" min="1" max="90" value={f.offer.pct} onChange={e => set('offer', { ...f.offer, pct: +e.target.value })} /></Field>
               <Field label="Válido por (días)"><input className="input" type="number" min="1" value={f.offer.days} onChange={e => set('offer', { ...f.offer, days: +e.target.value })} /></Field>
             </div>}
-            <Field label="Etiquetas para el contacto"><input className="input" value={(f.tags || []).join(', ')} onChange={e => set('tags', e.target.value.split(',').map(t => t.trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))} placeholder="bienvenida, mayorista-lead" /></Field>
+            <Field label="Etiquetas para el contacto"><TagPicker value={f.tags || []} options={[...new Set((state.customers || []).flatMap(c => c.tags || []))].sort()} onChange={v => set('tags', [...new Set(v.map(t => t.trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))])} placeholder="bienvenida, mayorista-lead…" ariaLabel="Etiquetas para el contacto" /></Field>
             <p className="muted sm">Cada envío registra el evento «Llenó un formulario». Úsalo como disparador en <a className="link" href="#/automatizaciones">Automatizaciones</a> (por ejemplo, enviar el código por WhatsApp o crear una tarea para el asesor).</p>
           </Card>}
         </div>

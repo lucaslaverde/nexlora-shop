@@ -6,7 +6,7 @@ import { useStore } from '../store.jsx';
 import { uid } from '../seed.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { findContact, log } from '../crm/engine.js';
-import { Card, PageHead, Btn, Toggle } from '../ui.jsx';
+import { Card, PageHead, Btn, Toggle, TagPicker } from '../ui.jsx';
 import { parseCsv } from './csv.js';
 import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
 
@@ -70,7 +70,7 @@ export function CustomerForm({ id }) {
             <div className="row between setting-row"><div><b>WhatsApp</b><p className="muted sm">Aceptó mensajes de promociones por WhatsApp.</p></div><Toggle checked={!!c.whatsappOk} onChange={v => set({ whatsappOk: v })} /></div>
             <p className="muted sm" style={{ margin: 0 }}>Solo marca lo que la persona aceptó de verdad.</p>
           </Card>
-          <Card title="Etiquetas"><input className="input" value={c.tags.join(', ')} onChange={e => set({ tags: e.target.value.split(',').map(t => t.trim()) })} placeholder="vip, mayorista" /></Card>
+          <Card title="Etiquetas"><TagPicker value={c.tags} options={[...new Set((state.customers || []).flatMap(x => x.tags || []))].sort()} onChange={v => set({ tags: v })} placeholder="vip, mayorista…" ariaLabel="Etiquetas del cliente" /></Card>
         </div>
       </div>
     </div>

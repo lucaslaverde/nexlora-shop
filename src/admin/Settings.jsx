@@ -6,7 +6,10 @@ import { IaSettings } from '../ai/IaSettings.jsx';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { useStore, money } from '../store.jsx';
 import { uid } from '../seed.js';
-import { Card, PageHead, Field, Toggle, Btn, Soon } from '../ui.jsx';
+import { Card, PageHead, Field, Toggle, Btn, Soon, Combo } from '../ui.jsx';
+
+const DAYS = ['1 día hábil', '1-2 días hábiles', '2-3 días hábiles', '2-4 días hábiles', '3-4 días hábiles', '3-5 días hábiles', '4-6 días hábiles', '5-8 días hábiles', '6-10 días hábiles'];
+const HOURS = Array.from({ length: 24 }, (_, h) => [h, `${h % 12 || 12}:00 ${h < 12 ? 'a. m.' : 'p. m.'}`]);
 
 const TABS = [
   { id: 'general', label: 'General', icon: Store },
@@ -45,12 +48,20 @@ export default function SettingsPage({ tab }) {
           </div>
         </Card>
         <Card title="Datos de prueba"><div className="row between"><p className="muted">Vuelve a cargar los datos de prueba de {state.settings.storeName}. Borra todo lo que hayas cambiado en esta tienda.</p><Btn icon={RotateCcw} variant="danger" onClick={() => confirm('¿Restablecer todos los datos de prueba?') && reset()}>Restablecer</Btn></div></Card>
+        <Card title="Medición (Meta y Google)">
+          <p className="muted sm" style={{ marginTop: 0 }}>Pega los IDs y la tienda publicada empieza a medir visitas, productos agregados al carrito y compras. Tus propias visitas desde el panel no cuentan.</p>
+          <div className="grid-2">
+            <Field label="ID del Pixel de Meta" hint="Administrador de eventos de Meta → Orígenes de datos. Son solo números."><input className="input" inputMode="numeric" value={S.tracking?.metaPixel || ''} onChange={e => mutate(st => { st.settings.tracking = { ...(st.settings.tracking || {}), metaPixel: e.target.value.replace(/\D/g, '') }; })} placeholder="123456789012345" /></Field>
+            <Field label="ID de Google Analytics 4" hint="Analytics → Administrar → Flujos de datos. Empieza por G-."><input className="input" value={S.tracking?.ga4 || ''} onChange={e => mutate(st => { st.settings.tracking = { ...(st.settings.tracking || {}), ga4: e.target.value.trim().toUpperCase() }; })} placeholder="G-XXXXXXXXXX" /></Field>
+          </div>
+        </Card>
       </>
     ); break;
     case 'pagos': body = (
       <Card title="Métodos de pago">
         <div className="row between setting-row"><div><b>Pago contra entrega</b><p className="muted sm">{S.cod?.enabled ? 'Activo. Las reglas están en «Contra entrega».' : 'Apagado'}</p></div><a className="btn" href="#/configuracion/contraentrega">Configurar</a></div>
-        <div className="row between setting-row"><div><b>Transferencia bancaria</b><p className="muted sm">Activo en el checkout</p></div><Toggle checked onChange={() => {}} /></div>
+        <div className="row between setting-row"><div><b>Transferencia bancaria</b><p className="muted sm">Activo en el checkout. El cliente ve estos datos al terminar su pedido.</p></div></div>
+        <Field label="Datos para transferir" hint="Banco, tipo de cuenta, número y a nombre de quién. También sirve una llave Bre-B o tu Nequi."><input className="input" value={S.checkout?.bankInfo || ''} onChange={e => mutate(st => { st.settings.checkout = { ...(st.settings.checkout || {}), bankInfo: e.target.value }; })} placeholder="Bancolombia ahorros 000-000000-00 a nombre de …" /></Field>
         <Soon icon={CreditCard} title="Tarjetas, PSE, Nequi, PayPal" text="Se activan conectando una pasarela desde Apps e integraciones." />
       </Card>
     ); break;
@@ -103,7 +114,7 @@ export default function SettingsPage({ tab }) {
                   <select className="input" value={z.carrier || ''} onChange={e => setSh(x => { x.zones[i].carrier = e.target.value; })} aria-label="Transportadora recomendada"><option value="">—</option>{CARRIERS.map(c => <option key={c}>{c}</option>)}</select>
                   <input className="input" type="number" value={z.carrierCost ?? ''} placeholder="Tarifa" onChange={e => setSh(x => { x.zones[i].carrierCost = e.target.value === '' ? null : +e.target.value; reprice(x); })} aria-label="Lo que cobra la transportadora" />
                   <input className="input" type="number" value={z.price} disabled={z.carrierCost != null} title={z.carrierCost != null ? `Tarifa ${z.carrierCost} + manejo ${H}` : ''} onChange={e => setSh(x => { x.zones[i].price = +e.target.value; })} aria-label="Precio" />
-                  <input className="input" value={z.days} onChange={e => setSh(x => { x.zones[i].days = e.target.value; })} aria-label="Tiempo de entrega" />
+                  <Combo value={z.days} options={DAYS} onChange={v => setSh(x => { x.zones[i].days = v; })} placeholder="Elige o escribe" ariaLabel="Tiempo de entrega" />
                   <button className="icon-btn" onClick={() => setSh(x => { x.zones.splice(i, 1); })} aria-label="Quitar zona"><Trash2 size={15} /></button>
                 </div>
                 <div className="chips" style={{ margin: '6px 0 0' }}>{DEPARTAMENTOS.filter(d => z.departments.includes(d) || !used.has(d)).map(d => <button key={d} className={z.departments.includes(d) ? 'on' : ''} onClick={() => setSh(x => { const zz = x.zones[i]; zz.departments = zz.departments.includes(d) ? zz.departments.filter(y => y !== d) : [...zz.departments, d]; })}>{d}</button>)}</div>
@@ -113,9 +124,9 @@ export default function SettingsPage({ tab }) {
             <div className="grid-3" style={{ marginTop: 12 }}>
               <Field label="Resto del país · tarifa transportadora"><input className="input" type="number" value={sh.restCarrierCost ?? ''} placeholder="Tarifa" onChange={e => setSh(x => { x.restCarrierCost = e.target.value === '' ? null : +e.target.value; reprice(x); })} /></Field>
               <Field label="Resto del país · cobras al cliente"><input className="input" type="number" value={sh.restPrice} disabled={sh.restCarrierCost != null} onChange={e => setSh(x => { x.restPrice = +e.target.value; })} /></Field>
-              <Field label="Tiempo resto del país"><input className="input" value={sh.restDays} onChange={e => setSh(x => { x.restDays = e.target.value; })} /></Field>
+              <Field label="Tiempo resto del país"><Combo value={sh.restDays} options={DAYS} onChange={v => setSh(x => { x.restDays = v; })} ariaLabel="Tiempo resto del país" /></Field>
               <Field label="Envío gratis desde (vacío = nunca)"><input className="input" type="number" value={sh.freeFrom || ''} onChange={e => setSh(x => { x.freeFrom = e.target.value ? +e.target.value : null; })} /></Field>
-              <Field label="Hora de corte (pedidos antes salen hoy)"><input className="input" type="number" min="0" max="23" value={sh.cutoffHour ?? 14} onChange={e => setSh(x => { x.cutoffHour = Math.min(23, Math.max(0, +e.target.value)); })} /></Field>
+              <Field label="Hora de corte (pedidos antes salen hoy)"><select className="input" value={sh.cutoffHour ?? 14} onChange={e => setSh(x => { x.cutoffHour = +e.target.value; })}>{HOURS.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select></Field>
             </div>
             <div className="row between setting-row"><div><b>Recoger en tienda</b><p className="muted sm">{sh.pickup?.name}</p></div><Toggle checked={!!sh.pickup?.enabled} onChange={v => setSh(x => { x.pickup.enabled = v; })} /></div>
           </Card>
@@ -168,12 +179,23 @@ export default function SettingsPage({ tab }) {
         <div className="row between setting-row"><div><b>Precios con impuestos incluidos</b><p className="muted sm">Se muestra "Incluye IVA" en el checkout</p></div><Toggle checked={S.taxIncluded} onChange={v => set('taxIncluded', v)} /></div>
       </Card>
     ); break;
-    case 'politicas': body = (
+    case 'politicas': body = (<>
+      <Card title="Datos del responsable (obligatorio en Colombia)">
+        <p className="muted sm" style={{ marginTop: 0 }}>Salen en las páginas de Términos y Privacidad. Mientras un dato esté vacío, esa línea no aparece en la tienda.</p>
+        <div className="grid-2">
+          <Field label="Nombre o razón social"><input className="input" value={S.legal?.name || ''} onChange={e => mutate(st => { st.settings.legal = { ...(st.settings.legal || {}), name: e.target.value }; })} placeholder="Tu nombre completo o el de tu empresa" /></Field>
+          <Field label="Documento"><div className="row" style={{ gap: 6 }}><select className="input" style={{ width: 90 }} value={S.legal?.docType || 'CC'} onChange={e => mutate(st => { st.settings.legal = { ...(st.settings.legal || {}), docType: e.target.value }; })}><option>CC</option><option>NIT</option></select><input className="input" inputMode="numeric" value={S.legal?.doc || ''} onChange={e => mutate(st => { st.settings.legal = { ...(st.settings.legal || {}), doc: e.target.value.replace(/[^\d-]/g, '') }; })} placeholder="Número" /></div></Field>
+          <Field label="Dirección del taller"><input className="input" value={S.legal?.address || ''} onChange={e => mutate(st => { st.settings.legal = { ...(st.settings.legal || {}), address: e.target.value }; })} placeholder="Calle, número, barrio" /></Field>
+          <Field label="Ciudad"><Combo value={S.legal?.city || 'Medellín'} options={['Medellín', 'Envigado', 'Itagüí', 'Bello', 'Sabaneta', 'Bogotá', 'Cali']} onChange={v => mutate(st => { st.settings.legal = { ...(st.settings.legal || {}), city: v }; })} ariaLabel="Ciudad" /></Field>
+          <Field label="Correo para clientes"><input className="input" type="email" value={S.legal?.email || ''} onChange={e => mutate(st => { st.settings.legal = { ...(st.settings.legal || {}), email: e.target.value.trim() }; })} placeholder="hola@tutienda.com" /></Field>
+          <Field label="WhatsApp de la tienda (con indicativo 57)"><input className="input" inputMode="numeric" value={S.checkout?.whatsapp || ''} onChange={e => mutate(st => { st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: e.target.value.replace(/\D/g, '').slice(0, 12) }; })} placeholder="573001234567" /></Field>
+        </div>
+      </Card>
       <Card title="Políticas de la tienda">
         {Object.entries(S.policies).map(([k, v]) => <Field key={k} label={k[0].toUpperCase() + k.slice(1)}><textarea className="input" rows={3} value={v} onChange={e => mutate(st => { st.settings.policies[k] = e.target.value; })} /></Field>)}
         <Soon title="Generar políticas con IA" text="Textos legales base según tu país." />
       </Card>
-    ); break;
+    </>); break;
     case 'usuarios': body = (
       <Card title="Usuarios y permisos">
         {S.staff.map((u, i) => <div key={i} className="row between setting-row"><b>{u.name}</b><span className="muted">{u.role}</span></div>)}
