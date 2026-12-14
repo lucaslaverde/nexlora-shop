@@ -7,6 +7,8 @@ import { templateFor } from './productTemplates.js';
 import { itemHours, workshopDays } from '../commerce/print3d.js';
 import { initTracking, track } from './tracking.js';
 import PqrPage from './Pqr.jsx';
+import { BlogIndex, BlogPost } from './Blog.jsx';
+import { publishedPosts } from '../blog.js';
 import CookieBar from './CookieBar.jsx';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
@@ -59,6 +61,14 @@ export default function Storefront({ path, preview }) {
     const c = kind === 'coleccion' && state.collections.find(x => x.id === slug);
     const pg = kind === 'p' && state.pages.find(x => x.slug === slug);
     const home = state.pages.find(x => x.kind === 'inicio');
+    const post = kind === 'blog' && slug && publishedPosts(state).find(x => x.slug === slug);
+    if (kind === 'blog') {
+      document.title = post ? (post.seo?.title || `${post.title} · ${S.storeName}`) : `Blog · ${S.storeName}`;
+      let m = document.querySelector('meta[name="description"]'); if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.appendChild(m); }
+      m.content = String((post ? (post.seo?.description || post.excerpt) : S.blogIntro) || '').slice(0, 160);
+      if (live) { initTracking(S); track('page'); }
+      return;
+    }
     const title = p ? (p.seoTitle || `${p.title} · ${S.storeName}`) : c ? `${c.title} · ${S.storeName}` : pg ? (pg.seo?.title || `${pg.title} · ${S.storeName}`) : kind === 'cotizar' ? `Cotiza tu impresión · ${S.storeName}` : (home?.seo?.title || S.storeName);
     const desc = (p ? (p.seoDesc || p.description) : c ? c.description : pg ? pg.seo?.description : home?.seo?.description) || '';
     document.title = title;
@@ -109,6 +119,7 @@ export default function Storefront({ path, preview }) {
     else if (parts[0] === 'f') inner = <FormPage id={parts[1]} />;
     else if (parts[0] === 'pedido') inner = parts[2] ? <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} /> : <OrderLookup />;
     else if (parts[0] === 'cuenta') inner = <Account />;
+    else if (parts[0] === 'blog') inner = parts[1] ? <BlogPost key={parts[1]} slug={parts[1]} /> : <BlogIndex />;
     else if (parts[0].split('?')[0] === 'pqr') inner = <PqrPage />;
     else if (parts[0] === 'cotizar') inner = <Quote3D title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
     else inner = <NotFound />;

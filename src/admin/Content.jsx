@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown, Image, BookOpen, Database } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { UploadImage } from '../editor/Editor.jsx';
+import Blog from './Blog.jsx';
 import { Card, PageHead, Tabs, Btn, Soon, Empty } from '../ui.jsx';
 
 export default function Content({ sub }) {
@@ -12,7 +13,7 @@ export default function Content({ sub }) {
       <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/contenido/' + t)} tabs={[{ id: 'menus', label: 'Menús' }, { id: 'archivos', label: 'Archivos' }, { id: 'blog', label: 'Blog' }, { id: 'metaobjetos', label: 'Metaobjetos' }]} />
       {tab === 'menus' && <Menus />}
       {tab === 'archivos' && <Files />}
-      {tab === 'blog' && <Card><Soon icon={BookOpen} title="Blog de la tienda" text="Artículos con el mismo editor visual, con SEO y productos dentro del texto." /></Card>}
+      {tab === 'blog' && <Blog />}
       {tab === 'metaobjetos' && <Card><Soon icon={Database} title="Metaobjetos y campos personalizados" text="Guarda datos propios (ficha técnica, ingredientes, tallas) y muéstralos en tus páginas." /></Card>}
     </div>
   );
@@ -22,7 +23,7 @@ function Menus() {
   const { state, mutate } = useStore();
   const menu = state.menus[0];
   const edit = fn => mutate(st => fn(st.menus[0].items));
-  const links = [{ label: 'Inicio', link: '#/tienda' }, ...state.collections.map(c => ({ label: c.title, link: '#/tienda/coleccion/' + c.id })), ...state.pages.filter(p => p.slug).map(p => ({ label: p.title, link: '#/tienda/p/' + p.slug }))];
+  const links = [{ label: 'Inicio', link: '#/tienda' }, { label: 'Blog', link: '#/tienda/blog' }, ...state.collections.map(c => ({ label: c.title, link: '#/tienda/coleccion/' + c.id })), ...state.pages.filter(p => p.slug).map(p => ({ label: p.title, link: '#/tienda/p/' + p.slug }))];
   return (
     <Card title={menu.title} actions={<Btn icon={Plus} onClick={() => edit(it => it.push({ label: 'Nuevo enlace', link: '#/tienda' }))}>Agregar enlace</Btn>}>
       <p className="muted sm">Este menú aparece en el encabezado de la tienda.</p>

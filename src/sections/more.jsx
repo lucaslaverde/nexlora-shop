@@ -2,6 +2,8 @@
 // contacto con mapa, producto destacado, banners dobles, cinta animada, historia y entradas del blog.
 import React, { useContext, useEffect, useState } from 'react';
 import { useStore, money } from '../store.jsx';
+import { publishedPosts } from '../blog.js';
+import { PostCard } from '../storefront/Blog.jsx';
 import { T, Img, Btn, ShopCtx, EditCtx } from './registry.jsx';
 import { totalStock, hasVariants } from '../commerce/pricing.js';
 
@@ -159,18 +161,7 @@ function Timeline({ s }) {
   );
 }
 
-export const postUrl = p => '#/tienda/blog/' + p.slug;
-export const publishedPosts = st => (st.blog || []).filter(p => p.status === 'publicado' || (p.status === 'programado' && p.publishAt && new Date(p.publishAt) <= new Date())).sort((a, b) => String(b.publishAt || b.createdAt).localeCompare(String(a.publishAt || a.createdAt)));
-export function PostCard({ p }) {
-  return (
-    <a className="sf-post" href={postUrl(p)}>
-      {p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <span className="sf-post-ph" />}
-      <small>{(p.tags || [])[0] || 'Blog'} · {new Date(p.publishAt || p.createdAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}</small>
-      <b>{p.title}</b>
-      {p.excerpt && <span className="sf-muted">{p.excerpt}</span>}
-    </a>
-  );
-}
+export { postUrl, publishedPosts } from '../blog.js';
 function BlogPosts({ s }) {
   const { state } = useStore();
   const posts = publishedPosts(state).filter(p => !s.tag || (p.tags || []).includes(s.tag)).slice(0, Number(s.count) || 3);
