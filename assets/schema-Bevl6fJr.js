@@ -378,7 +378,8 @@ begin
   if length(btrim(coalesce(p_customer->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;
   if coalesce(p_customer->>'email', '') !~ '^\\S+@\\S+\\.\\S+$' and length(public.nx_phone(p_customer->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido'; end if;
   if length(coalesce(p_customer->>'address', '')) > 200 or length(coalesce(p_customer->>'city', '')) > 80 or length(coalesce(p_opts->>'notes', '')) > 500 then raise exception 'Algún dato es demasiado largo'; end if;
-  if pay not in ('contraentrega', 'transferencia', 'whatsapp') then raise exception 'Método de pago no válido'; end if;
+  if pay not in ('contraentrega', 'transferencia', 'whatsapp', 'wompi') then raise exception 'Método de pago no válido'; end if;
+  if pay = 'wompi' and not public.nx_wompi_ready(s.id) then raise exception 'El pago en línea no está disponible en este momento. Elige otro método.'; end if;
   if not coalesce((p_opts->>'terms')::boolean, false) then raise exception 'Para comprar debes aceptar los términos y la política de datos'; end if;
   contact := jsonb_build_object('phone', p_customer->>'phone', 'email', p_customer->>'email');
   -- Anti-abuso: 3 pedidos por persona cada 10 min y 30 por tienda por minuto.
@@ -552,7 +553,7 @@ begin
   select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;
   if o is null then return null; end if;
   select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;
-  return public.nx_public_order(o, cust);
+  return public.nx_public_order(public.nx_wompi_overlay(s.id, o), cust) || coalesce(public.nx_wompi_last(s.id, o->>'id'), '{}'::jsonb);
 end $$;
 
 -- "Buscar mi pedido": número + correo o celular con el que compró. Devuelve el enlace (número + token).
@@ -619,7 +620,7 @@ end $$;
 -- desde el navegador, ni siquiera el dueño (solo cambiarla o borrarla). La usan los disparadores.
 create table if not exists public.shop_secrets (
   shop_id uuid not null references public.shops(id) on delete cascade,
-  name text not null check (name in ('brevo_key')),
+  name text not null check (name in ('brevo_key', 'wompi_integrity', 'wompi_events')),
   value text not null,
   updated_at timestamptz not null default now(),
   primary key (shop_id, name)
@@ -631,9 +632,11 @@ create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_va
 language plpgsql volatile security definer set search_path = public as $$
 begin
   if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
-  if p_name not in ('brevo_key') then raise exception 'Clave no válida'; end if;
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events') then raise exception 'Clave no válida'; end if;
   if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;
   if length(p_value) > 300 then raise exception 'Clave demasiado larga'; end if;
+  if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;
+  if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;
   insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))
     on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();
   return true;
@@ -696,7 +699,7 @@ begin
       perform public.nx_mail(new.shop_id, email, nm, 'Recibimos tu pedido #' || (d->>'number'),
         '<p>Hola ' || public.nx_esc(nm) || ', recibimos tu pedido <b>#' || (d->>'number') || '</b>. Esta es tu constancia.</p>' || public.nx_items_html(d->'items')
         || '<p>Envío: ' || case when coalesce((d->>'shipping')::numeric, 0) = 0 then 'gratis' else public.nx_money((d->>'shipping')::numeric) end || '<br><b>Total: ' || public.nx_money((d->>'total')::numeric) || '</b><br>Pago: '
-        || case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (te escribimos para confirmar)' when 'transferencia' then 'transferencia' || case when coalesce(st->'checkout'->>'bankInfo', '') <> '' then ' a ' || public.nx_esc(st->'checkout'->>'bankInfo') || '. Escribe el número de pedido en la referencia.' else '' end else 'acordado por WhatsApp' end || '</p>'
+        || case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (te escribimos para confirmar)' when 'wompi' then 'en línea con Wompi (tarjeta, PSE o Nequi). Si no alcanzaste a pagar, hazlo desde «Ver mi pedido».' when 'transferencia' then 'transferencia' || case when coalesce(st->'checkout'->>'bankInfo', '') <> '' then ' a ' || public.nx_esc(st->'checkout'->>'bankInfo') || '. Escribe el número de pedido en la referencia.' else '' end else 'acordado por WhatsApp' end || '</p>'
         || case when url <> '' and coalesce(d->>'token', '') <> '' then '<p><a href="' || url || '#/tienda/pedido/' || (d->>'number') || '/' || (d->>'token') || '" style="background:#111;color:#fff;padding:10px 16px;border-radius:999px;text-decoration:none">Ver mi pedido</a></p>' else '' end
         || '<p style="font-size:13px;color:#666">Tienes derecho de retracto: 5 días hábiles desde que recibes (no aplica a piezas hechas a tu medida). Te devolvemos el dinero en máximo 15 días calendario.</p>');
     elsif tg_op = 'UPDATE' and coalesce(d->>'fulfillment', '') = 'enviado' and coalesce(o->>'fulfillment', '') <> 'enviado' then
@@ -767,7 +770,7 @@ begin
   if new.kind = 'orders' and coalesce((d->>'pending')::boolean, false) then
     title := 'Pedido #' || coalesce(d->>'number', '?') || ' · ' || public.nx_money(coalesce((d->>'total')::numeric, 0));
     msg := concat_ws(' · ', nullif(split_part(btrim(coalesce(d->'customer'->>'name', '')), ' ', 1), ''), nullif(d->>'city', ''),
-             case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' end)
+             case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' when 'wompi' then 'pago en línea (esperando a Wompi)' end)
            || E'\\n' || coalesce((select string_agg((i->>'qty') || ' × ' || (i->>'title'), E'\\n') from (select value i from jsonb_array_elements(coalesce(d->'items', '[]')) limit 5) x), '');
     tags := '["package"]';
   elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'quote' then
@@ -778,6 +781,10 @@ begin
     title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';
   elsif new.kind = 'inbox' and d->>'type' = 'pqr' then
     title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Un cliente') || case when coalesce(d->>'orderNumber', '') <> '' then ' · pedido #' || (d->>'orderNumber') else '' end || E'\\n' || left(coalesce(d->>'message', ''), 160) || E'\\nTienes 15 días hábiles para responder.'; tags := '["warning"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'pago' then
+    title := case when d->>'status' = 'APPROVED' then '💳 Pago aprobado · pedido #' else '⚠️ Pago anulado · pedido #' end || coalesce(d->>'number', '?');
+    msg := public.nx_money(coalesce((d->>'amount')::numeric, 0)) || ' con Wompi' || case when coalesce(d->>'method', '') <> '' then ' (' || (d->>'method') || ')' else '' end || case when d->>'env' = 'test' then ' · PRUEBA' else '' end;
+    tags := '["moneybag"]';
   elsif new.kind = 'inbox' and d->>'type' = 'resena' then
     title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)) || ' ' || left(coalesce(d->>'text', ''), 120); tags := '["star"]';
   else return new; end if;
@@ -821,6 +828,147 @@ begin
   end if;
 end $$;
 
+
+-- ---------- Pagos en línea con Wompi (tarjeta, PSE, Nequi, Bancolombia) ----------
+-- El navegador nunca ve los secretos: la firma de integridad se calcula aquí, y SOLO el evento
+-- firmado por Wompi (webhook → Edge Function «wompi» → wompi_event) marca un pago como aprobado.
+-- La vuelta del cliente desde Wompi (?id=…) es solo informativa: ese id lo controla quien compra,
+-- y con su propia cuenta de Wompi podría inventar un pago «aprobado» con la referencia de su pedido.
+alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events'));
+
+create table if not exists public.payments (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  tx_id text not null,
+  order_id text not null,
+  reference text not null,
+  status text not null,
+  amount_in_cents bigint not null default 0,
+  method text not null default '',
+  env text not null default '',
+  data jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, tx_id)
+);
+create index if not exists payments_order_idx on public.payments (shop_id, order_id);
+alter table public.payments enable row level security;
+revoke all on public.payments from anon, authenticated;
+
+-- Ambiente según la llave pública: pub_test_ → pruebas (sandbox), pub_prod_ → producción.
+create or replace function public.nx_wompi_mode(k text) returns text language sql immutable as $$
+  select case when k ~ '^pub_test_' then 'test' when k ~ '^pub_prod_' then 'prod' end $$;
+
+-- Lista para cobrar: activa, con llave pública y secreto de integridad del MISMO ambiente.
+create or replace function public.nx_wompi_ready(p_shop uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select coalesce((w->>'enabled')::boolean, false) and public.nx_wompi_mode(w->>'publicKey') is not null
+      and exists (select 1 from public.shop_secrets x where x.shop_id = p_shop and x.name = 'wompi_integrity' and x.value ~ ('^' || public.nx_wompi_mode(w->>'publicKey') || '_integrity_'))
+    from (select a.data->'settings'->'payments'->'wompi' w from public.shop_admin a where a.shop_id = p_shop) t), false) $$;
+
+-- Lo aprobado de un pedido (centavos) y cómo se ve para el cliente.
+create or replace function public.nx_wompi_paid(p_shop uuid, p_order text) returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(amount_in_cents), 0)::bigint from public.payments where shop_id = p_shop and order_id = p_order and status = 'APPROVED' $$;
+create or replace function public.nx_wompi_overlay(p_shop uuid, o jsonb) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when o->>'paymentMethod' = 'wompi' and coalesce(o->>'payment', '') = 'pendiente'
+      and public.nx_wompi_paid(p_shop, o->>'id') >= round(coalesce((o->>'total')::numeric, 0) * 100)
+    then o || '{"payment": "pagado"}'::jsonb else o end $$;
+create or replace function public.nx_wompi_last(p_shop uuid, p_order text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('wompi', jsonb_build_object('id', p.tx_id, 'status', p.status, 'method', p.method, 'at', p.updated_at, 'test', p.env = 'test'))
+  from public.payments p where p.shop_id = p_shop and p.order_id = p_order order by p.updated_at desc limit 1 $$;
+
+-- Público: datos firmados para ir a pagar un pedido a Wompi (al crearlo o con «Pagar ahora»).
+-- Cada intento tiene su propia referencia (<id del pedido>-<milisegundos>); el monto sale del pedido.
+create or replace function public.wompi_checkout(p_slug text, p_number int, p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; o jsonb; w jsonb; k text; ref text; cents bigint;
+begin
+  if length(coalesce(p_token, '')) < 16 then raise exception 'Pedido no encontrado'; end if;
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;
+  if o is null then raise exception 'Pedido no encontrado'; end if;
+  if coalesce(o->>'paymentMethod', '') <> 'wompi' then raise exception 'Este pedido no se paga en línea'; end if;
+  if o->>'fulfillment' = 'cancelado' then raise exception 'Este pedido fue cancelado'; end if;
+  if public.nx_wompi_overlay(s.id, o)->>'payment' <> 'pendiente' then raise exception 'Este pedido ya está pagado'; end if;
+  if not public.nx_wompi_ready(s.id) then raise exception 'El pago en línea no está disponible en este momento. Escríbenos para pagar de otra forma.'; end if;
+  select a.data->'settings'->'payments'->'wompi' into w from public.shop_admin a where a.shop_id = s.id;
+  select x.value into k from public.shop_secrets x where x.shop_id = s.id and x.name = 'wompi_integrity';
+  cents := round(coalesce((o->>'total')::numeric, 0) * 100)::bigint;
+  if cents <= 0 then raise exception 'Este pedido no tiene saldo por pagar'; end if;
+  ref := (o->>'id') || '-' || floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  return jsonb_build_object('publicKey', w->>'publicKey', 'currency', 'COP', 'amountInCents', cents, 'reference', ref,
+    -- Wompi: SHA-256 de <referencia><monto en centavos><moneda><secreto de integridad>.
+    'signature', encode(sha256(convert_to(ref || cents::text || 'COP' || k, 'UTF8')), 'hex'),
+    'email', case when coalesce(o->'customer'->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then o->'customer'->>'email' end,
+    'name', nullif(btrim(coalesce(o->'customer'->>'name', '')), ''));
+end $$;
+
+-- Evento de Wompi (lo llama la Edge Function con la llave de servicio). Verifica el checksum con
+-- el secreto de eventos de la tienda: SHA-256 de los valores de signature.properties (en orden),
+-- luego timestamp y luego el secreto. Devuelve ok=true también cuando se ignora (Wompi no reintenta).
+create or replace function public.wompi_event(p_slug text, p_body jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; st text; cents bigint; nm text;
+begin
+  select * into s from public.shops where slug = lower(coalesce(p_slug, ''));
+  if s.id is null then return jsonb_build_object('ok', false, 'why', 'tienda'); end if;
+  select x.value into k from public.shop_secrets x where x.shop_id = s.id and x.name = 'wompi_events';
+  if k is null then return jsonb_build_object('ok', false, 'why', 'falta el secreto de eventos'); end if;
+  props := p_body->'signature'->'properties';
+  if props is null or jsonb_typeof(props) <> 'array' then return jsonb_build_object('ok', false, 'why', 'firma'); end if;
+  for p in select value from jsonb_array_elements_text(props) with ordinality order by ordinality loop
+    raw := raw || coalesce((p_body->'data') #>> string_to_array(p, '.'), '');
+  end loop;
+  raw := raw || coalesce(p_body->>'timestamp', '') || k;
+  if encode(sha256(convert_to(raw, 'UTF8')), 'hex') <> lower(coalesce(p_body->'signature'->>'checksum', '')) then
+    return jsonb_build_object('ok', false, 'why', 'firma');
+  end if;
+  -- Un evento de pruebas nunca toca una tienda en producción (ni al revés).
+  if coalesce(p_body->>'environment', '') <> split_part(k, '_', 1) then return jsonb_build_object('ok', false, 'why', 'ambiente'); end if;
+  if coalesce(p_body->>'event', '') <> 'transaction.updated' then return jsonb_build_object('ok', true, 'ignored', true); end if;
+  tx := p_body->'data'->'transaction';
+  oid := regexp_replace(coalesce(tx->>'reference', ''), '-[0-9]+$', '');
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.id = oid;
+  if o is null then return jsonb_build_object('ok', true, 'ignored', true, 'why', 'no es un pedido de esta tienda'); end if;
+  if coalesce(tx->>'currency', '') <> 'COP' or coalesce(tx->>'id', '') = '' then return jsonb_build_object('ok', false, 'why', 'transacción'); end if;
+  st := upper(coalesce(tx->>'status', ''));
+  cents := coalesce((tx->>'amount_in_cents')::bigint, 0);
+  select y.status into prev from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id';
+  insert into public.payments (shop_id, tx_id, order_id, reference, status, amount_in_cents, method, env, data)
+    values (s.id, tx->>'id', oid, tx->>'reference', st, cents, coalesce(tx->>'payment_method_type', ''), p_body->>'environment',
+      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at'))
+    on conflict (shop_id, tx_id) do update set status = excluded.status, amount_in_cents = excluded.amount_in_cents, method = excluded.method,
+      data = excluded.data, updated_at = now();
+  -- Al panel solo llega lo que cambia la plata: un pago aprobado o un aprobado que luego se anuló.
+  if (st = 'APPROVED') <> (coalesce(prev, '') = 'APPROVED') and (st = 'APPROVED' or prev = 'APPROVED') then
+    insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'pay_' || (tx->>'id') || '_' || lower(st), jsonb_build_object(
+      'type', 'pago', 'status', st, 'orderId', oid, 'number', o->'number', 'txId', tx->>'id', 'amount', round(cents / 100.0, 2),
+      'method', coalesce(tx->>'payment_method_type', ''), 'env', p_body->>'environment', 'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))
+      on conflict do nothing;
+    if st = 'APPROVED' then
+      nm := split_part(btrim(coalesce(o->'customer'->>'name', '')), ' ', 1);
+      perform public.nx_mail(s.id, o->'customer'->>'email', nm, 'Recibimos tu pago del pedido #' || (o->>'number'),
+        '<p>Hola ' || public.nx_esc(nm) || ', Wompi nos confirmó tu pago de <b>' || public.nx_money(cents / 100.0) || '</b> por el pedido <b>#' || (o->>'number')
+        || '</b>. Ya lo estamos preparando y te avisamos cuando salga.</p>');
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'status', st);
+end $$;
+
+revoke execute on function public.wompi_event(text, jsonb), public.nx_wompi_ready(uuid), public.nx_wompi_paid(uuid, text), public.nx_wompi_overlay(uuid, jsonb), public.nx_wompi_last(uuid, text) from public, anon, authenticated;
+revoke execute on function public.wompi_checkout(text, int, text) from public;
+grant execute on function public.wompi_checkout(text, int, text) to anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.wompi_event(text, jsonb) to service_role;
+    grant select on public.payments to service_role;
+  end if;
+end $$;
 
 -- Permisos de PQR, correos y claves (después de crear las funciones).
 revoke execute on function public.nx_mail(uuid, text, text, text, text), public.nx_mail_req(uuid, text, text, text, text), public.nx_mail_events(), public.nx_items_html(jsonb), public.nx_esc(text) from public, anon, authenticated;
