@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars, themeAttrs } from '../sections/registry.jsx';
 import { useThemeFonts } from '../theme/fonts.js';
+import { templateFor } from './productTemplates.js';
 import { itemHours, workshopDays } from '../commerce/print3d.js';
 import { initTracking, track } from './tracking.js';
 import PqrPage from './Pqr.jsx';
@@ -213,15 +214,16 @@ function LimitedEdition({ p }) {
 }
 
 // Galería de la ficha: foto grande + miniaturas; al elegir una variante con foto, salta a esa foto.
-function Gallery({ p0, v, title }) {
+function Gallery({ p0, v, title, mode = 'abajo' }) {
   const base = productImages(p0);
   const imgs = [...base, ...(p0.variants || []).map(x => x.image).filter(src => src && !base.some(b => b.src === src)).map(src => ({ src, alt: '' }))];
   const [i, setI] = useState(0);
   React.useEffect(() => { if (v?.image) { const k = imgs.findIndex(x => x.src === v.image); if (k >= 0) setI(k); } }, [v?.id]);
   const cur = imgs[i] || imgs[0];
   if (!cur) return <div className="sf-gal"><div className="sf-gal-ph" /></div>;
+  if (mode === 'cuadricula' && imgs.length > 1) return <div className="sf-gal sf-gal-grid">{imgs.map((im, k) => <img key={im.src + k} src={im.src} alt={im.alt || (k ? '' : title)} loading={k > 1 ? 'lazy' : undefined} />)}</div>;
   return (
-    <div className="sf-gal">
+    <div className={'sf-gal' + (mode === 'lado' ? ' sf-gal-side' : '')}>
       <div className="sf-gal-main">
         <img src={cur.src} alt={cur.alt || title} />
         {imgs.length > 1 && <><button className="sf-gal-nav prev" aria-label="Foto anterior" onClick={() => setI((i - 1 + imgs.length) % imgs.length)}>‹</button><button className="sf-gal-nav next" aria-label="Foto siguiente" onClick={() => setI((i + 1) % imgs.length)}>›</button><span className="sf-gal-count">{i + 1} / {imgs.length}</span></>}
@@ -267,18 +269,21 @@ function BackInStock({ p0, v }) {
   );
 }
 
-function ProductPage({ slug, add }) {
+export function ProductPage({ slug, add, template: tplOverride, productId }) {
   const { state } = useStore();
   const shop = React.useContext(ShopCtx);
-  const p0 = state.products.find(x => x.slug === slug);
+  const p0 = productId ? state.products.find(x => x.id === productId) : state.products.find(x => x.slug === slug);
   const [qty, setQty] = useState(1);
   const [vid, setVid] = useState(() => (p0 ? firstAvailable(p0)?.id : null));
   if (!p0) return <NotFound />;
+  const tpl = tplOverride || templateFor(state, p0);
   const v = hasVariants(p0) ? p0.variants.find(x => x.id === vid) || p0.variants[0] : null;
   // La variante elegida define precio, stock e imagen (como «fotos por color»).
   const p = v ? { ...p0, price: v.price, compareAt: v.compareAt ?? p0.compareAt, stock: v.stock, image: v.image || p0.image } : p0;
-  const inCart = shop.qtyOf(p.id);
+  const inCart = shop.qtyOf ? shop.qtyOf(p.id) : 0;
   const tier = productTier(state, p, inCart + qty);
+  const S = state.settings;
+  const wa = String(S.checkout?.whatsapp || '').replace(/\D/g, '');
   const pick = (name, value) => {
     const want = { ...(v?.options || {}), [name]: value };
     const match = p0.variants.find(x => Object.entries(want).every(([k, val]) => x.options[k] === val)) || p0.variants.find(x => x.options[name] === value);
@@ -286,48 +291,61 @@ function ProductPage({ slug, add }) {
   };
   const related = state.products.filter(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo').slice(0, 4);
   const sub = state.products.find(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo' && totalStock(x) > 0);
+  const priceEl = tier?.tier ? <>{money(tier.price, S)} <s>{money(p.price, S)}</s></> : <>{money(p.price, S)} {p.compareAt > p.price && <s>{money(p.compareAt, S)}</s>}</>;
+  const buy = () => add(p0, qty, v?.id);
+  const R = {
+    eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
+    title: () => <h1 className="sf-h2">{p.title}</h1>,
+    rating: () => <Stars productId={p.id} />,
+    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}</div>,
+    photoNote: () => /makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>,
+    options: () => (p0.options || []).filter(o => o.values.length).map(o => (
+      <div key={o.name} className="sf-opt">
+        <span>{o.name}: <b>{v?.options[o.name]}</b></span>
+        <div>{o.values.map(val => {
+          // Agotada = la combinación con lo demás que ya elegiste no tiene stock.
+          const want = { ...(v?.options || {}), [o.name]: val };
+          const exact = p0.variants.find(x => Object.entries(want).every(([k, w]) => x.options[k] === w));
+          const out = exact ? exact.stock <= 0 : p0.variants.filter(x => x.options[o.name] === val).every(x => x.stock <= 0);
+          return <button key={val} className={(v?.options[o.name] === val ? 'on' : '') + (out ? ' out' : '')} onClick={() => pick(o.name, val)} aria-pressed={v?.options[o.name] === val}>{val}</button>;
+        })}</div>
+      </div>
+    )),
+    tiers: () => <>{tier && p.stock > 0 && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={S} />}{tier?.next && p.stock > 0 && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}</>,
+    limited: () => <LimitedEdition p={p0} />,
+    description: () => <p className="sf-lead sf-rich" style={{ marginTop: 16 }}>{p.description}</p>,
+    specs: () => p.specs?.length > 0 && <dl className="sf-specs">{p.specs.map(([k, val]) => <React.Fragment key={k}><dt>{k}</dt><dd>{val}</dd></React.Fragment>)}</dl>,
+    credit: () => p.credit?.author && <p className="sf-credit">Diseño: <a href={p.credit.url} target="_blank" rel="noopener noreferrer">{p.credit.author}</a> en {p.credit.source || 'MakerWorld'} · licencia {p.credit.license}. Impreso por {S.storeName}.</p>,
+    buy: () => <>
+      <div className="sf-row sf-buy" style={{ alignItems: 'center', marginBottom: 16 }}>
+        {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>}
+        <button className="sf-btn" disabled={p.stock <= 0} onClick={buy}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
+      </div>
+      {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
+      {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
+    </>,
+    stock: () => p.stock > 0 && p.stock < 10 && !S.print3d && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>,
+    delivery: () => p.stock > 0 && <DeliveryEstimate hours={itemHours(S, p0, v?.id) * qty} />,
+    trust: b => <ul className="sf-trust">{(b.settings.items || []).map((x, k) => <li key={k}><span aria-hidden="true">{x.icon}</span>{x.text}</li>)}</ul>,
+    accordion: b => <div className="sf-acc">{(b.settings.items || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p>{x.a}</p></details>)}</div>,
+    text: b => <p className="sf-ptext">{b.settings.text}</p>,
+    whatsapp: b => wa.length >= 10 && <a className="sf-btn ghost sf-wa-btn" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${S.storeName}, tengo una pregunta sobre «${p.title}»${v ? ' (' + Object.values(v.options).join(' / ') + ')' : ''}.`)}`} target="_blank" rel="noopener noreferrer">💬 {b.settings.label || 'Pregúntanos por WhatsApp'}</a>,
+    share: () => <div className="sf-share">Compartir: <a href={`https://wa.me/?text=${encodeURIComponent(p.title + ' ' + location.href)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a> · <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(location.href)}`} target="_blank" rel="noopener noreferrer">Facebook</a> · <button className="sf-linkbtn" onClick={() => navigator.clipboard?.writeText(location.href)}>Copiar enlace</button></div>,
+  };
+  const B = {
+    reviews: () => <Reviews product={p} />,
+    related: b => !!related.length && <><h2 className="sf-h2 sf-related-h">{b.settings.title || 'También te puede gustar'}</h2><div className="sf-grid" style={{ '--cols': 4, paddingBottom: 80 }}>{related.map(r => <ProductCard key={r.id} p={r} />)}</div></>,
+    features: b => <div className="sf-wrap sf-pfeat">{(b.settings.items || []).map((x, k) => <div key={k}><span aria-hidden="true">{x.icon}</span><h3>{x.title}</h3><p className="sf-muted">{x.text}</p></div>)}</div>,
+  };
+  const draw = (list, map) => (list || []).filter(x => x.on !== false && map[x.type]).map((x, k) => <React.Fragment key={x.type + k}>{map[x.type](x)}</React.Fragment>);
   return (
     <>
-      <div className="sf-product">
-        <Gallery p0={p0} v={v} title={p.title} />
-        <div>
-          <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>
-          <h1 className="sf-h2">{p.title}</h1>
-          <Stars productId={p.id} />
-          <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>
-            {tier?.tier ? <>{money(tier.price, state.settings)} <s>{money(p.price, state.settings)}</s></> : <>{money(p.price, state.settings)} {p.compareAt > p.price && <s>{money(p.compareAt, state.settings)}</s>}</>}
-          </div>
-          {/makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>}
-          {(p0.options || []).filter(o => o.values.length).map(o => (
-            <div key={o.name} className="sf-opt">
-              <span>{o.name}: <b>{v?.options[o.name]}</b></span>
-              <div>{o.values.map(val => {
-                // Agotada = la combinación con lo demás que ya elegiste no tiene stock.
-                const want = { ...(v?.options || {}), [o.name]: val };
-                const exact = p0.variants.find(x => Object.entries(want).every(([k, w]) => x.options[k] === w));
-                const out = exact ? exact.stock <= 0 : p0.variants.filter(x => x.options[o.name] === val).every(x => x.stock <= 0);
-                return <button key={val} className={(v?.options[o.name] === val ? 'on' : '') + (out ? ' out' : '')} onClick={() => pick(o.name, val)} aria-pressed={v?.options[o.name] === val}>{val}</button>;
-              })}</div>
-            </div>
-          ))}
-          {tier && p.stock > 0 && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={state.settings} />}
-          {tier?.next && p.stock > 0 && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}
-          <LimitedEdition p={p0} />
-          <p className="sf-lead sf-rich" style={{ marginTop: 16 }}>{p.description}</p>
-          {p.specs?.length > 0 && <dl className="sf-specs">{p.specs.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>}
-          {p.credit?.author && <p className="sf-credit">Diseño: <a href={p.credit.url} target="_blank" rel="noopener noreferrer">{p.credit.author}</a> en {p.credit.source || 'MakerWorld'} · licencia {p.credit.license}. Impreso por {state.settings.storeName}.</p>}
-          <div className="sf-row" style={{ alignItems: 'center', marginBottom: 16 }}>
-            {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>}
-            <button className="sf-btn" disabled={p.stock <= 0} onClick={() => add(p0, qty, v?.id)}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
-          </div>
-          {p.stock > 0 && p.stock < 10 && !state.settings.print3d && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>}
-          {p.stock > 0 && <DeliveryEstimate hours={itemHours(state.settings, p0, v?.id) * qty} />}
-          {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
-          {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
-        </div>
+      <div className={`sf-product g-${tpl.gallery || 'izquierda'}${tpl.sticky ? ' sticky-info' : ''}`}>
+        <Gallery p0={p0} v={v} title={p.title} mode={tpl.thumbs || 'abajo'} />
+        <div className="sf-pinfo">{draw(tpl.blocks, R)}</div>
       </div>
-      <Reviews product={p} />
-      {!!related.length && <><h2 className="sf-h2 sf-related-h">También te puede gustar</h2><div className="sf-grid" style={{ '--cols': 4, paddingBottom: 80 }}>{related.map(r => <ProductCard key={r.id} p={r} />)}</div></>}
+      {draw(tpl.below, B)}
+      {tpl.mobileBar && p.stock > 0 && <div className="sf-mbar"><span><b>{p.title}</b><em>{priceEl}</em></span><button className="sf-btn" onClick={buy}>Agregar</button></div>}
     </>
   );
 }

@@ -84,21 +84,27 @@ export function themeAttrs(t0) {
 // Se quitan @import, expresiones, javascript:, url() que no sean https/data:image y cualquier intento
 // de cerrar la etiqueta <style>. Cada selector queda dentro de la tienda (no toca el panel).
 export function scopeCss(css, scope = '.sf') {
-  let s = String(css || '').slice(0, 20000)
-    .replace(/</g, '')
-    .replace(/@import[^;]*;?/gi, '')
-    .replace(/@charset[^;]*;?/gi, '')
-    .replace(/expression\s*\(/gi, '(')
-    .replace(/(javascript|vbscript)\s*:/gi, '')
-    .replace(/behavior\s*:/gi, '')
-    .replace(/-moz-binding\s*:/gi, '')
-    .replace(/position\s*:\s*fixed/gi, 'position: absolute')
-    .replace(/url\(\s*(['"]?)(?!https:|data:image\/)[^)]*\)/gi, 'none');
-  s = s.replace(/\/\*[\s\S]*?\*\//g, '');
+  // Primero se normaliza (comentarios fuera y SIN escapes con barra invertida: así nadie disfraza
+  // una palabra prohibida), y luego se filtra en bucle hasta que el texto no cambie.
+  let s = String(css || '').slice(0, 20000).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\*[\s\S]*$/, '').replace(/[\\<|]/g, '');
+  for (let k = 0; k < 5; k++) {
+    const before = s;
+    s = s
+      .replace(/@import[^;]*;?/gi, '')
+      .replace(/@charset[^;]*;?/gi, '')
+      .replace(/@namespace[^;]*;?/gi, '')
+      .replace(/expression\s*\(/gi, '(')
+      .replace(/(javascript|vbscript)\s*:/gi, '')
+      .replace(/behavior\s*:/gi, '')
+      .replace(/-moz-binding\s*:/gi, '')
+      .replace(/position\s*:\s*fixed/gi, 'position: absolute')
+      .replace(/url\(\s*(['"]?)(?!https:|data:image\/)[^)]*\)/gi, 'none');
+    if (s === before) break;
+  }
   const out = []; let i = 0;
   // Selectores que podrían salirse de la tienda (hermanos con ~ o +, html/body/:root) o leer lo que el
-  // cliente escribe en un campo ([value…]) se descartan.
-  const bad = x => /^[~+]/.test(x) || /(^|[\s>~+(,])(:root|html|body)\b/i.test(x) || /\[\s*value/i.test(x) || /:has\(/i.test(x);
+  // cliente escribe ([value…]) se descartan; de los atributos solo se permiten los data-*.
+  const bad = x => /^[~+]/.test(x) || /(^|[\s>~+(,])(:root|html|body)\b/i.test(x) || /:has\(/i.test(x) || /\[(?!\s*data-[a-z0-9-]+\s*([~|^$*]?=\s*("[^"]*"|'[^']*'|[a-z0-9_-]+)\s*)?\])/i.test(x);
   const prefix = sel => sel.split(',').map(x => x.trim()).filter(Boolean).filter(x => !bad(x)).map(x => `${scope} ${x}`).join(', ');
   while (i < s.length) {
     const open = s.indexOf('{', i); if (open < 0) break;
