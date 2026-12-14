@@ -92,10 +92,14 @@ export function scopeCss(css, scope = '.sf') {
     .replace(/(javascript|vbscript)\s*:/gi, '')
     .replace(/behavior\s*:/gi, '')
     .replace(/-moz-binding\s*:/gi, '')
+    .replace(/position\s*:\s*fixed/gi, 'position: absolute')
     .replace(/url\(\s*(['"]?)(?!https:|data:image\/)[^)]*\)/gi, 'none');
   s = s.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = []; let i = 0;
-  const prefix = sel => sel.split(',').map(x => x.trim()).filter(Boolean).map(x => (/^(:root|html|body)\b/.test(x) ? scope + x.replace(/^(:root|html|body)/, '') : `${scope} ${x}`)).join(', ');
+  // Selectores que podrían salirse de la tienda (hermanos con ~ o +, html/body/:root) o leer lo que el
+  // cliente escribe en un campo ([value…]) se descartan.
+  const bad = x => /^[~+]/.test(x) || /(^|[\s>~+(,])(:root|html|body)\b/i.test(x) || /\[\s*value/i.test(x) || /:has\(/i.test(x);
+  const prefix = sel => sel.split(',').map(x => x.trim()).filter(Boolean).filter(x => !bad(x)).map(x => `${scope} ${x}`).join(', ');
   while (i < s.length) {
     const open = s.indexOf('{', i); if (open < 0) break;
     const head = s.slice(i, open).trim();
@@ -107,7 +111,8 @@ export function scopeCss(css, scope = '.sf') {
     const close = s.indexOf('}', open); if (close < 0) break;
     const body = s.slice(open + 1, close);
     if (head.startsWith('@')) { if (/^@keyframes/i.test(head)) { let depth = 1, j = open + 1; while (j < s.length && depth) { if (s[j] === '{') depth++; else if (s[j] === '}') depth--; j++; } out.push(s.slice(i, j)); i = j; continue; } i = close + 1; continue; }
-    if (head) out.push(`${prefix(head)} { ${body} }`);
+    const sel = head && prefix(head);
+    if (sel) out.push(`${sel} { ${body} }`);
     i = close + 1;
   }
   return out.join('\n');

@@ -98,14 +98,23 @@ export default function ThemeLibrary() {
       const src = j.theme || j;
       if (!/^#[0-9a-f]{6}$/i.test(src.primary || '')) throw new Error('No parece un tema de Nexlora.');
       // Solo pasan las claves conocidas y con valores simples.
-      const keys = ['name', 'primary', 'accent', 'background', 'surface', 'text', 'muted', 'headingFont', 'bodyFont', 'radius', 'width', 'glass', ...Object.keys(THEME_DEFAULTS)];
-      const t = {};
-      for (const k of keys) if (src[k] !== undefined) t[k] = k === 'schemes' ? (Array.isArray(src.schemes) ? src.schemes.slice(0, 4).map(s => ({ bg: String(s.bg), text: String(s.text), surface: String(s.surface), primary: String(s.primary) })) : null) : typeof src[k] === 'object' ? undefined : src[k];
-      if (!FONTS.includes(t.headingFont)) t.headingFont = 'Inter';
-      if (!FONTS.includes(t.bodyFont)) t.bodyFont = 'Inter';
-      t.customCss = String(t.customCss || '').slice(0, 20000);
+      // Se valida cada valor: colores #rrggbb, números en su rango y textos de una lista conocida.
+      // El CSS propio de un archivo ajeno NO se importa (podría espiar la tienda).
+      const HEX = /^#[0-9a-f]{6}$/i;
+      const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+      const word = (v, d) => (typeof v === 'string' && /^[a-z-]{2,20}$/.test(v) ? v : d);
+      const t = { name: String(src.name || 'Tema importado').replace(/[<>]/g, '').slice(0, 40) };
+      for (const k of ['primary', 'accent', 'background', 'surface', 'text', 'muted', 'badgeColor']) if (HEX.test(src[k] || '')) t[k] = src[k];
+      for (const k of ['primary', 'background', 'text']) if (!t[k]) throw new Error('Faltan colores básicos.');
+      t.headingFont = FONTS.includes(src.headingFont) ? src.headingFont : 'Inter';
+      t.bodyFont = FONTS.includes(src.bodyFont) ? src.bodyFont : 'Inter';
+      Object.assign(t, { radius: num(src.radius, 0, 40, 12), width: num(src.width, 900, 1700, 1200), headingWeight: num(src.headingWeight, 400, 900, 700), headingScale: num(src.headingScale, 0.7, 1.5, 1), bodySize: num(src.bodySize, 12, 20, 16), letterSpacing: num(src.letterSpacing, -0.1, 0.2, 0), glass: !!src.glass, quickAdd: !!src.quickAdd, showVendor: !!src.showVendor });
+      for (const k of ['headingCase', 'buttonStyle', 'buttonShape', 'buttonCase', 'cardStyle', 'imageRatio', 'imageFit', 'cardHover', 'cardAlign', 'headerLayout', 'headerStyle', 'density']) t[k] = word(src[k], THEME_DEFAULTS[k]);
+      if (Array.isArray(src.schemes) && src.schemes.length === 4 && src.schemes.every(x => ['bg', 'text', 'surface', 'primary'].every(k => HEX.test(x?.[k] || '')))) t.schemes = src.schemes.map(x => ({ bg: x.bg, text: x.text, surface: x.surface, primary: x.primary }));
+      t.customCss = '';
+      const hadCss = !!String(src.customCss || '').trim();
       mutate(st => { st.savedThemes = [{ ...normalizeTheme(t), id: uid('th'), name: String(t.name || 'Tema importado').slice(0, 40), savedAt: new Date().toISOString() }, ...(st.savedThemes || [])].slice(0, 20); });
-      setMsg('Tema importado a Mis temas.');
+      setMsg('Tema importado a Mis temas.' + (hadCss ? ' Por seguridad, su CSS propio no se importó.' : ''));
     } catch (e) { setMsg('No se pudo importar: ' + e.message); }
   };
   const fromLogo = async () => {
