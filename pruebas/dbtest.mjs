@@ -169,5 +169,19 @@ const u1 = await as(A, () => q('update shop_admin set data = data, version = ver
 const u2 = await as(A, () => q('update shop_admin set data = data, version = version + 1 where shop_id = $1 and version = $2 returning version', [sid, v0]));
 ok(u1.rows.length === 1 && u2.rows.length === 0, 'dos pestañas: la segunda que guarda con versión vieja no pisa a la primera');
 
+// ---------- 6) Respaldo diario ----------
+await q(`insert into shop_secrets (shop_id, name, value) values ($1, 'brevo_key', 'xkeysib-secreta') on conflict do nothing`, [sid]).catch(() => {});
+const nb = (await q('select public.nx_backup(14) n')).rows[0].n;
+const bk = (await q('select * from shop_backups where shop_id = $1 order by id desc limit 1', [sid])).rows[0];
+ok(nb >= 1 && bk && bk.admin && bk.counts.orders > 0 && bk.records.length >= bk.counts.orders, 'el respaldo guarda el panel y todos los pedidos de la tienda');
+ok(!JSON.stringify(bk).includes('xkeysib-secreta'), 'el respaldo NO copia las claves secretas');
+await q(`update shop_backups set taken_at = now() - interval '20 days' where id = $1`, [bk.id]);
+await q('select public.nx_backup(14)');
+ok(!(await q('select 1 from shop_backups where id = $1', [bk.id])).rows.length, 'los respaldos de más de 14 días se borran solos');
+const anonBk = await as('anon', () => q('select count(*) from shop_backups')).then(() => 'leyó', e => 'bloqueado');
+const ownBk = await as(A, () => q('select count(*) from shop_backups')).then(() => 'leyó', e => 'bloqueado');
+const anonRun = await as('anon', () => q('select public.nx_backup(14)')).then(() => 'corrió', e => 'bloqueado');
+ok(anonBk === 'bloqueado' && ownBk === 'bloqueado' && anonRun === 'bloqueado', 'ni visitantes ni dueños pueden leer los respaldos ni correr la copia');
+
 console.log(`\n${fails ? fails + ' FALLAS' : 'BASE DE DATOS OK'}`);
 process.exit(fails ? 1 : 0);

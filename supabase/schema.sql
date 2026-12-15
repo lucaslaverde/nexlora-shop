@@ -981,3 +981,58 @@ revoke execute on function public.nx_mail(uuid, text, text, text, text), public.
 revoke execute on function public.submit_pqr(text, jsonb), public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) from public, anon;
 grant execute on function public.submit_pqr(text, jsonb) to anon, authenticated;
 grant execute on function public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) to authenticated;
+
+
+-- ---------- Respaldo diario ----------
+-- El plan gratis de Supabase no guarda copias descargables. Cada madrugada (3:15 a. m. de Colombia)
+-- se guarda una foto de cada tienda: panel, página pública, inventario, códigos, pedidos y bandeja, y pagos.
+-- Las claves secretas (shop_secrets) NO se copian. Se guardan 14 días. Nadie desde la tienda ni desde el
+-- panel puede leer esta tabla: solo el dueño del proyecto con el SQL de Supabase.
+-- Para restaurar el panel de una tienda (ejemplo, en el editor SQL de Supabase):
+--   update public.shop_admin a set data = b.admin, version = a.version + 1
+--   from public.shop_backups b where b.id = <id> and a.shop_id = b.shop_id;
+create table if not exists public.shop_backups (
+  id bigint generated always as identity primary key,
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  taken_at timestamptz not null default now(),
+  shop jsonb, admin jsonb, admin_version int, public_doc jsonb,
+  inventory jsonb, codes jsonb, records jsonb, payments jsonb,
+  counts jsonb
+);
+create index if not exists shop_backups_shop_at on public.shop_backups (shop_id, taken_at desc);
+alter table public.shop_backups enable row level security;
+revoke all on public.shop_backups from public, anon, authenticated;
+
+create or replace function public.nx_backup(p_keep_days int default 14) returns int
+language plpgsql security definer set search_path = public as $$
+declare s public.shops; n int := 0;
+begin
+  for s in select * from public.shops loop
+    insert into public.shop_backups (shop_id, shop, admin, admin_version, public_doc, inventory, codes, records, payments, counts)
+    select s.id, to_jsonb(s),
+      (select a.data from public.shop_admin a where a.shop_id = s.id),
+      (select a.version from public.shop_admin a where a.shop_id = s.id),
+      (select to_jsonb(p) - 'shop_id' from public.shop_public p where p.shop_id = s.id),
+      coalesce((select jsonb_agg(to_jsonb(i) - 'shop_id') from public.inventory i where i.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(c) - 'shop_id') from public.codes c where c.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(r) - 'shop_id') from public.records r where r.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(y) - 'shop_id') from public.payments y where y.shop_id = s.id), '[]'),
+      jsonb_build_object(
+        'orders', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'orders'),
+        'inbox', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'inbox'),
+        'payments', (select count(*) from public.payments y where y.shop_id = s.id));
+    n := n + 1;
+  end loop;
+  delete from public.shop_backups where taken_at < now() - make_interval(days => greatest(p_keep_days, 1));
+  return n;
+end $$;
+revoke execute on function public.nx_backup(int) from public, anon, authenticated;
+
+-- Programarlo con pg_cron si el proyecto lo tiene (Supabase sí; las pruebas locales no).
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.unschedule(jobid) from cron.job where jobname = 'nx-backup-diario';
+    perform cron.schedule('nx-backup-diario', '15 8 * * *', 'select public.nx_backup(14)');
+  end if;
+end $$;
