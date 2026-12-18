@@ -1,4 +1,5 @@
 import { Quote3D } from './Quote3D.jsx';
+import { activeOffer, metaDefs, metaText } from '../commerce/metafields.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { RenderSection, ShopCtx, ProductCard, themeVars, themeAttrs } from '../sections/registry.jsx';
@@ -315,6 +316,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
   };
   const related = state.products.filter(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo').slice(0, 4);
   const sub = state.products.find(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo' && totalStock(x) > 0);
+  const metaShown = metaDefs(state).filter(d => d.show && !['oferta', 'oferta_hasta'].includes(d.key)).map(d => [d, metaText(d, p0.meta?.[d.key])]).filter(([, v]) => v);
   const priceEl = tier?.tier ? <>{money(tier.price, S)} <s>{money(p.price, S)}</s></> : <>{money(p.price, S)} {p.compareAt > p.price && <s>{money(p.compareAt, S)}</s>}</>;
   const buy = () => add(p0, qty, v?.id);
   const buyNow = () => { add(p0, qty, v?.id, { silent: true }); location.hash = '#/tienda/checkout'; };
@@ -323,7 +325,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
     title: () => <h1 className="sf-h2">{p.title}</h1>,
     rating: () => <Stars productId={p.id} />,
-    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}</div>,
+    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline">{activeOffer(p0)}</span>}</div>,
     photoNote: () => /makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>,
     options: () => (p0.options || []).filter(o => o.values.length).map(o => (
       <div key={o.name} className="sf-opt">
@@ -356,7 +358,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     stock: () => p.stock > 0 && p.stock < 10 && !S.print3d && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>,
     delivery: () => p.stock > 0 && <DeliveryEstimate hours={itemHours(S, p0, v?.id) * qty} />,
     trust: b => <ul className="sf-trust">{(b.settings.items || []).map((x, k) => <li key={k}><span aria-hidden="true">{x.icon}</span>{x.text}</li>)}</ul>,
-    details: b => <div className="sf-acc sf-pdetails">{p.description && <details open={!!b.settings?.open}><summary>Descripción</summary><p className="sf-rich">{p.description}</p></details>}{(p0.details || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p className="sf-rich">{x.a}</p></details>)}</div>,
+    details: b => <div className="sf-acc sf-pdetails">{p.description && <details open={!!b.settings?.open}><summary>Descripción</summary><p className="sf-rich">{p.description}</p></details>}{(p0.details || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p className="sf-rich">{x.a}</p></details>)}{metaShown.length > 0 && <details><summary>Detalles del producto</summary><dl className="sf-meta">{metaShown.map(([d, v]) => <React.Fragment key={d.key}><dt>{d.name}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}</div>,
     accordion: b => <div className="sf-acc">{(b.settings.items || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p>{x.a}</p></details>)}</div>,
     text: b => <p className="sf-ptext">{b.settings.text}</p>,
     whatsapp: b => wa.length >= 10 && <a className="sf-btn ghost sf-wa-btn" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${S.storeName}, tengo una pregunta sobre «${p.title}»${v ? ' (' + Object.values(v.options).join(' / ') + ')' : ''}.`)}`} target="_blank" rel="noopener noreferrer">💬 {b.settings.label || 'Pregúntanos por WhatsApp'}</a>,

@@ -132,15 +132,16 @@ export default function Editor({ pageId }) {
   const endIndex = sections.length && sections[sections.length - 1].type === 'footer' ? sections.length - 1 : sections.length;
 
   return (
-    <div className={'editor' + (focus ? ' focus' : '')}>
+    <div className={'editor' + (focus ? ' focus' : '') + (selected ? ' has-sel' : '')}>
       <header className="ed-top">
         <div className="row">
           <a className="icon-btn" href="#/tienda-online/paginas" title="Salir al panel"><ArrowLeft size={18} /></a>
-          <select className="input ed-page-sel" value={pageId} onChange={e => { if (e.target.value === '__new') setLeft('nueva'); else location.hash = '#/editor/' + e.target.value; }}>
-            {state.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+          <select className="input ed-page-sel" value={pageId} onChange={e => { if (e.target.value === '__new') setLeft('nueva'); else if (e.target.value === '__producto') location.hash = '#/tienda-online/plantillas'; else if (e.target.value === '__coleccion') location.hash = '#/productos/colecciones'; else location.hash = '#/editor/' + e.target.value; }}>
+            <optgroup label="Páginas">{state.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>
+            <optgroup label="Plantillas"><option value="__producto">Producto (plantilla)</option><option value="__coleccion">Colecciones</option></optgroup>
             <option value="__new">+ Nueva página…</option>
           </select>
-          <span className={'ed-status ' + (dirty ? 'dirty' : '')}>{page.scheduled ? <>⏰ Programado: {fmtDate(page.scheduled.at)} · <button className="linkish" onClick={unschedule}>cancelar</button></> : dirty ? 'Cambios sin publicar · guardado como borrador' : 'Publicado'}</span>
+          <span className={'ed-status ' + (dirty ? 'dirty' : '')} title={dirty ? 'Cambios sin publicar · guardado como borrador' : 'Publicado'}>{page.scheduled ? <>⏰ Programado: {fmtDate(page.scheduled.at)} · <button className="linkish" onClick={unschedule}>cancelar</button></> : dirty ? 'Cambios sin publicar · guardado como borrador' : 'Publicado'}</span>
         </div>
         <div className="row ed-devices">
           {Object.entries(DEVICES).map(([k, d]) => <button key={k} className={'icon-btn' + (device === k ? ' on' : '')} onClick={() => setDevice(k)} title={k}><d.icon size={18} /></button>)}
@@ -176,7 +177,19 @@ export default function Editor({ pageId }) {
 
         <div className="ed-canvas-wrap" onClick={() => setSel(null)}>
           <div className="ed-canvas" ref={canvasRef} style={{ width: DEVICES[device].w }} onClick={e => e.stopPropagation()}
-            onClickCapture={e => { const a = e.target.closest('a'); if (a) e.preventDefault(); }}>
+            onClickCapture={e => {
+              const a = e.target.closest('a'); if (!a) return;
+              e.preventDefault();
+              // Navegar dentro de la tienda como en Shopify: menús y enlaces a páginas abren esa página en el editor;
+              // productos y colecciones (doble clic) abren su plantilla. Los textos se siguen editando con un clic.
+              if (e.target.closest('[contenteditable="true"]')) return;
+              const h = (a.getAttribute('href') || '').split('?')[0];
+              const pg = h === '#/tienda' || h === '#/tienda/' ? state.pages.find(x => x.kind === 'inicio') : h.startsWith('#/tienda/p/') ? state.pages.find(x => x.slug === h.slice(11)) : null;
+              if (pg) { if (pg.id !== pageId) { location.hash = '#/editor/' + pg.id; setToast('Editando: ' + pg.title); } return; }
+              if (e.detail >= 2 && h.startsWith('#/tienda/producto/')) { location.hash = '#/tienda-online/plantillas'; return; }
+              if (e.detail >= 2 && h.startsWith('#/tienda/coleccion/')) { location.hash = '#/productos/colecciones/' + h.slice(19); return; }
+              if (h.startsWith('#/tienda/producto/') || h.startsWith('#/tienda/coleccion/')) setToast('Doble clic para abrir su plantilla');
+            }}>
             <EditCtx.Provider value={editCtx}>
               <ShopCtx.Provider value={shopCtx}>
                 <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={{ ...themeVars(state.theme), ...(device === 'escritorio' && zoomK < 1 ? { width: 1400, zoom: zoomK } : {}) }} {...themeAttrs(state.theme)}>
@@ -200,7 +213,7 @@ export default function Editor({ pageId }) {
               </ShopCtx.Provider>
             </EditCtx.Provider>
           </div>
-          <p className="ed-hint">Haz clic en cualquier texto de la vista previa para escribir directamente. Atajos: Ctrl+Z deshacer · Ctrl+D duplicar · Supr eliminar · Ctrl+S publicar</p>
+          <p className="ed-hint">Haz clic en cualquier texto de la vista previa para escribir directamente. Los menús y enlaces te llevan a esa página, como en Shopify. Atajos: Ctrl+Z deshacer · Ctrl+D duplicar · Supr eliminar · Ctrl+S publicar</p>
         </div>
 
         <aside className={'ed-right' + (mobilePanel === 'der' ? ' show' : '')}>

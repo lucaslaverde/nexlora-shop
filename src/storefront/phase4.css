@@ -106,3 +106,9 @@
 .sf-pdetails details { border-top: 1px solid rgba(0,0,0,.1); }
 .sf-pdetails details:last-child { border-bottom: 1px solid rgba(0,0,0,.1); }
 .sf-pdetails .sf-rich { white-space: pre-line; }
+
+/* Oferta (metacampo) en tarjeta y ficha */
+.sf .sf-offer { position: absolute; left: 10px; bottom: 10px; z-index: 2; background: #e0245e; color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 4px 9px; text-transform: uppercase; }
+.sf .sf-offer.inline { position: static; display: inline-block; margin-left: 10px; vertical-align: middle; }
+.sf .sf-meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 4px 0 8px; font-size: 14px; }
+.sf .sf-meta dt { font-weight: 600; } .sf .sf-meta dd { margin: 0; white-space: pre-line; }

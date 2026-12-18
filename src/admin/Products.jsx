@@ -10,6 +10,9 @@ import { Toggle } from '../ui.jsx';
 import IndexFilters, { opt } from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
 import ProductMedia from './ProductMedia.jsx';
+import ProductMeta from './ProductMeta.jsx';
+import { Columns3 } from 'lucide-react';
+import { metaDefs, metaText, activeOffer } from '../commerce/metafields.js';
 import BulkEditor from './BulkEditor.jsx';
 import Inventory from './Inventory.jsx';
 import GiftCards from './GiftCards.jsx';
@@ -102,6 +105,31 @@ function ProductList() {
     ...(S.print3d ? [{ id: 'sin-probar', label: 'Sin probar', applied: { tested: ['no'] } }] : []),
   ];
   const v0 = new URLSearchParams(location.hash.split('?')[1] || '').get('vista');
+  // Columnas a elección (como en Shopify), con unas predeterminadas y «Restablecer».
+  const colName = id => state.collections.find(c => c.id === id)?.title;
+  const ALL = [
+    { key: 'status', label: 'Estado', td: p => <Badge tone={statusTone(p.status)}>{p.status}</Badge> },
+    { key: 'stock', label: 'Inventario', td: p => { const st = totalStock(p); return <span className={'stock-pill ' + stockLevel(p)}>{st <= 0 ? 'Agotado' : `${st} en stock`}</span>; }, vtd: v => <span className={v.stock < 5 ? 'warn' : ''}>{v.stock} en stock</span> },
+    { key: 'supplier', label: 'Proveedor', td: p => { const sp = sup(p.supplierId); return sp ? <a className="sup-pill" href={'#/proveedores/' + sp.id} onClick={e => e.stopPropagation()}><i style={{ background: sp.color }} />{sp.name.replace(/ \(ejemplo\)$/, '')}</a> : <span className="muted">—</span>; } },
+    { key: 'type', label: 'Tipo', cls: 'muted', td: p => p.type || '—' },
+    { key: 'margin', label: 'Margen', r: true, td: p => { const m = margin(p); return <span className={m < 40 && p.cost ? 'warn' : ''}>{p.cost ? m + '%' : '—'}</span>; } },
+    { key: 'price', label: 'Precio', r: true, td: p => { const r = priceRange(p); return <><b>{r.max > r.min ? `${money(r.min, S)} – ${money(r.max, S)}` : money(p.price, S)}</b>{p.compareAt > p.price && <div className="muted sm strike">{money(p.compareAt, S)}</div>}</>; }, vtd: v => money(v.price, S) },
+    { key: 'sku', label: 'SKU', cls: 'muted', td: p => p.sku || '—', vtd: v => v.sku },
+    { key: 'vendor', label: 'Marca', td: p => p.vendor || '—' },
+    { key: 'collection', label: 'Colección', td: p => colName(p.collection) || '—' },
+    { key: 'tags', label: 'Etiquetas', td: p => (p.tags || []).length ? <span className="ix-tags">{p.tags.slice(0, 3).map(t => <i key={t}>{t}</i>)}{p.tags.length > 3 && <em>+{p.tags.length - 3}</em>}</span> : '—' },
+    { key: 'cost', label: 'Costo', r: true, td: p => p.cost ? money(p.cost, S) : '—', vtd: v => v.cost ? money(v.cost, S) : '' },
+    { key: 'compareAt', label: 'Precio antes', r: true, td: p => p.compareAt ? money(p.compareAt, S) : '—' },
+    { key: 'variants', label: 'Variantes', r: true, td: p => hasVariants(p) ? p.variants.length : '—' },
+    { key: 'weight', label: 'Peso', r: true, td: p => p.weight ? p.weight + ' kg' : '—' },
+    { key: 'offer', label: 'Oferta vigente', td: p => activeOffer(p) ? <span className="ix-offer">{activeOffer(p)}</span> : '—' },
+    ...metaDefs(state).filter(d => d.key !== 'oferta').map(d => ({ key: 'meta.' + d.key, label: d.name, td: p => metaText(d, p.meta?.[d.key]) || '—' })),
+  ];
+  const DEF_COLS = ['status', 'stock', 'supplier', 'type', 'margin', 'price'];
+  const [cols, setColsRaw] = useState(() => { try { return JSON.parse(localStorage.getItem('nx-prod-cols')) || DEF_COLS; } catch { return DEF_COLS; } });
+  const setCols = n => { setColsRaw(n); localStorage.setItem('nx-prod-cols', JSON.stringify(n)); };
+  const [pickCols, setPickCols] = useState(false);
+  const shownCols = ALL.filter(c => cols.includes(c.key));
   return (
     <Card pad={false} className="ix-card">
       <IndexFilters entity="productos" pinned={['status', 'supplier', 'type', 'stock', 'price']} items={state.products} filters={filters} sorts={sorts} views={views} initialView={v0} placeholder="Buscar por título, SKU, etiqueta o proveedor"
@@ -122,26 +150,28 @@ function ProductList() {
             </span>}
             <Btn onClick={() => setSel([])}>Quitar selección</Btn>
           </div>}
+          <div className="ix-colbar be-pop-wrap">
+            <Btn icon={Columns3} onClick={() => setPickCols(!pickCols)}>Columnas ({shownCols.length})</Btn>
+            {pickCols && <div className="be-pop be-pop-r">
+              {ALL.map(c => <label key={c.key}><input type="checkbox" checked={cols.includes(c.key)} onChange={e => setCols(e.target.checked ? ALL.map(x => x.key).filter(k => k === c.key || cols.includes(k)) : cols.filter(k => k !== c.key))} /> {c.label}</label>)}
+              <button className="linkish" onClick={() => setCols(DEF_COLS)}>Restablecer predeterminadas</button>
+            </div>}
+          </div>
           {list.length ? (
             <div className="table-wrap"><table className="table ix-table">
-              <thead><tr><th style={{ width: 32 }}><input type="checkbox" checked={sel.length > 0 && list.every(p => sel.includes(p.id))} onChange={e => setSel(e.target.checked ? list.map(p => p.id) : [])} /></th><th>Producto</th><th>Estado</th><th>Inventario</th><th>Proveedor</th><th>Tipo</th><th className="r">Margen</th><th className="r">Precio</th></tr></thead>
+              <thead><tr><th style={{ width: 32 }}><input type="checkbox" checked={sel.length > 0 && list.every(p => sel.includes(p.id))} onChange={e => setSel(e.target.checked ? list.map(p => p.id) : [])} /></th><th>Producto</th>{shownCols.map(c => <th key={c.key} className={c.r ? 'r' : ''}>{c.label}</th>)}</tr></thead>
               <tbody>{list.map(p => {
-                const r = priceRange(p); const st = totalStock(p); const isOpen = open.includes(p.id); const sp = sup(p.supplierId); const m = margin(p);
+                const isOpen = open.includes(p.id);
                 return (
                   <React.Fragment key={p.id}>
                     <tr onClick={() => (location.hash = '#/productos/' + p.id)} className={sel.includes(p.id) ? 'sel' : ''}>
                       <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.includes(p.id)} onChange={e => setSel(e.target.checked ? [...sel, p.id] : sel.filter(x => x !== p.id))} /></td>
                       <td><div className="prod"><img src={p.image} alt="" loading="lazy" /><div><b>{p.title}</b><div className="muted sm">{p.sku}{hasVariants(p) && <> · <button className="var-toggle" onClick={e => { e.stopPropagation(); setOpen(isOpen ? open.filter(x => x !== p.id) : [...open, p.id]); }}>{isOpen ? '▾' : '▸'} {p.variants.length} variantes</button></>}</div></div></div></td>
-                      <td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
-                      <td><span className={'stock-pill ' + stockLevel(p)}>{st <= 0 ? 'Agotado' : `${st} en stock`}</span></td>
-                      <td>{sp ? <a className="sup-pill" href={'#/proveedores/' + sp.id} onClick={e => e.stopPropagation()}><i style={{ background: sp.color }} />{sp.name.replace(/ \(ejemplo\)$/, '')}</a> : <span className="muted">—</span>}</td>
-                      <td className="muted">{p.type || '—'}</td>
-                      <td className={'r ' + (m < 40 ? 'warn' : '')}>{p.cost ? m + '%' : '—'}</td>
-                      <td className="r"><b>{r.max > r.min ? `${money(r.min, S)} – ${money(r.max, S)}` : money(p.price, S)}</b>{p.compareAt > p.price && <div className="muted sm strike">{money(p.compareAt, S)}</div>}</td>
+                      {shownCols.map(c => <td key={c.key} className={(c.r ? 'r ' : '') + (c.cls || '')}>{c.td(p)}</td>)}
                     </tr>
                     {isOpen && p.variants.map(v => (
                       <tr key={v.id} className="var-sub" onClick={() => (location.hash = '#/productos/' + p.id)}>
-                        <td /><td className="var-name">{variantLabel(v)}</td><td /><td className={v.stock < 5 ? 'warn' : ''}>{v.stock} en stock</td><td /><td className="muted sm">{v.sku}</td><td /><td className="r">{money(v.price, S)}</td>
+                        <td /><td className="var-name">{variantLabel(v)}</td>{shownCols.map(c => <td key={c.key} className={(c.r ? 'r ' : '') + 'muted sm'}>{c.vtd ? c.vtd(v) : ''}</td>)}
                       </tr>
                     ))}
                   </React.Fragment>
@@ -220,6 +250,7 @@ function ProductEdit({ id }) {
             </div>}
             <p className="muted sm" style={{ margin: 0 }}>Sirve para cotizar con la transportadora y sale en la lista de empaque.</p>
           </Card>
+          <ProductMeta p={p} setP={np => { setP(np); setSaved(false); }} />
           <Card title="Vista previa en buscadores">
             <div className="serp"><div className="serp-t">{p.seoTitle || p.title || 'Título del producto'}</div><div className="serp-u">tutienda.com/productos/{p.slug || slugify(p.title || 'producto')}</div><div className="serp-d">{p.seoDesc || p.description?.slice(0, 150)}</div></div>
             <Field label="Título SEO"><input className="input" value={p.seoTitle || ''} onChange={e => set('seoTitle', e.target.value)} /></Field>

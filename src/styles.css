@@ -381,3 +381,29 @@ input[type=color] { width: 36px; height: 36px; border: 1px solid var(--line); bo
 .off-btn.is-off { color: var(--brand); }
 .field.is-off > :not(span), .ios-field.is-off > :not(span) { opacity: .4; }
 .item.off .item-h > span:first-child { opacity: .45; text-decoration: line-through; }
+
+/* Editor en iPad y laptops pequeñas: lista ancha con nombres completos y el panel de ajustes por encima */
+.sec-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.sec-row { align-items: center; }
+@media (min-width: 901px) and (max-width: 1280px) {
+  .ed-body { grid-template-columns: 300px minmax(0, 1fr); position: relative; }
+  .ed-right { display: none; }
+  .editor.has-sel .ed-body { grid-template-columns: 250px minmax(0, 1fr) 320px; }
+  .editor.has-sel .ed-right { display: block; }
+  .ed-top .hide-sm { display: none; }
+  .ed-status { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .ed-page-sel { width: 150px; }
+}
+/* Productos: columnas a elección y metacampos */
+.ix-colbar { display: flex; justify-content: flex-end; padding: 8px 12px 0; position: relative; }
+.be-pop.be-pop-r { right: 12px; left: auto; max-height: 60vh; overflow: auto; }
+.be-pop .linkish { margin-top: 6px; color: var(--brand); text-align: left; }
+.ix-tags { display: flex; flex-wrap: wrap; gap: 3px; } .ix-tags i { font-style: normal; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: var(--panel-2); } .ix-tags em { font-size: 11.5px; color: var(--muted); }
+.ix-offer { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: #fde7ef; color: #b0285a; white-space: nowrap; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; }
+.meta-def { display: grid; grid-template-columns: 1fr 150px auto auto; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .meta-def { grid-template-columns: 1fr 1fr; } }
+
+.ix-table td:nth-child(2) { min-width: 260px; }
+.ix-table th, .ix-table td { white-space: nowrap; } .ix-table td:nth-child(2) { white-space: normal; }
+.sec-row { flex-wrap: wrap; } .sec-row .sec-name { min-width: 80px; } .sec-row .sec-acts { margin-left: auto; }

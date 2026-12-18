@@ -17,6 +17,7 @@ export const EditCtx = createContext({ editing: false, onEdit: () => {} });
 // ShopCtx: carrito de la tienda. En el editor es una versión simulada.
 export const ShopCtx = createContext({ add: () => {}, count: 0, open: () => {} });
 
+import { activeOffer } from '../commerce/metafields.js';
 const SecCtx = createContext(null);
 export const useSectionId = () => useContext(SecCtx)?.id;
 
@@ -180,6 +181,7 @@ export function ProductCard({ p }) {
         {tier && <span className="sf-badge">Hasta -{tier.best}%</span>}
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
         {stock <= 0 && <span className="sf-badge out">Agotado</span>}
+        {activeOffer(p) && <span className="sf-offer">{activeOffer(p)}</span>}
       </a>
       {state.theme.showVendor && p.vendor && <span className="sf-card-vendor">{p.vendor}</span>}
       <a href={href} className="sf-card-title">{p.title}</a>

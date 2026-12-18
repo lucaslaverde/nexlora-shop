@@ -5,6 +5,7 @@ import { Save, Columns3, Percent, Undo2 } from 'lucide-react';
 import { useStore, money } from '../store.jsx';
 import { hasVariants, totalStock, variantLabel } from '../commerce/pricing.js';
 import { Card, PageHead, Btn } from '../ui.jsx';
+import { metaDefs } from '../commerce/metafields.js';
 
 const COLS = [
   { key: 'title', label: 'Título', w: 240, product: true },
@@ -19,6 +20,10 @@ const COLS = [
   { key: 'supplierId', label: 'Proveedor', w: 160, product: true, type: 'supplier' },
   { key: 'collection', label: 'Colección', w: 140, product: true, type: 'collection' },
   { key: 'tags', label: 'Etiquetas', w: 200, product: true },
+  { key: 'weight', label: 'Peso (kg)', w: 100, num: true, product: true },
+  { key: 'description', label: 'Descripción', w: 320, product: true },
+  { key: 'seoTitle', label: 'Título SEO', w: 240, product: true },
+  { key: 'seoDesc', label: 'Descripción SEO', w: 300, product: true },
 ];
 const DEFAULT = ['title', 'status', 'price', 'compareAt', 'cost', 'stock', 'sku'];
 
@@ -32,11 +37,13 @@ export default function BulkEditor() {
   const [pickCols, setPickCols] = useState(false);
   const [pct, setPct] = useState('');
   const [done, setDone] = useState('');
-  const shown = COLS.filter(c => cols.includes(c.key));
+  const ALL = [...COLS, ...metaDefs(state).map(d => ({ key: 'meta.' + d.key, label: d.name, w: d.type === 'texto_largo' ? 260 : 150, product: true, meta: d, num: d.type === 'numero', type: d.type === 'si_no' ? 'select' : d.type === 'fecha' ? 'date' : undefined, options: d.type === 'si_no' ? [['', '—'], ['si', 'Sí'], ['no', 'No']] : undefined }))];
+  const shown = ALL.filter(c => cols.includes(c.key));
+  const saveCols = n => { setCols(n); localStorage.setItem('nx-bulk-cols', JSON.stringify(n)); };
   const rows = useMemo(() => prods.flatMap(p => hasVariants(p) ? [{ p, v: null, parent: true }, ...p.variants.map(v => ({ p, v }))] : [{ p, v: null }]), [prods]);
   const key = r => r.v ? r.p.id + '|' + r.v.id : r.p.id;
   const editable = (r, c) => (r.v ? c.variant : r.parent ? c.product : (c.product || c.variant));
-  const orig = (r, c) => { const o = r.v || r.p; if (c.key === 'tags') return (o.tags || []).join(', '); if (c.key === 'stock' && r.parent) return totalStock(r.p); return o[c.key] ?? ''; };
+  const orig = (r, c) => { const o = r.v || r.p; if (c.meta) { const x = r.p.meta?.[c.meta.key]; return c.meta.type === 'si_no' ? (x === true ? 'si' : x === false ? 'no' : '') : x ?? ''; } if (c.key === 'tags') return (o.tags || []).join(', '); if (c.key === 'stock' && r.parent) return totalStock(r.p); return o[c.key] ?? ''; };
   const val = (r, c) => { const d = draft[key(r)]; return d && c.key in d ? d[c.key] : orig(r, c); };
   const setVal = (r, c, x) => { setDone(''); setDraft(d => { const k = key(r); const n = { ...(d[k] || {}), [c.key]: x }; if (String(x) === String(orig(r, c))) delete n[c.key]; const out = { ...d, [k]: n }; if (!Object.keys(n).length) delete out[k]; return out; }); };
   const changed = Object.values(draft).reduce((a, d) => a + Object.keys(d).length, 0);
@@ -47,7 +54,13 @@ export default function BulkEditor() {
         const p = st.products.find(x => x.id === pid); if (!p) continue;
         const o = vid ? p.variants.find(x => x.id === vid) : p; if (!o) continue;
         for (const [f, x] of Object.entries(d)) {
-          if (f === 'tags') o.tags = String(x).split(',').map(t => t.trim()).filter(Boolean);
+          if (f.startsWith('meta.')) {
+            const k = f.slice(5), def = metaDefs(st).find(z => z.key === k); o.meta = { ...(o.meta || {}) };
+            const y = def?.type === 'si_no' ? (x === 'si' ? true : x === 'no' ? false : '') : def?.type === 'numero' && x !== '' ? Number(x) : x;
+            if (y === '' || y === null) delete o.meta[k]; else o.meta[k] = y;
+          }
+          else if (f === 'weight') o.weight = x === '' ? null : Number(x) || 0;
+          else if (f === 'tags') o.tags = String(x).split(',').map(t => t.trim()).filter(Boolean);
           else if (['price', 'cost', 'stock'].includes(f)) o[f] = Math.max(0, Number(x) || 0);
           else if (f === 'compareAt') o[f] = x === '' || x === null ? null : Number(x) || null;
           else if (f === 'supplierId') o[f] = x || undefined;
@@ -77,6 +90,7 @@ export default function BulkEditor() {
     if (c.type === 'select') input = <select {...common} onChange={e => setVal(r, c, e.target.value)}>{c.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
     else if (c.type === 'supplier') input = <select {...common} onChange={e => setVal(r, c, e.target.value)}><option value="">—</option>{(state.suppliers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>;
     else if (c.type === 'collection') input = <select {...common} onChange={e => setVal(r, c, e.target.value)}>{state.collections.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select>;
+    else if (c.type === 'date') input = <input {...common} type="date" onChange={e => setVal(r, c, e.target.value)} />;
     else input = <input {...common} type={c.num ? 'number' : 'text'} min={c.num ? 0 : undefined} onChange={e => setVal(r, c, e.target.value)} onFocus={e => e.target.select()} />;
     return <td key={c.key} className={dirty ? 'be-dirty' : ''}>{input}</td>;
   };
@@ -87,7 +101,7 @@ export default function BulkEditor() {
       <div className="be-tools">
         <div className="be-pop-wrap">
           <Btn icon={Columns3} onClick={() => setPickCols(!pickCols)}>Columnas ({shown.length})</Btn>
-          {pickCols && <div className="be-pop">{COLS.map(c => <label key={c.key}><input type="checkbox" checked={cols.includes(c.key)} disabled={c.key === 'title'} onChange={e => { const n = e.target.checked ? COLS.map(x => x.key).filter(k => k === c.key || cols.includes(k)) : cols.filter(k => k !== c.key); setCols(n); localStorage.setItem('nx-bulk-cols', JSON.stringify(n)); }} /> {c.label}</label>)}</div>}
+          {pickCols && <div className="be-pop">{ALL.map(c => <label key={c.key}><input type="checkbox" checked={cols.includes(c.key)} disabled={c.key === 'title'} onChange={e => saveCols(e.target.checked ? ALL.map(x => x.key).filter(k => k === c.key || cols.includes(k)) : cols.filter(k => k !== c.key))} /> {c.label}</label>)}<button className="linkish" onClick={() => saveCols(DEFAULT)}>Restablecer predeterminadas</button></div>}
         </div>
         <div className="row be-pct"><Percent size={15} className="muted" /><input className="input" type="number" value={pct} onChange={e => setPct(e.target.value)} placeholder="+10 o -15" aria-label="Porcentaje para cambiar precios" /><Btn onClick={applyPct} disabled={!Number(pct)}>Cambiar todos los precios</Btn></div>
         {done && <span className="be-done">✓ {done}</span>}
