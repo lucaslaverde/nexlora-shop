@@ -7,7 +7,7 @@ import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS } from '../sections/registry.jsx';
 import { newSection } from './OnlineStore.jsx';
 import { FieldInput, ItemsField, OffBtn } from '../editor/Editor.jsx';
-import { canHide } from '../sections/registry.jsx';
+import { canHide, STYLE_FIELDS } from '../sections/registry.jsx';
 import { scanCode } from '../community/code.jsx';
 import { uid } from '../seed.js';
 
@@ -191,6 +191,15 @@ function SectionDetail({ s, back, setSec, ops }) {
           <div className="ios-list" style={{ padding: 12 }}><ItemsField f={f} items={s.settings[f.key]} onChange={v => set(f.key, v)} /></div>
         </React.Fragment>
       ))}
+      <div className="ios-group-h">Estilo (colores, imágenes y espacios)</div>
+      <div className="ios-list">
+        {STYLE_FIELDS.map(f => (
+          <label key={f.key} className={'ios-field' + (f.type === 'toggle' ? ' inline' : '')}>
+            <span>{f.label}</span>
+            <FieldInput f={f} value={s.settings[f.key]} onChange={v => set(f.key, v)} />
+          </label>
+        ))}
+      </div>
       <div className="ios-group-h">Acciones</div>
       <div className="ios-list">
         <button className="ios-row" onClick={() => ops.move(s.id, -1)}><span className="ios-ic" style={{ background: '#8e8e93' }}><ChevronUp size={18} /></span><span className="ios-row-t"><b>Subir</b></span></button>

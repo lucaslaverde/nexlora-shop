@@ -588,8 +588,15 @@ const SCHEME_CLS = { 'Esquema 1 (fondo)': 'sch-1', 'Esquema 2 (superficie)': 'sc
 export const STYLE_FIELDS = [
   { key: '_scheme', label: 'Esquema de color', type: 'select', options: ['Ninguno', ...Object.keys(SCHEME_CLS)] },
   { key: '_width', label: 'Ancho del contenido', type: 'select', options: ['Normal', 'Angosto', 'Ancho completo'] },
-  { key: '_bg', label: 'Fondo', type: 'color' },
+  { key: '_full', label: 'De borde a borde (sin márgenes)', type: 'toggle' },
+  { key: '_bg', label: 'Color de fondo', type: 'color' },
   { key: '_color', label: 'Color de texto', type: 'color' },
+  { key: '_hcolor', label: 'Color de títulos', type: 'color' },
+  { key: '_btnBg', label: 'Color de botones', type: 'color' },
+  { key: '_btnText', label: 'Color del texto de botones', type: 'color' },
+  { key: '_imgFit', label: 'Imágenes', type: 'select', options: ['Por defecto', 'Llenar (recortar)', 'Mostrar completa'] },
+  { key: '_imgPos', label: 'Punto de recorte de la imagen', type: 'select', options: ['centro', 'arriba', 'abajo', 'izquierda', 'derecha'] },
+  { key: '_imgH', label: 'Alto de las imágenes (% de la pantalla, 0 = automático)', type: 'range', min: 0, max: 100 },
   { key: '_pt', label: 'Espacio arriba', type: 'range', min: 0, max: 160 },
   { key: '_pb', label: 'Espacio abajo', type: 'range', min: 0, max: 160 },
   { key: '_anim', label: 'Animación al aparecer', type: 'select', options: ['ninguna', 'aparecer', 'subir', 'zoom'] },
@@ -737,10 +744,15 @@ export function RenderSection({ section, variant }) {
     background: s._bg || undefined,
     color: s._color || undefined,
     // La densidad del tema (compacto/normal/amplio) escala el espacio por defecto; el de la sección manda.
-    paddingTop: s._pt != null ? s._pt + 'px' : `calc(${pt}px * var(--sf-space, 1))`,
-    paddingBottom: s._pb != null ? s._pb + 'px' : `calc(${pb}px * var(--sf-space, 1))`,
+    paddingTop: s._pt != null ? s._pt + 'px' : s._full ? 0 : `calc(${pt}px * var(--sf-space, 1))`,
+    paddingBottom: s._pb != null ? s._pb + 'px' : s._full ? 0 : `calc(${pb}px * var(--sf-space, 1))`,
+    '--sec-h': s._hcolor || undefined, '--sec-btn': s._btnBg || undefined, '--sec-btnt': s._btnText || undefined,
+    '--sec-imgh': s._imgH ? s._imgH + 'vh' : undefined,
+    '--sec-pos': s._imgPos && s._imgPos !== 'centro' ? { arriba: 'center top', abajo: 'center bottom', izquierda: 'left center', derecha: 'right center' }[s._imgPos] : undefined,
   };
-  const cls = ['sf-sec', 'sec-' + section.type, s._anim && s._anim !== 'ninguna' ? 'anim-' + s._anim : '', s._hideMobile ? 'hide-m' : '', s._hideDesktop ? 'hide-d' : '', SCHEME_CLS[s._scheme] || '', s._width === 'Angosto' ? 'w-angosto' : s._width === 'Ancho completo' ? 'w-completo' : ''].join(' ');
+  const looks = [s._color && 'has-color', s._hcolor && 'has-hcolor', s._btnBg && 'has-btn', s._btnText && 'has-btnt', s._imgH ? 'has-imgh' : '', s._imgPos && s._imgPos !== 'centro' && 'has-pos',
+    s._imgFit === 'Llenar (recortar)' && 'fit-llenar', s._imgFit === 'Mostrar completa' && 'fit-completa', s._full && 'full w-completo'].filter(Boolean).join(' ');
+  const cls = ['sf-sec', 'sec-' + section.type, s._anim && s._anim !== 'ninguna' ? 'anim-' + s._anim : '', s._hideMobile ? 'hide-m' : '', s._hideDesktop ? 'hide-d' : '', SCHEME_CLS[s._scheme] || '', s._width === 'Angosto' ? 'w-angosto' : s._width === 'Ancho completo' ? 'w-completo' : '', looks].join(' ');
   return (
     <SecCtx.Provider value={{ id: section.id, settings: s, off, map }}>
       <section className={cls} style={style} data-sec={section.id}><def.C s={s} /></section>

@@ -164,3 +164,21 @@
 .sf .pz-fg-g h3, .sf .pz-tb-t { text-transform: none; letter-spacing: 0; font-family: inherit; }
 .sf .pz-tb-t { font-weight: 500; }
 .sf .pz-fg-g h3 { text-transform: none !important; letter-spacing: 0 !important; }
+
+/* Estilo por sección: colores, botones y recorte de imágenes (como en Shopify) */
+.sf .sf-sec.has-color :is(h1, h2, h3, h4, h5, p, li, small, label, b, em, strong, summary, a:not(.sf-btn), .sf-muted, .sf-eyebrow, .sf-h1, .sf-h2, .sf-lead) { color: inherit; }
+.sf .sf-sec.has-hcolor :is(h1, h2, h3, .sf-h1, .sf-h2) { color: var(--sec-h) !important; }
+.sf .sf-sec.has-btn .sf-btn { background: var(--sec-btn) !important; border-color: var(--sec-btn) !important; }
+.sf .sf-sec.has-btnt .sf-btn { color: var(--sec-btnt) !important; }
+.sf .sf-sec.fit-llenar img:not(.sf-card img):not(.pz-logo img) { object-fit: cover !important; }
+.sf .sf-sec.fit-completa img:not(.sf-card img):not(.pz-logo img) { object-fit: contain !important; }
+.sf .sf-sec.has-pos img:not(.sf-card img) { object-position: var(--sec-pos) !important; }
+.sf .sf-sec.has-imgh img:not(.sf-card img):not(.pz-logo img) { height: var(--sec-imgh) !important; width: 100%; object-fit: cover; }
+.sf .sf-sec.has-imgh.fit-completa img:not(.sf-card img) { object-fit: contain !important; }
+.sf .sf-sec.has-imgh .sf-slides { min-height: var(--sec-imgh) !important; }
+.sf .sf-sec.full .sf-wrap { max-width: none; }
+.sf .sf-sec.full .sf-slides.auto .sf-slide img { width: 100%; }
+/* En alto automático el texto del banner va encima de la foto, sin agregar espacio debajo. */
+.sf .sf-slides.auto .sf-slide-in { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding-top: 0; padding-bottom: 0; pointer-events: none; }
+.sf .sf-slides.auto .sf-slide-in > * { pointer-events: auto; }
+.sf .sf-slides.auto .sf-slide-in.align-centro { align-items: center; }

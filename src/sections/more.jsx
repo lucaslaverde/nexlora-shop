@@ -25,7 +25,7 @@ function Slideshow({ s }) {
     const t = setInterval(() => setI(x => (x + 1) % items.length), s.seconds * 1000);
     return () => clearInterval(t);
   }, [items.length, s.seconds, editing]);
-  const h = { bajo: '48vh', medio: '64vh', alto: '82vh' }[s.height] || '64vh';
+  const h = { bajo: '48vh', medio: '64vh', alto: '82vh', 'pantalla completa': '100vh' }[s.height] || '64vh';
   if (!items.length || (blocked && !editing)) return null;
   // En el editor no se monta encima del calendario: solo avisa que está escondido (igual que en la tienda).
   if (blocked) return <div className="pz-note pz-note-slide">Carrusel de banners escondido mientras el calendario de adviento esté activo. Aparece solo cuando termine (o apaga «Esconder el carrusel» en el calendario).</div>;
@@ -33,7 +33,7 @@ function Slideshow({ s }) {
   const auto = s.height === 'automatico';
   const pic = it => <picture>{it.mobileImage && <source media="(max-width: 699px)" srcSet={it.mobileImage} />}<img src={it.image} alt={it.title || ''} /></picture>;
   return (
-    <div className={'sf-slides' + (auto ? ' auto' : '')} style={auto ? undefined : { minHeight: `min(${h}, 760px)` }}>
+    <div className={'sf-slides' + (auto ? ' auto' : '')} style={auto ? undefined : { minHeight: s.height === 'pantalla completa' ? h : `min(${h}, 760px)` }}>
       {items.map((it, k) => (
         <div key={k} className={'sf-slide' + (k === i ? ' on' : '')} aria-hidden={k !== i}>
           {it.image && (it.link && !it.button ? <a href={it.link} className="sf-slide-link">{pic(it)}</a> : pic(it))}
@@ -190,7 +190,7 @@ export const MORE_SECTIONS = {
   slideshow: {
     name: 'Carrusel de banners', cat: 'Destacado', C: Slideshow, pad: [0, 0],
     fields: [items([{ key: 'title', label: 'Título' }, { key: 'eyebrow', label: 'Antetítulo' }, { key: 'text', label: 'Texto' }, { key: 'button', label: 'Botón' }, { key: 'link', label: 'Enlace', type: 'link' }, { key: 'image', label: 'Imagen para PC', type: 'image' }, { key: 'mobileImage', label: 'Imagen para celular (opcional)', type: 'image' }], { title: 'Nueva diapositiva', eyebrow: '', text: '', button: 'Ver más', link: '#/tienda/coleccion/todo', image: U('1441986300917-64674bd600d8') }),
-      { key: 'seconds', label: 'Cambiar cada (segundos, 0 = manual)', type: 'range', min: 0, max: 12 }, { key: 'height', label: 'Alto', type: 'select', options: ['bajo', 'medio', 'alto', 'automatico'] }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }, { key: 'overlay', label: 'Oscurecer imagen (%)', type: 'range', min: 0, max: 90 }],
+      { key: 'seconds', label: 'Cambiar cada (segundos, 0 = manual)', type: 'range', min: 0, max: 12 }, { key: 'height', label: 'Alto', type: 'select', options: ['bajo', 'medio', 'alto', 'pantalla completa', 'automatico'] }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }, { key: 'overlay', label: 'Oscurecer imagen (%)', type: 'range', min: 0, max: 90 }],
     defaults: { seconds: 6, height: 'medio', align: 'centro', overlay: 35, items: [
       { eyebrow: 'Nuevo', title: 'Colección de temporada', text: 'Lo más nuevo, recién llegado.', button: 'Comprar ahora', link: '#/tienda/coleccion/todo', image: U('1441986300917-64674bd600d8') },
       { eyebrow: 'Solo esta semana', title: 'Envío gratis en tu pedido', text: 'Aprovecha antes de que se acabe.', button: 'Ver productos', link: '#/tienda/coleccion/todo', image: U('1472851294608-062f824d29cc') }] },
