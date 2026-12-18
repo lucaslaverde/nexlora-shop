@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import { currentStore, storageKey } from './stores/registry.js';
-import { popkidsState } from './stores/popkids.js';
+import { popkidsState, POPKIDS_VERSION } from './stores/popkids.js';
 import { novaState } from './stores/nova.js';
 import { print3dState } from './stores/print3d.js';
 import { SAMPLE_POSTS } from './blog.js';
@@ -21,7 +21,7 @@ const KEY = storageKey(BASE_KEY, STORE.id);
 export function templateState(template, name) {
   const r = templateState0(template, name);
   // Entradas de ejemplo en las tiendas de demostración (la tienda vacía arranca sin blog).
-  if (template !== 'vacia') r.blog = SAMPLE_POSTS(r.products);
+  if (template !== 'vacia' && template !== 'popkids') r.blog = SAMPLE_POSTS(r.products);
   return r;
 }
 function templateState0(template, name) {
@@ -84,6 +84,8 @@ function phase3Data() {
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
+    // POP KIDS pasó de tienda de ejemplo a la copia de la tienda real: el ejemplo viejo se reemplaza.
+    if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== POPKIDS_VERSION) return templateState('popkids', STORE.name);
     if (raw) {
       const st = { ...initialState(), ...JSON.parse(raw) };
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.

@@ -14,7 +14,8 @@ export const PRODUCT_BLOCKS = {
   description: { name: 'Descripción' },
   specs: { name: 'Ficha técnica' },
   credit: { name: 'Créditos del diseño' },
-  buy: { name: 'Cantidad y «Agregar al carrito»' },
+  buy: { name: 'Cantidad y «Agregar al carrito»', fields: [{ key: 'buyNow', label: 'Botón «Comprar ahora»', type: 'toggle' }], defaults: { buyNow: false } },
+  details: { name: 'Descripción y fichas en plegables', fields: [{ key: 'open', label: 'Descripción abierta', type: 'toggle' }], defaults: { open: false } },
   stock: { name: 'Aviso de pocas unidades' },
   delivery: { name: 'Fecha de entrega' },
   trust: { name: 'Sellos de confianza', fields: [{ key: 'items', label: 'Sellos', type: 'items', sub: [{ key: 'icon', label: 'Ícono' }, { key: 'text', label: 'Texto' }] }], defaults: { items: [{ icon: '🚚', text: 'Envío a toda Colombia' }, { icon: '🛡️', text: 'Garantía y retracto según la ley' }, { icon: '💳', text: 'Contra entrega o transferencia' }] } },
@@ -39,8 +40,14 @@ const STD = ['eyebrow', 'title', 'rating', 'price', 'photoNote', 'options', 'tie
 
 export const DEFAULT_TEMPLATE = { id: 'default', name: 'Predeterminada', gallery: 'izquierda', thumbs: 'abajo', sticky: false, mobileBar: false, blocks: STD.map(t => b(t)), below: [b('reviews'), b('related')] };
 
+// Como la ficha del tema Prestige de Shopify (POP KIDS): título → precio → talla → color → cantidad →
+// Agregar al carrito → Comprar ahora, y debajo los plegables Descripción, Características y Recomendaciones.
+export const PRESTIGE_TEMPLATE = { id: 'tp-prestige', name: 'Moda (como Prestige)', gallery: 'izquierda', thumbs: 'lado', sticky: true, mobileBar: true,
+  blocks: [b('title'), b('price'), b('options'), b('buy', { settings: { buyNow: true } }), b('stock'), b('details'), b('whatsapp')], below: [b('related')] };
+
 export const PRESET_TEMPLATES = [
   DEFAULT_TEMPLATE,
+  PRESTIGE_TEMPLATE,
   { id: 'tp-landing', name: 'Producto estrella (landing)', gallery: 'izquierda', thumbs: 'cuadricula', sticky: true, mobileBar: true,
     blocks: ['eyebrow', 'title', 'rating', 'price', 'options', 'tiers', 'buy', 'delivery', 'trust', 'description', 'accordion', 'whatsapp', 'share'].map(t => b(t)), below: [b('features'), b('reviews'), b('related')] },
   { id: 'tp-minimal', name: 'Minimalista', gallery: 'derecha', thumbs: 'lado', sticky: true, mobileBar: false,

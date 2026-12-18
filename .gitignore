@@ -2,3 +2,5 @@ node_modules
 dist
 pruebas/*.png
 supabase/.temp/
+scripts/popkids/catalogo.json
+scripts/popkids/fichas.json

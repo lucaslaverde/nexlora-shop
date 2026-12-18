@@ -20,6 +20,7 @@ import { newToken } from '../commerce/tracking.js';
 import { wompiOn, goPay, WOMPI_LABEL } from '../commerce/wompi.js';
 import { restockAt, restockText } from '../commerce/restock.js';
 import { productImages } from '../admin/media.js';
+import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized, variantFromParams } from '../commerce/colorMedia.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
@@ -90,14 +91,14 @@ export default function Storefront({ path, preview }) {
   const header = chrome.filter(s => ['announcement', 'header'].includes(s.type) && !s.hidden);
   const footer = chrome.filter(s => s.type === 'footer' && !s.hidden);
 
-  const add = (p, qty = 1, variantId) => {
+  const add = (p, qty = 1, variantId, opt = {}) => {
     // Un producto con variantes que se agrega desde una tarjeta usa la primera variante disponible.
     const vid = variantId || (hasVariants(p) ? firstAvailable(p)?.id : undefined);
     const k = lineKey(p.id, vid);
     setCart(c => { const ex = c.find(i => lineKey(i.productId, i.variantId) === k); return ex ? c.map(i => lineKey(i.productId, i.variantId) === k ? { ...i, qty: i.qty + qty } : i) : [...c, { productId: p.id, variantId: vid, qty }]; });
     setToast(`Agregado: ${p.title}`);
     if (live) track('add', { id: p.id, title: p.title, value: (p.variants?.find(v => v.id === vid)?.price ?? p.price) * qty, qty });
-    setDrawer(true);
+    if (!opt.silent) setDrawer(true);
   };
   const lines = cart.map(i => resolveLine(state, i)).filter(Boolean);
   const count = lines.reduce((s, i) => s + i.qty, 0);
@@ -228,19 +229,23 @@ function LimitedEdition({ p }) {
 // Galería de la ficha: foto grande + miniaturas; al elegir una variante con foto, salta a esa foto.
 function Gallery({ p0, v, title, mode = 'abajo' }) {
   const base = productImages(p0);
-  const imgs = [...base, ...(p0.variants || []).map(x => x.image).filter(src => src && !base.some(b => b.src === src)).map(src => ({ src, alt: '' }))];
+  const all = [...base, ...(p0.variants || []).map(x => x.image).filter(src => src && !base.some(b => b.src === src)).map(src => ({ src, alt: '' }))];
+  // Con fotos por color: solo las del color elegido (como Shopify); si no, todas y salta a la de la variante.
+  const cname = hasColorMedia(p0) ? colorOptionName(p0) : null;
+  const color = cname ? v?.options?.[cname] : null;
+  const imgs = cname ? imagesForColor(p0, color, all) : all;
   const [i, setI] = useState(0);
-  React.useEffect(() => { if (v?.image) { const k = imgs.findIndex(x => x.src === v.image); if (k >= 0) setI(k); } }, [v?.id]);
+  React.useEffect(() => { if (cname) { setI(0); return; } if (v?.image) { const k = imgs.findIndex(x => x.src === v.image); if (k >= 0) setI(k); } }, [cname ? color : v?.id]);
   const cur = imgs[i] || imgs[0];
   if (!cur) return <div className="sf-gal"><div className="sf-gal-ph" /></div>;
-  if (mode === 'cuadricula' && imgs.length > 1) return <div className="sf-gal sf-gal-grid">{imgs.map((im, k) => <img key={im.src + k} src={im.src} alt={im.alt || (k ? '' : title)} loading={k > 1 ? 'lazy' : undefined} />)}</div>;
+  if (mode === 'cuadricula' && imgs.length > 1) return <div className="sf-gal sf-gal-grid">{imgs.map((im, k) => <img key={im.src + k} src={sized(im.src, 1100)} alt={im.alt || (k ? '' : title)} loading={k > 1 ? 'lazy' : undefined} />)}</div>;
   return (
     <div className={'sf-gal' + (mode === 'lado' ? ' sf-gal-side' : '')}>
       <div className="sf-gal-main">
-        <img src={cur.src} alt={cur.alt || title} />
+        <img src={sized(cur.src, 1400)} alt={cur.alt || title} />
         {imgs.length > 1 && <><button className="sf-gal-nav prev" aria-label="Foto anterior" onClick={() => setI((i - 1 + imgs.length) % imgs.length)}>‹</button><button className="sf-gal-nav next" aria-label="Foto siguiente" onClick={() => setI((i + 1) % imgs.length)}>›</button><span className="sf-gal-count">{i + 1} / {imgs.length}</span></>}
       </div>
-      {imgs.length > 1 && <div className="sf-gal-thumbs">{imgs.map((im, k) => <button key={im.src + k} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Ver foto ${k + 1}`}><img src={im.src} alt="" loading="lazy" /></button>)}</div>}
+      {imgs.length > 1 && <div className="sf-gal-thumbs">{imgs.map((im, k) => <button key={im.src + k} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Ver foto ${k + 1}`}><img src={sized(im.src, 200)} alt="" loading="lazy" /></button>)}</div>}
     </div>
   );
 }
@@ -281,12 +286,19 @@ function BackInStock({ p0, v }) {
   );
 }
 
-export function ProductPage({ slug, add, template: tplOverride, productId }) {
+export function ProductPage({ slug: rawSlug, add, template: tplOverride, productId }) {
   const { state } = useStore();
   const shop = React.useContext(ShopCtx);
-  const p0 = productId ? state.products.find(x => x.id === productId) : state.products.find(x => x.slug === slug);
+  const [slug, q0] = String(rawSlug || '').split('?');
+  // Enlaces cortos de anuncios (?color=lila&talla=6): App quita el «?…» de la ruta, así que se lee del enlace.
+  const query = q0 || location.hash.split('?')[1] || '';
+  const p0 = productId ? state.products.find(x => x.id === productId) : state.products.find(x => x.slug === slug || x.slug === decodeURIComponent(slug));
   const [qty, setQty] = useState(1);
-  const [vid, setVid] = useState(() => (p0 ? firstAvailable(p0)?.id : null));
+  const [vid, setVid] = useState(() => (p0 ? (variantFromParams(p0, query) || firstAvailable(p0))?.id : null));
+  useEffect(() => {
+    const on = () => { const m = p0 && variantFromParams(p0, location.hash.split('?')[1] || ''); if (m) setVid(m.id); };
+    window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
+  }, [p0?.id]);
   if (!p0) return <NotFound />;
   const tpl = tplOverride || templateFor(state, p0);
   const v = hasVariants(p0) ? p0.variants.find(x => x.id === vid) || p0.variants[0] : null;
@@ -305,6 +317,8 @@ export function ProductPage({ slug, add, template: tplOverride, productId }) {
   const sub = state.products.find(x => x.collection === p.collection && x.id !== p.id && x.status === 'activo' && totalStock(x) > 0);
   const priceEl = tier?.tier ? <>{money(tier.price, S)} <s>{money(p.price, S)}</s></> : <>{money(p.price, S)} {p.compareAt > p.price && <s>{money(p.compareAt, S)}</s>}</>;
   const buy = () => add(p0, qty, v?.id);
+  const buyNow = () => { add(p0, qty, v?.id, { silent: true }); location.hash = '#/tienda/checkout'; };
+  const cname = colorOptionName(p0);
   const R = {
     eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
     title: () => <h1 className="sf-h2">{p.title}</h1>,
@@ -314,11 +328,13 @@ export function ProductPage({ slug, add, template: tplOverride, productId }) {
     options: () => (p0.options || []).filter(o => o.values.length).map(o => (
       <div key={o.name} className="sf-opt">
         <span>{o.name}: <b>{v?.options[o.name]}</b></span>
-        <div>{o.values.map(val => {
+        <div className={o.name === cname && hasColorMedia(p0) ? 'sf-swatches' : undefined}>{o.values.map(val => {
           // Agotada = la combinación con lo demás que ya elegiste no tiene stock.
           const want = { ...(v?.options || {}), [o.name]: val };
           const exact = p0.variants.find(x => Object.entries(want).every(([k, w]) => x.options[k] === w));
           const out = exact ? exact.stock <= 0 : p0.variants.filter(x => x.options[o.name] === val).every(x => x.stock <= 0);
+          const sw = o.name === cname && hasColorMedia(p0) && swatchImage(p0, val);
+          if (sw) return <button key={val} className={'sf-swatch' + (v?.options[o.name] === val ? ' on' : '') + (out ? ' out' : '')} onClick={() => pick(o.name, val)} aria-pressed={v?.options[o.name] === val} aria-label={val + (out ? ' (agotado)' : '')} title={val}><img src={sized(sw, 160)} alt="" loading="lazy" /></button>;
           return <button key={val} className={(v?.options[o.name] === val ? 'on' : '') + (out ? ' out' : '')} onClick={() => pick(o.name, val)} aria-pressed={v?.options[o.name] === val}>{val}</button>;
         })}</div>
       </div>
@@ -328,17 +344,19 @@ export function ProductPage({ slug, add, template: tplOverride, productId }) {
     description: () => <p className="sf-lead sf-rich" style={{ marginTop: 16 }}>{p.description}</p>,
     specs: () => p.specs?.length > 0 && <dl className="sf-specs">{p.specs.map(([k, val]) => <React.Fragment key={k}><dt>{k}</dt><dd>{val}</dd></React.Fragment>)}</dl>,
     credit: () => p.credit?.author && <p className="sf-credit">Diseño: <a href={p.credit.url} target="_blank" rel="noopener noreferrer">{p.credit.author}</a> en {p.credit.source || 'MakerWorld'} · licencia {p.credit.license}. Impreso por {S.storeName}.</p>,
-    buy: () => <>
+    buy: b => <>
       <div className="sf-row sf-buy" style={{ alignItems: 'center', marginBottom: 16 }}>
         {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span>{qty}</span><button onClick={() => setQty(qty + 1)} aria-label="Más">+</button></div>}
         <button className="sf-btn" disabled={p.stock <= 0} onClick={buy}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
       </div>
+      {b.settings?.buyNow && p.stock > 0 && <button className="sf-btn ghost sf-buynow" onClick={buyNow}>Comprar ahora</button>}
       {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
       {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
     </>,
     stock: () => p.stock > 0 && p.stock < 10 && !S.print3d && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>,
     delivery: () => p.stock > 0 && <DeliveryEstimate hours={itemHours(S, p0, v?.id) * qty} />,
     trust: b => <ul className="sf-trust">{(b.settings.items || []).map((x, k) => <li key={k}><span aria-hidden="true">{x.icon}</span>{x.text}</li>)}</ul>,
+    details: b => <div className="sf-acc sf-pdetails">{p.description && <details open={!!b.settings?.open}><summary>Descripción</summary><p className="sf-rich">{p.description}</p></details>}{(p0.details || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p className="sf-rich">{x.a}</p></details>)}</div>,
     accordion: b => <div className="sf-acc">{(b.settings.items || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p>{x.a}</p></details>)}</div>,
     text: b => <p className="sf-ptext">{b.settings.text}</p>,
     whatsapp: b => wa.length >= 10 && <a className="sf-btn ghost sf-wa-btn" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${S.storeName}, tengo una pregunta sobre «${p.title}»${v ? ' (' + Object.values(v.options).join(' / ') + ')' : ''}.`)}`} target="_blank" rel="noopener noreferrer">💬 {b.settings.label || 'Pregúntanos por WhatsApp'}</a>,

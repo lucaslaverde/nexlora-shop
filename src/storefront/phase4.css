@@ -89,3 +89,20 @@
 .gm-teaser-open { background: var(--sf-accent, #e0452b); color: #fff; border: 0; border-radius: 999px 0 0 999px; padding: 11px 16px; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
 .gm-teaser-x { background: #222; color: #fff; border: 0; border-radius: 0 999px 999px 0; padding: 11px 12px; cursor: pointer; font-size: 15px; line-height: 1; }
 @keyframes gmTz { from { transform: translateY(20px); opacity: 0; } }
+
+/* Fotos por color (como Shopify / Prestige): miniaturas con la foto de la prenda. */
+.sf-opt .sf-swatches { gap: 8px; }
+.sf-opt button.sf-swatch { padding: 0; width: 56px; height: 72px; border-radius: 4px; overflow: hidden; background: var(--sf-surface); position: relative; }
+.sf-opt button.sf-swatch img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sf-opt button.sf-swatch.on { background: var(--sf-surface); border-color: var(--sf-text); box-shadow: 0 0 0 1px var(--sf-text); }
+.sf-opt button.sf-swatch.out { text-decoration: none; opacity: .55; }
+.sf-opt button.sf-swatch.out::after, .sf-card-sw button.out::after { content: ''; position: absolute; left: -10%; top: 50%; width: 120%; border-top: 1.5px solid rgba(0,0,0,.55); transform: rotate(-52deg); }
+.sf-card-sw { display: flex; flex-wrap: wrap; gap: 6px; justify-content: var(--sf-card-justify, flex-start); margin: 6px 0 8px; }
+.sf-card-sw button { position: relative; padding: 0; width: 30px; height: 30px; border: 1px solid rgba(0,0,0,.14); border-radius: 3px; overflow: hidden; background: var(--sf-surface); cursor: pointer; }
+.sf-card-sw button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sf-card-sw button.on { border-color: var(--sf-text); box-shadow: 0 0 0 1px var(--sf-text); }
+.sf-card-sw a { font-size: 12px; align-self: center; color: var(--sf-muted); }
+.sf-buynow { width: 100%; margin: -4px 0 16px; }
+.sf-pdetails details { border-top: 1px solid rgba(0,0,0,.1); }
+.sf-pdetails details:last-child { border-bottom: 1px solid rgba(0,0,0,.1); }
+.sf-pdetails .sf-rich { white-space: pre-line; }

@@ -116,7 +116,7 @@ function Setup() {
         <fieldset className="gate-radio">
           <label><input type="radio" checked={f.start === 'vacia'} onChange={() => setF({ ...f, start: 'vacia' })} /> Empezar vacía (con el diseño y las automatizaciones listas)</label>
           {hasLocal && <label><input type="radio" checked={f.start === 'navegador'} onChange={() => setF({ ...f, start: 'navegador' })} /> Subir lo que armé en este navegador (modo demo)</label>}
-          <label><input type="radio" checked={f.start === 'popkids'} onChange={() => setF({ ...f, start: 'popkids' })} /> Plantilla POP KIDS (juguetes, estilo vidrio)</label>
+          <label><input type="radio" checked={f.start === 'popkids'} onChange={() => setF({ ...f, start: 'popkids' })} /> Plantilla POP KIDS (ropa deportiva, copia de popkids.com.co)</label>
           <label><input type="radio" checked={f.start === 'print3d'} onChange={() => setF({ ...f, start: 'print3d' })} /> Plantilla Impresión 3D (catálogo, calculadora de costos y cotizador)</label>
           <label><input type="radio" checked={f.start === 'nova'} onChange={() => setF({ ...f, start: 'nova' })} /> Plantilla NOVA Gadgets (reventa de tecnología, con proveedores)</label>
           <label><input type="radio" checked={f.start === 'demo'} onChange={() => setF({ ...f, start: 'demo' })} /> Con los datos de prueba de Café Aurora</label>

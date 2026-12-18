@@ -5,6 +5,7 @@ import { ImagePlus, Link2, Star, Trash2, ChevronLeft, ChevronRight } from 'lucid
 import { useStore } from '../store.jsx';
 import { Card, Btn } from '../ui.jsx';
 import { productImages, storeImage } from './media.js';
+import { colorOptionName } from '../commerce/colorMedia.js';
 
 export default function ProductMedia({ p, setP }) {
   const { server } = useStore();
@@ -36,6 +37,7 @@ export default function ProductMedia({ p, setP }) {
   const remove = i => { commit(imgs.filter((_, k) => k !== i)); setSel(0); };
   const setAlt = (i, alt) => commit(imgs.map((x, k) => (k === i ? { ...x, alt } : x)));
   const cur = imgs[sel] || imgs[0];
+  const cname = colorOptionName(p);
   const usedBy = cur ? (p.variants || []).filter(v => v.image === cur.src).map(v => Object.values(v.options || {}).join(' / ')) : [];
   return (
     <Card title={`Fotos${imgs.length ? ` (${imgs.length})` : ''}`} actions={<Btn icon={ImagePlus} onClick={() => fileRef.current?.click()}>Subir fotos</Btn>}>
@@ -66,6 +68,11 @@ export default function ProductMedia({ p, setP }) {
           </div>
           <label className="field"><span>Texto alternativo de la foto {sel + 1} <small className="muted">(lo leen Google y los lectores de pantalla)</small></span>
             <input className="input" value={cur.alt || ''} onChange={e => setAlt(sel, e.target.value)} placeholder={`${p.title || 'Producto'} — vista frontal`} /></label>
+          {cname && <label className="field"><span>Color de esta foto</span>
+            <select className="input" value={cur.color || ''} onChange={e => commit(imgs.map((x, k) => (k === sel ? { ...x, color: e.target.value || undefined } : x)))}>
+              <option value="">Todos los colores</option>
+              {p.options.find(o => o.name === cname).values.map(c => <option key={c} value={c}>{c}</option>)}
+            </select></label>}
           {usedBy.length > 0 && <p className="muted sm" style={{ margin: 0 }}>Se muestra al elegir: {usedBy.join(', ')}</p>}
         </div>
       )}

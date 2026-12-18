@@ -11,6 +11,7 @@ import { MORE_SECTIONS } from './more.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
+import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized } from '../commerce/colorMedia.js';
 export const EditCtx = createContext({ editing: false, onEdit: () => {} });
 // ShopCtx: carrito de la tienda. En el editor es una versión simulada.
 export const ShopCtx = createContext({ add: () => {}, count: 0, open: () => {} });
@@ -107,17 +108,25 @@ export function ProductCard({ p }) {
   const range = priceRange(p);
   const from = range.max > range.min ? 'Desde ' : '';
   const stock = totalStock(p);
+  // Colores con la foto de la prenda en miniatura (como Shopify): al tocar uno cambia la foto de la
+  // tarjeta y el enlace abre la ficha en ese color. Al pasar el mouse se ve la 2.ª foto del mismo color.
+  const cname = hasColorMedia(p) ? colorOptionName(p) : null;
+  const colors = cname ? p.options.find(o => o.name === cname).values : [];
+  const [color, setColor] = React.useState(null);
+  const shown = cname ? imagesForColor(p, color || colors[0]) : (p.images || []);
+  const href = '#/tienda/producto/' + p.slug + (color ? '?color=' + encodeURIComponent(color) : '');
+  const colorOut = c => p.variants.filter(v => v.options?.[cname] === c).every(v => v.stock <= 0);
   return (
     <div className="sf-card">
-      <a href={'#/tienda/producto/' + p.slug} className="sf-card-img">
-        <Img src={p.image} alt={p.title} />
-        {p.images?.[1]?.src && <img className="sf-card-alt" src={p.images[1].src} alt="" loading="lazy" />}
+      <a href={href} className="sf-card-img">
+        <Img src={sized(cname ? shown[0]?.src : p.image, 700)} alt={p.title} />
+        {shown[1]?.src && <img className="sf-card-alt" src={sized(shown[1].src, 700)} alt="" loading="lazy" />}
         {tier && <span className="sf-badge">Hasta -{tier.best}%</span>}
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
         {stock <= 0 && <span className="sf-badge out">Agotado</span>}
       </a>
       {state.theme.showVendor && p.vendor && <span className="sf-card-vendor">{p.vendor}</span>}
-      <a href={'#/tienda/producto/' + p.slug} className="sf-card-title">{p.title}</a>
+      <a href={href} className="sf-card-title">{p.title}</a>
       <Stars productId={p.id} small />
       {tier ? (
         <div className="sf-price">{from}{money(tier.price, state.settings)} {tier.tier ? <s>{money(p.price, state.settings)}</s> : p.compareAt > p.price && <s>{money(p.compareAt, state.settings)}</s>}
@@ -125,7 +134,8 @@ export function ProductCard({ p }) {
       ) : (
         <div className="sf-price">{from}{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>
       )}
-      {hasVariants(p) && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : o.name.toLowerCase().replace(/([aeiouáéíóú])$/, "$1s").replace(/([^aeiouáéíóús])$/, "$1es").replace(/ñoes$/, "ños")}`).join(' · ')}</div>}
+      {cname && colors.length > 0 && <div className="sf-card-sw" role="group" aria-label="Colores">{colors.slice(0, 7).map(c => <button key={c} className={(c === (color || colors[0]) ? 'on' : '') + (colorOut(c) ? ' out' : '')} onMouseEnter={() => setColor(c)} onClick={() => setColor(c)} title={c} aria-label={c}><img src={sized(swatchImage(p, c), 120)} alt="" loading="lazy" /></button>)}{colors.length > 7 && <a href={href}>+{colors.length - 7}</a>}</div>}
+      {hasVariants(p) && !cname && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : o.name.toLowerCase().replace(/([aeiouáéíóú])$/, "$1s").replace(/([^aeiouáéíóús])$/, "$1es").replace(/ñoes$/, "ños")}`).join(' · ')}</div>}
       {stock > 0 && stock < 10 && <div className="sf-stock-hint">¡Quedan {stock}!</div>}
       {hasVariants(p)
         ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? 'Agotado' : 'Elegir opciones'}</a>
