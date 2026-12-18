@@ -112,7 +112,8 @@ for h in ['ninos', 'nina'] + sorted(k for k in members if k not in SKIP_COLS and
         continue
     c = cols[h]
     img = (c.get('image') or {}).get('src') or next((x['image'] for x in products if x['slug'] in members[h] and x['image']), '')
-    collections.append({'id': h, 'title': c['title'].strip(), 'description': text_of(c.get('body_html')), 'image': img})
+    ids = {x['slug']: x['id'] for x in products}
+    collections.append({'id': h, 'title': c['title'].strip(), 'description': text_of(c.get('body_html')), 'image': img, 'order': [ids[x] for x in members[h] if x in ids]})
 
 about = (fichas.get('__quienes') or '').replace('Navegar a la siguiente sección', '').strip()
 with open(OUT, 'w', encoding='utf8') as f:

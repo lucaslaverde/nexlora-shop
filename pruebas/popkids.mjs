@@ -16,7 +16,7 @@ await pg.goto(URL0, { waitUntil: 'domcontentloaded' });
 await pg.evaluate(() => { localStorage.clear(); localStorage.setItem('nx-store-current', 'popkids'); localStorage.setItem('nexlora-shop-v5:popkids', JSON.stringify({ products: [{ id: 'k1', title: 'Bloques de construcción POP' }] })); });
 await pg.goto(URL0 + '#/tienda', { waitUntil: 'networkidle2' }); await pg.reload({ waitUntil: 'networkidle2' }); await wait(2500);
 await pg.screenshot({ path: OUT + 'pk-inicio.jpg', type: 'jpeg', quality: 60, fullPage: true });
-const home = await pg.evaluate(() => ({ cards: document.querySelectorAll('.sf-card').length, sw: document.querySelectorAll('.sf-card-sw button').length, bloques: document.body.innerText.includes('Bloques de construcción'), font: getComputedStyle(document.querySelector('.sf h2') || document.body).fontFamily, logo: !!document.querySelector('.sf-logo-img') }));
+const home = await pg.evaluate(() => ({ cards: document.querySelectorAll('.sf-card').length, sw: document.querySelectorAll('.sf-card-sw button').length, bloques: document.body.innerText.includes('Bloques de construcción'), font: getComputedStyle(document.querySelector('.sf h2') || document.body).fontFamily, logo: !!document.querySelector('.sf-logo-img, .pz-logo img') }));
 check(home.cards >= 8 && !home.bloques, `inicio con prendas reales (${home.cards} tarjetas, sin el ejemplo viejo)`);
 check(home.sw > 0, `colores en miniatura en las tarjetas (${home.sw})`);
 check(/Montserrat/.test(home.font) && home.logo, 'tema Prestige: Montserrat y logo');
@@ -42,7 +42,7 @@ const f3 = await pg.evaluate(() => [...document.querySelectorAll('.sf-opt > span
 check(/^6 \/ Banana/.test(f3) && /BANANA/i.test(f3), 'enlace ?color=BANANA&talla=6 abre talla 6 color Banana: ' + f3.split(' | ')[0]);
 // Panel: el tema actual es el de POP KIDS.
 await pg.goto(URL0 + '#/tienda-online/temas', { waitUntil: 'networkidle2' }); await wait(1500);
-const th = await pg.evaluate(() => document.querySelector('.theme-cur h2')?.textContent);
+const th = await pg.evaluate(() => document.querySelector('.theme-cur > div:last-child h2')?.textContent);
 check(th === 'POP KIDS · Prestige', 'Tienda online → Temas → Tema actual: ' + th);
 await pg.screenshot({ path: OUT + 'pk-temas.jpg', type: 'jpeg', quality: 60 });
 // Celular.

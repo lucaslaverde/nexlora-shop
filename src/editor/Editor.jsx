@@ -300,6 +300,7 @@ export function FieldInput({ f, value, onChange }) {
     case 'select': return <select className="input" value={value} onChange={e => onChange(e.target.value)}>{f.options.map(o => <option key={o}>{o}</option>)}</select>;
     case 'range': return <div className="row range"><input type="range" min={f.min} max={f.max} value={value ?? f.min} onChange={e => onChange(Number(e.target.value))} /><b>{value ?? '—'}</b></div>;
     case 'toggle': return <Toggle checked={!!value} onChange={onChange} />;
+    case 'date': return <input className="input" type="date" value={value || ''} onChange={e => onChange(e.target.value)} />;
     case 'datetime': return <input className="input" type="datetime-local" value={value || ''} onChange={e => onChange(e.target.value)} />;
     case 'product': return <select className="input" value={value || ''} onChange={e => onChange(e.target.value)}><option value="">Elige un producto</option>{state.products.filter(p => p.status === 'activo').map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>;
     case 'collection': return <select className="input" value={value} onChange={e => onChange(e.target.value)}><option value="todas">Todas</option>{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>;

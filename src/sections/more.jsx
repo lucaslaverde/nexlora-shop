@@ -6,26 +6,33 @@ import { publishedPosts } from '../blog.js';
 import { PostCard } from '../storefront/Blog.jsx';
 import { T, Img, Btn, ShopCtx, EditCtx } from './registry.jsx';
 import { totalStock, hasVariants } from '../commerce/pricing.js';
+import { adventHidesSlideshow } from './prestige.jsx';
 
 const U = (id, w = 1600, h = 900) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&auto=format&q=75`;
 
 function Slideshow({ s }) {
+  const { state, server } = useStore();
   const items = s.items || [];
   const [i, setI] = useState(0);
   const { editing } = useContext(EditCtx);
+  // Mientras haya un calendario de adviento activo en la portada, el carrusel se esconde (como en Shopify).
+  const hidden = !editing && adventHidesSlideshow(state, server);
   useEffect(() => {
     if (editing || items.length < 2 || !(s.seconds > 0)) return;
     const t = setInterval(() => setI(x => (x + 1) % items.length), s.seconds * 1000);
     return () => clearInterval(t);
   }, [items.length, s.seconds, editing]);
   const h = { bajo: '48vh', medio: '64vh', alto: '82vh' }[s.height] || '64vh';
-  if (!items.length) return null;
+  if (!items.length || hidden) return null;
+  // Alto «automatico»: la foto manda (banners diseñados con el texto adentro, como en Shopify).
+  const auto = s.height === 'automatico';
+  const pic = it => <picture>{it.mobileImage && <source media="(max-width: 699px)" srcSet={it.mobileImage} />}<img src={it.image} alt={it.title || ''} /></picture>;
   return (
-    <div className="sf-slides" style={{ minHeight: `min(${h}, 760px)` }}>
+    <div className={'sf-slides' + (auto ? ' auto' : '')} style={auto ? undefined : { minHeight: `min(${h}, 760px)` }}>
       {items.map((it, k) => (
         <div key={k} className={'sf-slide' + (k === i ? ' on' : '')} aria-hidden={k !== i}>
-          {it.image && <img src={it.image} alt="" />}
-          <div className="sf-slide-ov" style={{ opacity: (s.overlay ?? 35) / 100 }} />
+          {it.image && (it.link && !it.button ? <a href={it.link} className="sf-slide-link">{pic(it)}</a> : pic(it))}
+          {(s.overlay ?? 35) > 0 && <div className="sf-slide-ov" style={{ opacity: (s.overlay ?? 35) / 100 }} />}
           <div className={'sf-wrap sf-slide-in align-' + (s.align || 'centro')}>
             <T path={['items', k, 'eyebrow']} as="p" className="sf-eyebrow" />
             <T path={['items', k, 'title']} as="h2" className="sf-h1" />
@@ -148,8 +155,8 @@ function SplitBanners({ s }) {
 
 function Marquee({ s }) {
   const words = String(s.text || '').split('·').map(x => x.trim()).filter(Boolean);
-  const row = <span>{words.map((w, k) => <React.Fragment key={k}>{w}<i aria-hidden="true">✦</i></React.Fragment>)}</span>;
-  return <div className="sf-marquee" style={{ '--speed': (s.speed || 30) + 's' }} aria-label={words.join(', ')}><div>{row}{row}{row}</div></div>;
+ const row = <span>{words.map((w, k) => <React.Fragment key={k}>{s.style === 'linea' ? <b className="pz-w">{w}</b> : <>{w}<i aria-hidden="true">✦</i></>}</React.Fragment>)}</span>;
+  return <div className={'sf-marquee' + (s.style === 'linea' ? ' pz-marquee' : '')} style={{ '--speed': (s.speed || 30) + 's' }} aria-label={words.join(', ')}><div>{row}{row}{row}</div></div>;
 }
 
 function Timeline({ s }) {
@@ -177,8 +184,8 @@ const items = (sub, blank) => ({ key: 'items', label: 'Elementos', type: 'items'
 export const MORE_SECTIONS = {
   slideshow: {
     name: 'Carrusel de banners', cat: 'Destacado', C: Slideshow, pad: [0, 0],
-    fields: [items([{ key: 'title', label: 'Título' }, { key: 'eyebrow', label: 'Antetítulo' }, { key: 'text', label: 'Texto' }, { key: 'button', label: 'Botón' }, { key: 'link', label: 'Enlace', type: 'link' }, { key: 'image', label: 'Imagen', type: 'image' }], { title: 'Nueva diapositiva', eyebrow: '', text: '', button: 'Ver más', link: '#/tienda/coleccion/todo', image: U('1441986300917-64674bd600d8') }),
-      { key: 'seconds', label: 'Cambiar cada (segundos, 0 = manual)', type: 'range', min: 0, max: 12 }, { key: 'height', label: 'Alto', type: 'select', options: ['bajo', 'medio', 'alto'] }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }, { key: 'overlay', label: 'Oscurecer imagen (%)', type: 'range', min: 0, max: 90 }],
+    fields: [items([{ key: 'title', label: 'Título' }, { key: 'eyebrow', label: 'Antetítulo' }, { key: 'text', label: 'Texto' }, { key: 'button', label: 'Botón' }, { key: 'link', label: 'Enlace', type: 'link' }, { key: 'image', label: 'Imagen para PC', type: 'image' }, { key: 'mobileImage', label: 'Imagen para celular (opcional)', type: 'image' }], { title: 'Nueva diapositiva', eyebrow: '', text: '', button: 'Ver más', link: '#/tienda/coleccion/todo', image: U('1441986300917-64674bd600d8') }),
+      { key: 'seconds', label: 'Cambiar cada (segundos, 0 = manual)', type: 'range', min: 0, max: 12 }, { key: 'height', label: 'Alto', type: 'select', options: ['bajo', 'medio', 'alto', 'automatico'] }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }, { key: 'overlay', label: 'Oscurecer imagen (%)', type: 'range', min: 0, max: 90 }],
     defaults: { seconds: 6, height: 'medio', align: 'centro', overlay: 35, items: [
       { eyebrow: 'Nuevo', title: 'Colección de temporada', text: 'Lo más nuevo, recién llegado.', button: 'Comprar ahora', link: '#/tienda/coleccion/todo', image: U('1441986300917-64674bd600d8') },
       { eyebrow: 'Solo esta semana', title: 'Envío gratis en tu pedido', text: 'Aprovecha antes de que se acabe.', button: 'Ver productos', link: '#/tienda/coleccion/todo', image: U('1472851294608-062f824d29cc') }] },
@@ -219,7 +226,7 @@ export const MORE_SECTIONS = {
   },
   marquee: {
     name: 'Cinta de texto animada', cat: 'Marketing', C: Marquee, pad: [14, 14],
-    fields: [{ key: 'text', label: 'Frases (separa con ·)', type: 'text' }, { key: 'speed', label: 'Lentitud (segundos por vuelta)', type: 'range', min: 10, max: 80 }],
+    fields: [{ key: 'text', label: 'Frases (separa con ·)', type: 'text' }, { key: 'speed', label: 'Lentitud (segundos por vuelta)', type: 'range', min: 10, max: 80 }, { key: 'style', label: 'Estilo', type: 'select', options: ['estrella', 'linea'] }],
     defaults: { text: 'Envío a toda Colombia · Pago contra entrega · Garantía · Hecho con amor', speed: 30, _scheme: 'Esquema 3 (oscuro)' },
   },
   timeline: {

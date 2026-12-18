@@ -8,6 +8,7 @@ import { GamePlayer } from '../games/GameHost.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { Stars } from '../storefront/StoreApps.jsx';
 import { MORE_SECTIONS } from './more.jsx';
+import { PRESTIGE_SECTIONS } from './prestige.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
@@ -69,6 +70,38 @@ function Header({ s }) {
   const shop = useContext(ShopCtx);
   const menu = state.menus[0]?.items || [];
   const [open, setOpen] = useState(false);
+  const logoImg = s.logoImage || state.settings.logoImage;
+  // Estilo Prestige: logo a la izquierda, menú al centro con submenús al pasar el mouse, íconos a la derecha;
+  // en el celular, menú ☰ a la izquierda, logo al centro y buscar + bolsa a la derecha.
+  if (s.layout === 'prestige') {
+    const ic = d => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">{d}</svg>;
+    return (
+      <header className={'sf-header pz-header' + (s.sticky ? ' sticky' : '')}>
+        <div className="pz-header-in">
+          <button className="pz-burger" onClick={() => setOpen(true)} aria-label="Abrir menú">{ic(<path d="M3 6h18M3 12h18M3 18h18" />)}</button>
+          <a href="#/tienda" className="pz-logo">{logoImg ? <img src={logoImg} alt={state.settings.storeName} style={{ width: s.logoWidth || 110 }} /> : <T k="logo" />}</a>
+          <nav className="pz-nav">{menu.map((m, i) => (
+            <div key={i} className={'pz-nav-it' + (m.children?.length ? ' has' : '')}>
+              <a href={m.link}>{m.label}</a>
+              {m.children?.length > 0 && <div className="pz-drop">{m.children.map((c, j) => <a key={j} href={c.link}>{c.label}</a>)}</div>}
+            </div>
+          ))}</nav>
+          <div className="pz-icons-r">
+            <a className="pz-hide-m" href="#/tienda/cuenta" aria-label="Mi cuenta">{ic(<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>)}</a>
+            <a href="#/tienda/buscar" aria-label="Buscar">{ic(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>)}</a>
+            <button onClick={shop.open} aria-label={'Cesta, ' + shop.count + ' productos'} className="pz-bag">{ic(<><path d="M5 8h14l-1 13H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>)}{shop.count > 0 && <b>{shop.count}</b>}</button>
+          </div>
+        </div>
+        {open && <div className="pz-drawer" role="dialog" aria-label="Menú" onClick={e => e.target === e.currentTarget && setOpen(false)}>
+          <div className="pz-drawer-in">
+            <button className="pz-x" onClick={() => setOpen(false)} aria-label="Cerrar menú">×</button>
+            {menu.map((m, i) => m.children?.length ? <details key={i}><summary>{m.label}</summary>{[{ label: 'Ver todo', link: m.link }, ...m.children].map((c, j) => <a key={j} href={c.link} onClick={() => setOpen(false)}>{c.label}</a>)}</details> : <a key={i} className="pz-drawer-top" href={m.link} onClick={() => setOpen(false)}>{m.label}</a>)}
+            <a className="pz-drawer-top" href="#/tienda/cuenta" onClick={() => setOpen(false)}>Mi cuenta</a>
+          </div>
+        </div>}
+      </header>
+    );
+  }
   return (
     <header className={'sf-header' + (s.sticky ? ' sticky' : '')}>
       <div className="sf-wrap sf-header-in">
@@ -149,6 +182,9 @@ function Featured({ s }) {
   const { state } = useStore();
   let list = state.products.filter(p => p.status === 'activo');
   if (s.collection && s.collection !== 'todas') list = list.filter(p => inCollection(state, p, s.collection));
+  // Orden propio de la colección (el de Shopify, si se importó de allá).
+  const ord = state.collections.find(c => c.id === s.collection)?.order;
+  if (ord?.length) list = [...list].sort((a, b) => ((ord.indexOf(a.id) + 1) || 999) - ((ord.indexOf(b.id) + 1) || 999));
   list = list.slice(0, Number(s.count) || 4);
   return (
     <div className="sf-wrap">
@@ -157,6 +193,7 @@ function Featured({ s }) {
         {list.map(p => <ProductCard key={p.id} p={p} />)}
         {!list.length && <p className="sf-muted">No hay productos activos en esta colección.</p>}
       </div>
+      {s.button && <div className="sf-feat-more"><a className="sf-btn" href={s.link || (s.collection && s.collection !== 'todas' ? '#/tienda/coleccion/' + s.collection : '#/tienda/coleccion/todo')}>{s.button}</a></div>}
     </div>
   );
 }
@@ -354,6 +391,23 @@ function footerLink(state, item) {
 
 function Footer({ s }) {
   const { state } = useStore();
+  const [sent, setSent] = useState(false);
+  if (s.layout === 'prestige') return (
+    <footer className="sf-footer pz-footer">
+      <div className="sf-wrap pz-footer-in">
+        <div><h4>{s.newsletterTitle || 'Suscríbete a nuestro boletín'}</h4>
+          {sent ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : <form className="pz-foot-news" onSubmit={e => { e.preventDefault(); setSent(true); }}><input type="email" required placeholder="Correo electrónico" aria-label="Correo electrónico" /><button className="sf-btn">Suscribirse</button></form>}</div>
+        {(s.columns || []).map((c, i) => (
+          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="pz-foot-links">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).map((x, j) => { const [label, href] = footerLink(state, x); return href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>; })}</p></div>
+        ))}
+        {s.help && <div><h4>{s.helpTitle || '¿Necesitas ayuda?'}</h4><p className="pz-foot-links pz-pre">{s.help}</p></div>}
+      </div>
+      <div className="sf-wrap pz-foot-bot">
+        {s.instagram && <a href={s.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg></a>}
+        <p className="sf-legal-bar">© {new Date().getFullYear()} {state.settings.storeName} · <a href="#/tienda/pqr">Peticiones, quejas y reclamos</a> · <a href="#/tienda/pqr?tipo=retracto">Retracto</a> · SIC: <a href="https://www.sic.gov.co" target="_blank" rel="noopener noreferrer">www.sic.gov.co</a></p>
+      </div>
+    </footer>
+  );
   return (
     <footer className="sf-footer">
       <div className="sf-wrap sf-footer-in">
@@ -522,7 +576,7 @@ export const STYLE_FIELDS = [
 
 export const SECTIONS = {
   announcement: { name: 'Barra de anuncio', cat: 'Encabezado', C: Announcement, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }, { key: 'dynamic', label: 'Cambiar según el carrito (envío gratis)', type: 'toggle' }, { key: 'freeText', label: 'Texto cuando ya califica', type: 'text' }], defaults: { text: 'Escribe tu anuncio aquí', dynamic: true, freeText: '¡Felicidades! Tu pedido califica para envío gratis 🚚' } },
-  header: { name: 'Encabezado', cat: 'Encabezado', C: Header, pad: [0, 0], fields: [{ key: 'logo', label: 'Logo (texto)', type: 'text' }, { key: 'logoImage', label: 'Logo (imagen, opcional)', type: 'image' }, { key: 'sticky', label: 'Fijo al hacer scroll', type: 'toggle' }], defaults: { logo: 'Mi tienda', sticky: true } },
+  header: { name: 'Encabezado', cat: 'Encabezado', C: Header, pad: [0, 0], fields: [{ key: 'logo', label: 'Logo (texto)', type: 'text' }, { key: 'logoImage', label: 'Logo (imagen, opcional)', type: 'image' }, { key: 'layout', label: 'Estilo', type: 'select', options: ['clasico', 'prestige'] }, { key: 'logoWidth', label: 'Ancho del logo (px)', type: 'range', min: 60, max: 240 }, { key: 'sticky', label: 'Fijo al hacer scroll', type: 'toggle' }], defaults: { logo: 'Mi tienda', sticky: true, layout: 'clasico', logoWidth: 110 } },
   hero: {
     name: 'Portada (hero)', cat: 'Destacado', C: Hero, pad: [0, 0],
     fields: [
@@ -538,8 +592,8 @@ export const SECTIONS = {
   },
   featured: {
     name: 'Productos destacados', cat: 'Productos', C: Featured,
-    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'collection', label: 'Colección', type: 'collection' }, { key: 'count', label: 'Cantidad', type: 'range', min: 1, max: 12 }, { key: 'columns', label: 'Columnas', type: 'range', min: 2, max: 5 }],
-    defaults: { title: 'Productos destacados', subtitle: '', collection: 'todas', count: 4, columns: 4 },
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'collection', label: 'Colección', type: 'collection' }, { key: 'count', label: 'Cantidad', type: 'range', min: 1, max: 12 }, { key: 'columns', label: 'Columnas', type: 'range', min: 2, max: 5 }, { key: 'button', label: 'Botón debajo (ej. «Ver más»)', type: 'text' }, { key: 'link', label: 'Enlace del botón (vacío = la colección)', type: 'link' }],
+    defaults: { title: 'Productos destacados', subtitle: '', collection: 'todas', count: 4, columns: 4, button: '' },
   },
   'image-text': {
     name: 'Imagen con texto', cat: 'Contenido', C: ImageText,
@@ -573,7 +627,7 @@ export const SECTIONS = {
   logos: { name: 'Logos / prensa', cat: 'Confianza', C: Logos, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Marcas', type: 'items', sub: [{ key: 'text', label: 'Nombre' }], blank: { text: 'Marca' } }], defaults: { title: 'Confían en nosotros', items: [{ text: 'Marca 1' }, { text: 'Marca 2' }, { text: 'Marca 3' }] } },
   'rich-text': { name: 'Texto enriquecido', cat: 'Contenido', C: RichText, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }], defaults: { title: 'Título', text: 'Escribe aquí tu contenido.', align: 'centro' } },
   video: { name: 'Video', cat: 'Contenido', C: Video, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'url', label: 'Enlace de YouTube', type: 'text' }], defaults: { title: 'Mira cómo funciona', url: '' } },
-  footer: { name: 'Pie de página', cat: 'Pie', C: Footer, pad: [0, 0], fields: [{ key: 'text', label: 'Texto', type: 'text' }, { key: 'columns', label: 'Columnas', type: 'items', sub: [{ key: 'title', label: 'Título' }, { key: 'links', label: 'Enlaces', type: 'links' }], blank: { title: 'Columna', links: 'Enlace 1, Enlace 2' } }], defaults: { text: 'Gracias por visitarnos.', columns: [] } },
+  footer: { name: 'Pie de página', cat: 'Pie', C: Footer, pad: [0, 0], fields: [{ key: 'layout', label: 'Estilo', type: 'select', options: ['clasico', 'prestige'] }, { key: 'text', label: 'Texto', type: 'text' }, { key: 'newsletterTitle', label: 'Título del boletín (Prestige)', type: 'text' }, { key: 'helpTitle', label: 'Título de ayuda (Prestige)', type: 'text' }, { key: 'help', label: 'Texto de ayuda: correo, teléfono (Prestige)', type: 'textarea' }, { key: 'instagram', label: 'Enlace de Instagram', type: 'text' }, { key: 'columns', label: 'Columnas', type: 'items', sub: [{ key: 'title', label: 'Título' }, { key: 'links', label: 'Enlaces', type: 'links' }], blank: { title: 'Columna', links: 'Enlace 1, Enlace 2' } }], defaults: { text: 'Gracias por visitarnos.', columns: [] } },
   'custom-code': {
     name: 'Código propio (HTML + CSS)', cat: 'Avanzado', C: CustomCode, pad: [24, 24],
     fields: [{ key: 'html', label: 'HTML', type: 'code' }, { key: 'css', label: 'CSS', type: 'code' }, { key: 'height', label: 'Alto mínimo (px)', type: 'range', min: 80, max: 900 }],
@@ -627,7 +681,7 @@ export const SECTIONS = {
   },
 };
 
-Object.assign(SECTIONS, MORE_SECTIONS);
+Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS);
 
 // Plantillas de página completas: un clic y tienes la página armada. Cada sección puede venir con
 // contenido propio: ['tipo', { ajustes }].
