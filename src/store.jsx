@@ -85,7 +85,18 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     // POP KIDS pasó de tienda de ejemplo a la copia de la tienda real: el ejemplo viejo se reemplaza.
-    if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== POPKIDS_VERSION) return templateState('popkids', STORE.name);
+    if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== POPKIDS_VERSION) {
+      const old = JSON.parse(raw);
+      // Desde la versión 2 se respeta lo que el dueño editó: solo se cambia la página Quiénes somos.
+      if (old._template === 'popkids-real-2') {
+        const fresh = templateState('popkids', STORE.name);
+        const qs = fresh.pages.find(p => p.slug === 'quienes-somos');
+        old.pages = (old.pages || []).map(p => (p.slug === 'quienes-somos' && qs ? qs : p));
+        if (old.theme?.name === fresh.theme.name) old.theme.customCss = fresh.theme.customCss;
+        old._template = POPKIDS_VERSION;
+        localStorage.setItem(KEY, JSON.stringify(old));
+      } else return templateState('popkids', STORE.name);
+    }
     if (raw) {
       const st = { ...initialState(), ...JSON.parse(raw) };
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.
@@ -150,6 +161,13 @@ export function StoreProvider({ children }) {
     const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('No se pudo guardar en este navegador:', e?.message); } }, 250);
     return () => clearTimeout(t);
   }, [state]);
+
+  // Vista previa dentro del panel (iframe): toma cada cambio apenas el panel lo guarda.
+  useEffect(() => {
+    if (MODE !== 'demo' || !EMBED) return;
+    const on = e => { if (e.key === KEY && e.newValue) { try { setState(s => ({ ...s, ...JSON.parse(e.newValue) })); } catch { /* */ } } };
+    window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
+  }, []);
 
   // Carga desde el servidor (dueño con sesión, o tienda pública).
   useEffect(() => {

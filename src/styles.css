@@ -192,8 +192,8 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; line-height:
 .ed-sec { position: relative; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .12s; cursor: pointer; }
 .ed-sec:hover { outline-color: rgba(124,92,255,.45); }
 .ed-sec.sel { outline-color: #7c5cff; }
-.ed-sec.is-hidden > section { opacity: .3; filter: grayscale(1); }
-.ed-sec.is-hidden > section.hide-m, .ed-sec.is-hidden > section.hide-d { display: block !important; }
+/* Oculta = no se ve en la página (como Shopify); se vuelve a mostrar desde la lista de secciones. */
+.ed-sec.is-hidden { display: none; }
 .ed-sec-tag { position: absolute; top: 0; left: 0; z-index: 30; background: #7c5cff; color: #fff; font: 600 11.5px Inter, sans-serif; padding: 4px 4px 4px 9px; border-radius: 0 0 8px 0; display: none; align-items: center; gap: 6px; }
 .ed-sec:hover > .ed-sec-tag, .ed-sec.sel > .ed-sec-tag { display: flex; }
 .ed-sec-tools { display: flex; gap: 1px; }

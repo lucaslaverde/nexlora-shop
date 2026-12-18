@@ -1,7 +1,7 @@
 // Tienda online → Secciones: editar la página desde el menú, como en Shopify, pero con listas de iPhone.
 // Lista de secciones (encabezado, contenido y pie) → tocas una → ajustas sus campos; a la derecha
 // ves la tienda real en un teléfono o un computador. Nada sale al público hasta que tocas «Publicar».
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, ChevronLeft, ChevronUp, ChevronDown, Eye, EyeOff, Plus, Trash2, Copy, Smartphone, Monitor, ExternalLink, Search } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS } from '../sections/registry.jsx';
@@ -31,6 +31,13 @@ export default function Sections({ pageId }) {
   const [edit, setEdit] = useState(false);
   const [device, setDevice] = useState('telefono');
   const [frameKey, setFrameKey] = useState(0);
+  const deskRef = useRef(null);
+  const [desk, setDesk] = useState({ k: 1, h: 700 });
+  useEffect(() => {
+    const el = deskRef.current; if (!el) return;
+    const fit = () => setDesk({ k: Math.min(1, el.clientWidth / 1400), h: el.clientHeight });
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
+  }, [device]);
   const [msg, setMsg] = useState('');
   const sections = page?.sections || [];
   const dirty = JSON.stringify(sections) !== JSON.stringify(page?.published?.sections || []);
@@ -140,8 +147,9 @@ export default function Sections({ pageId }) {
             <button className={device === 'pc' ? 'on' : ''} onClick={() => setDevice('pc')}><Monitor size={14} style={{ verticalAlign: -2 }} /> Computador</button>
             <a className="btn" href={'#/tienda' + (page.slug ? '/p/' + page.slug : '')} target="_blank" rel="noreferrer" style={{ height: 30, marginLeft: 6 }}><ExternalLink size={14} /> Ver en vivo</a>
           </div>
-          <div className={device === 'telefono' ? 'ios-phone' : 'ios-desk'}>
-            <iframe key={frameKey} title="Vista previa de la página" src={location.pathname + location.search + previewPath} />
+          <div className={device === 'telefono' ? 'ios-phone' : 'ios-desk'} ref={device === 'telefono' ? undefined : deskRef}>
+            <iframe key={frameKey} title="Vista previa de la página" src={location.pathname + location.search + previewPath}
+              style={device === 'telefono' ? undefined : { width: 1400, height: desk.h / desk.k, transform: `scale(${desk.k})`, transformOrigin: '0 0' }} />
           </div>
         </div>
       </div>

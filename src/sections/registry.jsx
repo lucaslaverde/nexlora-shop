@@ -18,6 +18,7 @@ export const EditCtx = createContext({ editing: false, onEdit: () => {} });
 export const ShopCtx = createContext({ add: () => {}, count: 0, open: () => {} });
 
 const SecCtx = createContext(null);
+export const useSectionId = () => useContext(SecCtx)?.id;
 
 // Texto editable en línea: <T k="title" as="h2" /> o con path para listas.
 export function T({ k, path, as: Tag = 'span', className, placeholder, ...rest }) {
@@ -189,7 +190,7 @@ function Featured({ s }) {
   return (
     <div className="sf-wrap">
       <div className="sf-head"><T k="title" as="h2" className="sf-h2" /><T k="subtitle" as="p" className="sf-muted" /></div>
-      <div className="sf-grid" style={{ '--cols': s.columns || 4 }}>
+      <div className={'sf-grid' + (Number(s.mobileColumns) === 1 ? ' m1' : '')} style={{ '--cols': s.columns || 4 }}>
         {list.map(p => <ProductCard key={p.id} p={p} />)}
         {!list.length && <p className="sf-muted">No hay productos activos en esta colección.</p>}
       </div>
@@ -592,7 +593,7 @@ export const SECTIONS = {
   },
   featured: {
     name: 'Productos destacados', cat: 'Productos', C: Featured,
-    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'collection', label: 'Colección', type: 'collection' }, { key: 'count', label: 'Cantidad', type: 'range', min: 1, max: 12 }, { key: 'columns', label: 'Columnas', type: 'range', min: 2, max: 5 }, { key: 'button', label: 'Botón debajo (ej. «Ver más»)', type: 'text' }, { key: 'link', label: 'Enlace del botón (vacío = la colección)', type: 'link' }],
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'collection', label: 'Colección', type: 'collection' }, { key: 'count', label: 'Cantidad', type: 'range', min: 1, max: 12 }, { key: 'columns', label: 'Columnas', type: 'range', min: 2, max: 5 }, { key: 'mobileColumns', label: 'Columnas en celular', type: 'select', options: ['2', '1'] }, { key: 'button', label: 'Botón debajo (ej. «Ver más»)', type: 'text' }, { key: 'link', label: 'Enlace del botón (vacío = la colección)', type: 'link' }],
     defaults: { title: 'Productos destacados', subtitle: '', collection: 'todas', count: 4, columns: 4, button: '' },
   },
   'image-text': {

@@ -32,6 +32,14 @@ export default function Editor({ pageId }) {
   const past = useRef([]); const future = useRef([]); const lastKey = useRef({ k: null, t: 0 });
   const [, force] = useState(0);
   const canvasRef = useRef(null);
+  // En «escritorio» la tienda se arma a 1400 px (como un PC real) y se reduce para caber en el lienzo:
+  // así las columnas y los banners se ven igual que en la tienda y nada queda montado.
+  const [zoomK, setZoomK] = useState(1);
+  useEffect(() => {
+    const el = canvasRef.current; if (!el) return;
+    const fit = () => setZoomK(Math.min(1, el.clientWidth / 1400));
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
+  }, [device]);
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2200); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { past.current = []; future.current = []; setSel(null); }, [pageId]);
@@ -169,7 +177,7 @@ export default function Editor({ pageId }) {
             onClickCapture={e => { const a = e.target.closest('a'); if (a) e.preventDefault(); }}>
             <EditCtx.Provider value={editCtx}>
               <ShopCtx.Provider value={shopCtx}>
-                <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={themeVars(state.theme)} {...themeAttrs(state.theme)}>
+                <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={{ ...themeVars(state.theme), ...(device === 'escritorio' && zoomK < 1 ? { width: 1400, zoom: zoomK } : {}) }} {...themeAttrs(state.theme)}>
                   {sections.map((s, i) => (
                     <div key={s.id} data-ed={s.id} className={'ed-sec' + (sel === s.id ? ' sel' : '') + (s.hidden ? ' is-hidden' : '')} onClick={e => { e.stopPropagation(); select(s.id); }}>
                       <div className="ed-sec-tag">{SECTIONS[s.type]?.name}{s.hidden && ' (oculta)'}{s.ab?.enabled && ` · A/B: editando ${(abEdit[s.id] || 'a').toUpperCase()}`}

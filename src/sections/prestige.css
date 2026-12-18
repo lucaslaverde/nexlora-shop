@@ -139,3 +139,28 @@
   .pz-nav, .pz-icons-r .pz-hide-m { display: none; }
   .pz-footer-in { grid-template-columns: 1fr; gap: 28px; }
 }
+
+@media (max-width: 699px) { .sf-grid.m1 { grid-template-columns: 1fr; } }
+
+.pz-note-slide { margin: 0; text-align: center; padding: 12px; }
+/* Bloques de texto (Quiénes somos). */
+.pz-tb, .pz-fg, .pz-nb { max-width: 860px; text-align: center; }
+.pz-tb.div, .pz-fg.div { padding-bottom: 40px; border-bottom: 1px solid rgba(0,0,0,.12); }
+.pz-tb-e { margin: 0 0 10px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
+.pz-tb-t { margin: 0 0 18px; font-size: 22px; font-weight: 500; letter-spacing: 0; text-transform: none; line-height: 1.35; }
+.pz-tb.big .pz-tb-t { font-size: clamp(24px, 2.6vw, 32px); max-width: 620px; margin-left: auto; margin-right: auto; }
+.pz-tb-s { margin: 0 0 12px; font-weight: 600; font-size: 15px; }
+.pz-tb-p { margin: 0; white-space: pre-line; font-size: 13.5px; line-height: 1.75; color: var(--sf-muted); }
+.pz-fg-g { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 0 44px; text-align: center; }
+.pz-fg-g > div { border-top: 1px solid rgba(0,0,0,.12); padding: 18px 8px 22px; }
+.pz-fg-g h3 { margin: 0 0 8px; font-size: 15px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.pz-fg-g p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--sf-muted); }
+.pz-nb { background: #f3f3f3; padding: 40px 30px; }
+.pz-nb form { display: flex; gap: 10px; max-width: 460px; margin: 18px auto 0; }
+.pz-nb input { flex: 1; border: 1px solid rgba(0,0,0,.18); padding: 12px; font: inherit; font-size: 13px; background: #fff; }
+@media (max-width: 699px) { .pz-fg-g { grid-template-columns: 1fr; } .pz-nb form { flex-direction: column; } }
+
+.sf-wrap.pz-tb, .sf-wrap.pz-fg, .sf-wrap.pz-nb { max-width: 860px; margin-left: auto; margin-right: auto; }
+.sf .pz-fg-g h3, .sf .pz-tb-t { text-transform: none; letter-spacing: 0; font-family: inherit; }
+.sf .pz-tb-t { font-weight: 500; }
+.sf .pz-fg-g h3 { text-transform: none !important; letter-spacing: 0 !important; }

@@ -4,7 +4,7 @@ import React, { useContext, useEffect, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { publishedPosts } from '../blog.js';
 import { PostCard } from '../storefront/Blog.jsx';
-import { T, Img, Btn, ShopCtx, EditCtx } from './registry.jsx';
+import { T, Img, Btn, ShopCtx, EditCtx, useSectionId } from './registry.jsx';
 import { totalStock, hasVariants } from '../commerce/pricing.js';
 import { adventHidesSlideshow } from './prestige.jsx';
 
@@ -16,14 +16,19 @@ function Slideshow({ s }) {
   const [i, setI] = useState(0);
   const { editing } = useContext(EditCtx);
   // Mientras haya un calendario de adviento activo en la portada, el carrusel se esconde (como en Shopify).
-  const hidden = !editing && adventHidesSlideshow(state, server);
+  // Solo el carrusel de la portada se esconde durante el calendario (no el de otras páginas).
+  const secId = useSectionId();
+  const onHome = !!state.pages?.find(p => p.kind === 'inicio')?.sections?.some(x => x.id === secId);
+  const blocked = onHome && adventHidesSlideshow(state, server);
   useEffect(() => {
     if (editing || items.length < 2 || !(s.seconds > 0)) return;
     const t = setInterval(() => setI(x => (x + 1) % items.length), s.seconds * 1000);
     return () => clearInterval(t);
   }, [items.length, s.seconds, editing]);
   const h = { bajo: '48vh', medio: '64vh', alto: '82vh' }[s.height] || '64vh';
-  if (!items.length || hidden) return null;
+  if (!items.length || (blocked && !editing)) return null;
+  // En el editor no se monta encima del calendario: solo avisa que está escondido (igual que en la tienda).
+  if (blocked) return <div className="pz-note pz-note-slide">Carrusel de banners escondido mientras el calendario de adviento esté activo. Aparece solo cuando termine (o apaga «Esconder el carrusel» en el calendario).</div>;
   // Alto «automatico»: la foto manda (banners diseñados con el texto adentro, como en Shopify).
   const auto = s.height === 'automatico';
   const pic = it => <picture>{it.mobileImage && <source media="(max-width: 699px)" srcSet={it.mobileImage} />}<img src={it.image} alt={it.title || ''} /></picture>;

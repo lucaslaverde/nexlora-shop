@@ -4,10 +4,11 @@
 // Ojo: el inventario es provisional (la tienda pública solo dice disponible/agotado) y no hay
 // pedidos ni clientes inventados.
 import { uid } from '../seed.js';
-import { pkProducts, pkCollections, pkAbout } from './popkids-catalog.js';
+import { pkProducts, pkCollections } from './popkids-catalog.js';
+import { pkAboutPage as AB } from './popkids-about.js';
 import { PRESTIGE_TEMPLATE, PRESET_TEMPLATES } from '../storefront/productTemplates.js';
 
-export const POPKIDS_VERSION = 'popkids-real-2';
+export const POPKIDS_VERSION = 'popkids-real-3';
 const CDN = 'https://popkids.com.co/cdn/shop/files/';
 const s = (type, settings) => ({ id: uid('s'), type, hidden: false, settings });
 
@@ -20,7 +21,7 @@ export const POPKIDS_THEME = {
   radius: 0, width: 1360, buttonStyle: 'relleno', buttonShape: 'recto', buttonCase: 'mayusculas',
   cardStyle: 'plano', imageRatio: 'vertical', imageFit: 'contener', cardHover: 'segunda-foto', cardAlign: 'centro', quickAdd: false, showVendor: false,
   headerLayout: 'logo-izquierda', headerStyle: 'fondo', density: 'amplio', glass: false, schemes: null,
-  customCss: '.sf-card-alt{object-fit:contain;background:#fff}.sf-card-img{background:#fff}.sf-card .sf-btn,.sf-card .sf-var-hint,.sf-card .sf-stock-hint,.sf-card .sf-badge{display:none}.sf-card-sw{justify-content:center}.sec-featured .sf-head{text-align:center}.sec-featured .sf-head .sf-h2{font-weight:400}.sf-card-title{text-transform:uppercase;letter-spacing:.14em;font-size:11px}.sf-price{font-size:11px;letter-spacing:.1em}.sf-btn{letter-spacing:.18em;font-size:12px;font-weight:400}.sf-nav a{text-transform:uppercase;letter-spacing:.16em;font-size:11px}',
+  customCss: '.sf-card-alt{object-fit:contain;background:#fff}.sf-card-img{background:#fff}.sf-card .sf-btn,.sf-card .sf-var-hint,.sf-card .sf-stock-hint,.sf-card .sf-badge{display:none}.sf-card-sw{justify-content:center}.sec-featured .sf-head{text-align:center}.sec-featured .sf-head .sf-h2{font-weight:400}.sec-faq .sf-h2{text-transform:none;letter-spacing:0;font-size:22px;font-weight:500}.sec-faq summary{justify-content:center}.sf-card-title{text-transform:uppercase;letter-spacing:.14em;font-size:11px}.sf-price{font-size:11px;letter-spacing:.1em}.sf-btn{letter-spacing:.18em;font-size:12px;font-weight:400}.sf-nav a{text-transform:uppercase;letter-spacing:.16em;font-size:11px}',
 };
 
 
@@ -93,7 +94,18 @@ export function popkidsState(base) {
       steps: 'Abre el regalo del día: Cada día se destapa un regalo nuevo. Solo se puede abrir el de hoy.\nDescubre la prenda: Adentro hay una prenda POP con un descuento especial solo por ese día.\nUsa tu código al pagar: Al pagar, escribe el código del regalo en la casilla «Código de descuento» y toca «Aplicar». Vale solo ese día.',
       terms: 'Cada regalo es válido solo el día indicado, de 00:00 a 23:59 (hora de Colombia), en las prendas seleccionadas y hasta agotar existencias. Un código por compra; no se acumula con otros descuentos ni códigos.' }),
       s('icon-row', { items: [{ icon: 'envio', text: 'Envíos gratis a nivel nacional' }, { icon: 'escudo', text: 'Compra con tranquilidad' }, { icon: 'candado', text: 'Pagos 100% seguros y sistema de crédito' }], _bg: '#f7f7f7' }), footer()], { title: 'Calendario de adviento — POP KIDS', description: '20 días de regalos POP.' }),
-    page('pg-quienes', 'Quiénes somos', 'quienes-somos', [...header(), s('rich-text', { title: 'Quiénes somos', text: pkAbout || 'Movimiento, color y comodidad para cada aventura.', align: 'izquierda' }), footer()], { title: 'Quiénes somos — POP KIDS', description: 'Ropa deportiva colombiana para niños y niñas.' }),
+    page('pg-quienes', 'Quiénes somos', 'quienes-somos', [...header(),
+      s('slideshow', { seconds: 0, height: 'automatico', align: 'centro', overlay: 0, items: [{ title: 'Quiénes somos', eyebrow: '', text: '', button: '', link: '', image: CDN + 'QUIENES-SOMOS-BANNER.png?v=1781579371&width=2000', mobileImage: CDN + 'QUIENES-SOMOS-BANNER.png?v=1781579371&width=900' }] }),
+      s('text-block', { eyebrow: 'POP KIDS', title: 'Movimiento, color y comodidad para cada aventura.', subtitle: '', text: AB.intro, big: true, divider: false, _pt: 60, _pb: 20 }),
+      s('text-block', { eyebrow: '', title: '¿Quiénes somos?', subtitle: 'Nuestro viaje comenzó con una visión sencilla:', text: AB.qs, divider: true }),
+      s('feature-grid', { title: '¿Por qué elegirnos?', columns: 2, divider: true, items: AB.por }),
+      s('text-block', { eyebrow: '', title: 'Juntos creamos', subtitle: 'Diseñadas por nosotros. Confeccionadas por expertos.', text: AB.juntos, divider: true }),
+      s('text-block', { eyebrow: '', title: 'Nuestro movimiento', subtitle: '', text: AB.mov, divider: true }),
+      s('feature-grid', { title: 'Nuestra tecnología', columns: 2, divider: true, items: AB.tec }),
+      s('newsletter-box', { title: 'Suscríbete a nuestro boletín', text: AB.nb }),
+      s('faq', { title: 'Preguntas frecuentes', items: AB.faq }),
+      s('icon-row', { items: [{ icon: 'envio', text: 'Envíos gratis a nivel nacional' }, { icon: 'escudo', text: 'Compra con tranquilidad' }, { icon: 'candado', text: 'Pagos 100% seguros y sistema de crédito' }] }),
+      footer()], { title: 'Quiénes somos — POP KIDS', description: 'Ropa deportiva colombiana para niños y niñas.' }),
     page('pg-contacto', 'Contáctanos', 'contacto', [...header(), s('contact', { title: 'Contáctanos', text: 'Escríbenos por WhatsApp al +57 301 1176650 o al correo Help@popkids.com.co.', address: '', hours: '', email: 'Help@popkids.com.co', map: '', showMap: false }), footer()], { title: 'Contacto — POP KIDS', description: '' }),
   ];
   return st;

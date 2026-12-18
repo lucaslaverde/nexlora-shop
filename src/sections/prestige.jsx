@@ -202,6 +202,34 @@ function IconRow({ s }) {
   );
 }
 
+// Bloque de texto centrado (antetítulo, título, subtítulo y párrafos) con línea de separación.
+function TextBlock({ s }) {
+  return (
+    <div className={'sf-wrap pz-tb' + (s.divider ? ' div' : '') + (s.big ? ' big' : '')}>
+      <T k="eyebrow" as="p" className="pz-tb-e" /><T k="title" as={s.big ? 'h1' : 'h2'} className="pz-tb-t" /><T k="subtitle" as="p" className="pz-tb-s" /><T k="text" as="p" className="pz-tb-p" />
+    </div>
+  );
+}
+// Cuadrícula de puntos (título + texto) con líneas arriba, como «¿Por qué elegirnos?».
+function FeatureGrid({ s }) {
+  return (
+    <div className={'sf-wrap pz-fg' + (s.divider ? ' div' : '')} style={{ '--cols': s.columns || 2 }}>
+      <T k="title" as="h2" className="pz-tb-t" />
+      <div className="pz-fg-g">{(s.items || []).map((it, k) => <div key={k}><T path={['items', k, 'title']} as="h3" /><T path={['items', k, 'text']} as="p" /></div>)}</div>
+    </div>
+  );
+}
+// Boletín en recuadro gris.
+function NewsletterBox() {
+  const [done, setDone] = useState(false);
+  return (
+    <div className="sf-wrap pz-nb">
+      <T k="title" as="h2" className="pz-tb-t" /><T k="text" as="p" className="pz-tb-p" />
+      {done ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : <form onSubmit={e => { e.preventDefault(); setDone(true); }}><input type="email" required placeholder="Correo electrónico" aria-label="Correo electrónico" /><button className="sf-btn">Suscribirse</button></form>}
+    </div>
+  );
+}
+
 const items = (sub, blank) => ({ key: 'items', label: 'Elementos', type: 'items', sub, blank });
 export const PRESTIGE_SECTIONS = {
   advent: {
@@ -233,6 +261,21 @@ export const PRESTIGE_SECTIONS = {
     name: 'Video o foto con texto', cat: 'Contenido', C: MediaText,
     fields: [{ key: 'video', label: 'Video (enlace .mp4)', type: 'text' }, { key: 'image', label: 'Foto (o portada del video)', type: 'image' }, { key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }, { key: 'button', label: 'Botón', type: 'text' }, { key: 'link', label: 'Enlace', type: 'link' }, { key: 'side', label: 'Video o foto a la', type: 'select', options: ['izquierda', 'derecha'] }],
     defaults: { video: '', image: '', title: 'Nuestra historia', text: 'Cuéntala aquí.', button: '', link: '', side: 'izquierda' },
+  },
+  'text-block': {
+    name: 'Bloque de texto centrado', cat: 'Contenido', C: TextBlock, pad: [36, 36],
+    fields: [{ key: 'eyebrow', label: 'Antetítulo', type: 'text' }, { key: 'title', label: 'Título', type: 'text' }, { key: 'subtitle', label: 'Subtítulo', type: 'text' }, { key: 'text', label: 'Texto (deja una línea en blanco entre párrafos)', type: 'textarea' }, { key: 'big', label: 'Título grande', type: 'toggle' }, { key: 'divider', label: 'Línea debajo', type: 'toggle' }],
+    defaults: { eyebrow: '', title: 'Título', subtitle: '', text: 'Escribe aquí.', big: false, divider: true },
+  },
+  'feature-grid': {
+    name: 'Cuadrícula de puntos (2 columnas)', cat: 'Contenido', C: FeatureGrid, pad: [36, 36],
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'columns', label: 'Columnas', type: 'range', min: 1, max: 4 }, { key: 'divider', label: 'Línea debajo', type: 'toggle' }, items([{ key: 'title', label: 'Título' }, { key: 'text', label: 'Texto', type: 'textarea' }], { title: 'Punto', text: 'Descripción.' })],
+    defaults: { title: '¿Por qué elegirnos?', columns: 2, divider: true, items: [] },
+  },
+  'newsletter-box': {
+    name: 'Boletín en recuadro', cat: 'Marketing', C: NewsletterBox, pad: [36, 36],
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }],
+    defaults: { title: 'Suscríbete a nuestro boletín', text: 'Recibe ofertas y novedades en tu correo.' },
   },
   'icon-row': {
     name: 'Íconos con texto (línea)', cat: 'Confianza', C: IconRow, pad: [40, 40],

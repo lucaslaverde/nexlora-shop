@@ -144,7 +144,7 @@ export default function Storefront({ path, preview }) {
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <SocialProof />}
         {live && <CookieBar />}
-        {!live && <div className="sf-preview-bar">{preview ? 'Vista previa del borrador' : 'Tienda en vivo'} <a href="#/">Volver al panel</a></div>}
+        {!live && window.self === window.top && <div className="sf-preview-bar">{preview ? 'Vista previa del borrador' : 'Tienda en vivo'} <a href="#/">Volver al panel</a></div>}
       </div>
     </ShopCtx.Provider>
   );
