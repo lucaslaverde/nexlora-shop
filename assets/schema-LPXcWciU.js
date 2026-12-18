@@ -913,7 +913,7 @@ end $$;
 -- luego timestamp y luego el secreto. Devuelve ok=true también cuando se ignora (Wompi no reintenta).
 create or replace function public.wompi_event(p_slug text, p_body jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
-declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; st text; cents bigint; nm text;
+declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; prev_ts bigint; ts bigint; st text; cents bigint; nm text;
 begin
   select * into s from public.shops where slug = lower(coalesce(p_slug, ''));
   if s.id is null then return jsonb_build_object('ok', false, 'why', 'tienda'); end if;
@@ -938,10 +938,16 @@ begin
   if coalesce(tx->>'currency', '') <> 'COP' or coalesce(tx->>'id', '') = '' then return jsonb_build_object('ok', false, 'why', 'transacción'); end if;
   st := upper(coalesce(tx->>'status', ''));
   cents := coalesce((tx->>'amount_in_cents')::bigint, 0);
-  select y.status into prev from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id';
+  ts := coalesce(nullif(p_body->>'timestamp', '')::bigint, 0);
+  select y.status, coalesce((y.data->>'ts')::bigint, 0) into prev, prev_ts from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id' for update;
+  -- Wompi reintenta hasta 24 h después: un aviso viejo (o repetido) no puede deshacer uno más nuevo,
+  -- y anulado, rechazado y error son finales (un pago anulado no vuelve a quedar aprobado).
+  if prev is not null and (ts <= prev_ts or prev in ('VOIDED', 'DECLINED', 'ERROR')) then
+    return jsonb_build_object('ok', true, 'ignored', true, 'why', 'aviso viejo o pago ya cerrado', 'status', prev);
+  end if;
   insert into public.payments (shop_id, tx_id, order_id, reference, status, amount_in_cents, method, env, data)
     values (s.id, tx->>'id', oid, tx->>'reference', st, cents, coalesce(tx->>'payment_method_type', ''), p_body->>'environment',
-      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at'))
+      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at', 'ts', ts))
     on conflict (shop_id, tx_id) do update set status = excluded.status, amount_in_cents = excluded.amount_in_cents, method = excluded.method,
       data = excluded.data, updated_at = now();
   -- Al panel solo llega lo que cambia la plata: un pago aprobado o un aprobado que luego se anuló.
@@ -975,4 +981,59 @@ revoke execute on function public.nx_mail(uuid, text, text, text, text), public.
 revoke execute on function public.submit_pqr(text, jsonb), public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) from public, anon;
 grant execute on function public.submit_pqr(text, jsonb) to anon, authenticated;
 grant execute on function public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) to authenticated;
+
+
+-- ---------- Respaldo diario ----------
+-- El plan gratis de Supabase no guarda copias descargables. Cada madrugada (3:15 a. m. de Colombia)
+-- se guarda una foto de cada tienda: panel, página pública, inventario, códigos, pedidos y bandeja, y pagos.
+-- Las claves secretas (shop_secrets) NO se copian. Se guardan 14 días. Nadie desde la tienda ni desde el
+-- panel puede leer esta tabla: solo el dueño del proyecto con el SQL de Supabase.
+-- Para restaurar el panel de una tienda (ejemplo, en el editor SQL de Supabase):
+--   update public.shop_admin a set data = b.admin, version = a.version + 1
+--   from public.shop_backups b where b.id = <id> and a.shop_id = b.shop_id;
+create table if not exists public.shop_backups (
+  id bigint generated always as identity primary key,
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  taken_at timestamptz not null default now(),
+  shop jsonb, admin jsonb, admin_version int, public_doc jsonb,
+  inventory jsonb, codes jsonb, records jsonb, payments jsonb,
+  counts jsonb
+);
+create index if not exists shop_backups_shop_at on public.shop_backups (shop_id, taken_at desc);
+alter table public.shop_backups enable row level security;
+revoke all on public.shop_backups from public, anon, authenticated;
+
+create or replace function public.nx_backup(p_keep_days int default 14) returns int
+language plpgsql security definer set search_path = public as $$
+declare s public.shops; n int := 0;
+begin
+  for s in select * from public.shops loop
+    insert into public.shop_backups (shop_id, shop, admin, admin_version, public_doc, inventory, codes, records, payments, counts)
+    select s.id, to_jsonb(s),
+      (select a.data from public.shop_admin a where a.shop_id = s.id),
+      (select a.version from public.shop_admin a where a.shop_id = s.id),
+      (select to_jsonb(p) - 'shop_id' from public.shop_public p where p.shop_id = s.id),
+      coalesce((select jsonb_agg(to_jsonb(i) - 'shop_id') from public.inventory i where i.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(c) - 'shop_id') from public.codes c where c.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(r) - 'shop_id') from public.records r where r.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(y) - 'shop_id') from public.payments y where y.shop_id = s.id), '[]'),
+      jsonb_build_object(
+        'orders', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'orders'),
+        'inbox', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'inbox'),
+        'payments', (select count(*) from public.payments y where y.shop_id = s.id));
+    n := n + 1;
+  end loop;
+  delete from public.shop_backups where taken_at < now() - make_interval(days => greatest(p_keep_days, 1));
+  return n;
+end $$;
+revoke execute on function public.nx_backup(int) from public, anon, authenticated;
+
+-- Programarlo con pg_cron si el proyecto lo tiene (Supabase sí; las pruebas locales no).
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.unschedule(jobid) from cron.job where jobname = 'nx-backup-diario';
+    perform cron.schedule('nx-backup-diario', '15 8 * * *', 'select public.nx_backup(14)');
+  end if;
+end $$;
 `;export{e as default};
