@@ -6,7 +6,8 @@ import { ChevronRight, ChevronLeft, ChevronUp, ChevronDown, Eye, EyeOff, Plus, T
 import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS } from '../sections/registry.jsx';
 import { newSection } from './OnlineStore.jsx';
-import { FieldInput, ItemsField } from '../editor/Editor.jsx';
+import { FieldInput, ItemsField, OffBtn } from '../editor/Editor.jsx';
+import { canHide } from '../sections/registry.jsx';
 import { scanCode } from '../community/code.jsx';
 import { uid } from '../seed.js';
 
@@ -178,8 +179,8 @@ function SectionDetail({ s, back, setSec, ops }) {
       {simple.length > 0 && <><div className="ios-group-h">Contenido</div>
         <div className="ios-list">
           {simple.map(f => (
-            <label key={f.key} className={'ios-field' + (f.type === 'toggle' ? ' inline' : '')}>
-              <span>{f.label}</span>
+            <label key={f.key} className={'ios-field' + (f.type === 'toggle' ? ' inline' : '') + ((s.settings._off || []).includes(f.key) ? ' is-off' : '')}>
+              <span>{f.label}{canHide(f) && <OffBtn off={(s.settings._off || []).includes(f.key)} label={f.label} onClick={() => { const o = s.settings._off || []; set('_off', o.includes(f.key) ? o.filter(x => x !== f.key) : [...o, f.key]); }} />}</span>
               <FieldInput f={f} value={s.settings[f.key]} onChange={v => set(f.key, v)} />
             </label>
           ))}

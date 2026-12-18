@@ -104,7 +104,7 @@ function AdventCalendar({ s }) {
         <T k="eyebrow" as="p" className="pz-eyebrow" />
         <T k="title" as="h1" className="pz-h" />
         <T k="text" as="p" className="pz-p" />
-        {n ? <><button className="sf-btn" onClick={() => setOpen(true)}>{s.button || 'Abrir el regalo de hoy'}</button><p className="pz-today">Hoy se abre el regalo {n} de {total}</p></> : <p className="pz-today">{dayDiff(hoy, s.start || hoy) < 0 ? 'El calendario empieza pronto' : 'El calendario terminó. ¡Gracias por jugar!'}</p>}
+        {n ? <>{!(s._off || []).includes('button') && <button className="sf-btn" onClick={() => setOpen(true)}>{s.button || 'Abrir el regalo de hoy'}</button>}<p className="pz-today">Hoy se abre el regalo {n} de {total}</p></> : <p className="pz-today">{dayDiff(hoy, s.start || hoy) < 0 ? 'El calendario empieza pronto' : 'El calendario terminó. ¡Gracias por jugar!'}</p>}
       </div>
       {open && curP && (
         <div className="pz-reveal" role="dialog" aria-label="Regalo de hoy">

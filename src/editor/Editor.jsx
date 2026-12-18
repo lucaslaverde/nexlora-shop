@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, GripVertical, EyeOff, Copy, Trash2, ChevronUp, ChevronDown, Layers, Palette, History, Sparkles, X, Search, Settings2, Check, Maximize2, Clock, ShieldCheck } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
-import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, themeAttrs, sectionSettings } from '../sections/registry.jsx';
+import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, themeAttrs, sectionSettings, canHide } from '../sections/registry.jsx';
 import ThemePanel from './ThemePanel.jsx';
 import { storeImage } from '../admin/media.js';
 import { useThemeFonts } from '../theme/fonts.js';
@@ -23,6 +23,7 @@ export default function Editor({ pageId }) {
   useThemeFonts(state.theme);
   const page = state.pages.find(p => p.id === pageId);
   const [sel, setSel] = useState(null);
+  const [focusItem, setFocusItem] = useState(null);
   const [device, setDevice] = useState('escritorio');
   const [left, setLeft] = useState('secciones');
   const [adding, setAdding] = useState(null); // índice donde insertar
@@ -163,7 +164,8 @@ export default function Editor({ pageId }) {
             {[['secciones', Layers, 'Secciones'], ['tema', Palette, 'Tema'], ['revision', ShieldCheck, 'Revisión'], ['historial', History, 'Versiones'], ['ia', Sparkles, 'IA']].map(([k, I, l]) => <button key={k} className={left === k ? 'on' : ''} onClick={() => setLeft(k)} title={l}><I size={17} /><span>{l}</span></button>)}
           </div>
           <div className="ed-left-body">
-            {left === 'secciones' && <SectionList sections={sections} sel={sel} onSelect={id => { select(id); scrollTo(id); }} ops={ops} onAdd={() => setAdding(endIndex)} />}
+            {left === 'secciones' && <SectionList sections={sections} sel={sel} onSelect={id => { select(id); scrollTo(id); }} ops={ops} onAdd={() => setAdding(endIndex)}
+              onSet={(id, key, v) => updateSetting(id, [key], v)} onItem={(id, key, i) => { setFocusItem({ id, key, i, t: Date.now() }); select(id); scrollTo(id); }} />}
             {left === 'tema' && <ThemePanel />}
             {left === 'revision' && <AuditPanel page={page} onSelect={id => { select(id); scrollTo(id); }} />}
             {left === 'historial' && <Versions page={page} restore={v => { commit(structuredClone(v.sections)); setToast('Versión cargada en el borrador. Publica para aplicarla.'); }} />}
@@ -203,7 +205,7 @@ export default function Editor({ pageId }) {
 
         <aside className={'ed-right' + (mobilePanel === 'der' ? ' show' : '')}>
           {selected ? <Inspector key={selected.id} s={selected} variant={abEdit[selected.id] || 'a'} setVariant={v => setAbEdit({ ...abEdit, [selected.id]: v })}
-              onChange={(path, v) => updateSetting(selected.id, path, v)} setSection={fn => setSection(selected.id, fn)} ops={ops} close={() => setSel(null)} />
+              focus={focusItem?.id === selected.id ? focusItem : null} onChange={(path, v) => updateSetting(selected.id, path, v)} setSection={fn => setSection(selected.id, fn)} ops={ops} close={() => setSel(null)} />
             : <PageSettings page={page} />}
         </aside>
       </div>
@@ -220,17 +222,37 @@ export default function Editor({ pageId }) {
   );
 }
 
-function SectionList({ sections, sel, onSelect, ops, onAdd }) {
+const HEAD_TYPES = ['announcement', 'header'];
+const blockField = s => SECTIONS[s.type]?.fields?.find(f => f.type === 'items');
+const blockName = (f, it, i) => String(it?.[f.sub[0].key] || it?.title || it?.text || '').slice(0, 30) || `${f.label.replace(/s$/, '')} ${i + 1}`;
+
+export function OffBtn({ off, onClick, label }) {
+  return <button type="button" className={'off-btn' + (off ? ' is-off' : '')} title={(off ? 'Mostrar ' : 'Esconder ') + (label || '')} aria-label={(off ? 'Mostrar ' : 'Esconder ') + (label || '')}
+    onClick={e => { e.preventDefault(); e.stopPropagation(); onClick(); }}>{off ? <EyeOff size={13} /> : <Eye size={13} />}</button>;
+}
+const toggleIn = (arr = [], k) => arr.includes(k) ? arr.filter(x => x !== k) : [...arr, k];
+
+function SectionList({ sections, sel, onSelect, ops, onAdd, onSet, onItem }) {
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null);
+  const [open, setOpen] = useState({});
+  // Grupos como Shopify: encabezado (al inicio), plantilla y pie de página (al final).
+  let h = 0; while (h < sections.length && HEAD_TYPES.includes(sections[h].type)) h++;
+  let f = sections.length; while (f > h && sections[f - 1].type === 'footer') f--;
+  const group = i => i === 0 && h > 0 ? 'Grupo de encabezado' : i === h && f > h ? 'Plantilla' : i === f && f < sections.length ? 'Grupo de pie de página' : null;
   return (
     <div className="sec-list">
-      {sections.map((s, i) => (
-        <div key={s.id}
+      {sections.map((s, i) => {
+        const bf = blockField(s);
+        const items = bf ? s.settings[bf.key] || [] : [];
+        return <React.Fragment key={s.id}>
+        {group(i) && <div className="sec-group">{group(i)}</div>}
+        <div
           className={'sec-row' + (sel === s.id ? ' on' : '') + (s.hidden ? ' off' : '') + (over === i ? ' over' : '')}
           draggable onDragStart={() => setDrag(i)} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(null)}
           onDrop={() => { if (drag != null) ops.moveTo(drag, i); setDrag(null); setOver(null); }} onDragEnd={() => { setDrag(null); setOver(null); }}
           onClick={() => onSelect(s.id)}>
+          {bf ? <button type="button" className={'sec-chev' + (open[s.id] ? ' on' : '')} title="Ver bloques" onClick={e => { e.stopPropagation(); setOpen({ ...open, [s.id]: !open[s.id] }); }}><ChevronDown size={14} /></button> : <span className="sec-chev" />}
           <GripVertical size={15} className="grip" />
           <span className="sec-name">{SECTIONS[s.type]?.name || s.type}</span>
           <span className="sec-acts" onClick={e => e.stopPropagation()}>
@@ -239,7 +261,18 @@ function SectionList({ sections, sel, onSelect, ops, onAdd }) {
             <button onClick={() => ops.del(s.id)} title="Eliminar"><Trash2 size={14} /></button>
           </span>
         </div>
-      ))}
+        {bf && open[s.id] && <div className="sec-blocks">
+          {items.map((it, j) => (
+            <div key={j} className={'blk-row' + (it?.hidden ? ' off' : '')} onClick={() => onItem(s.id, bf.key, j)}>
+              {it?.image ? <img src={it.image} alt="" /> : <span className="blk-dot" />}
+              <span className="sec-name">{blockName(bf, it, j)}</span>
+              <OffBtn off={it?.hidden} label="bloque" onClick={() => onSet(s.id, bf.key, items.map((x, k) => k === j ? { ...x, hidden: !x.hidden } : x))} />
+            </div>
+          ))}
+          <button type="button" className="blk-add" onClick={() => { onSet(s.id, bf.key, [...items, structuredClone(bf.blank)]); onItem(s.id, bf.key, items.length); }}><Plus size={13} />Agregar bloque</button>
+        </div>}
+        </React.Fragment>;
+      })}
       <button className="btn add-sec" onClick={onAdd}><Plus size={16} />Agregar sección</button>
       <p className="muted sm pad">Arrastra para reordenar. Las secciones ocultas no salen en la tienda.</p>
     </div>
@@ -327,19 +360,20 @@ export function FieldInput({ f, value, onChange }) {
   }
 }
 
-export function ItemsField({ f, items = [], onChange }) {
-  const [open, setOpen] = useState(0);
+export function ItemsField({ f, items = [], onChange, focus }) {
+  const [open, setOpen] = useState(focus?.i ?? 0);
+  useEffect(() => { if (focus) setOpen(focus.i); }, [focus?.t]);
   const set = (i, k, v) => onChange(items.map((it, j) => j === i ? { ...it, [k]: v } : it));
   const mv = (i, d) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
   return (
     <div className="items">
       {items.map((it, i) => (
-        <div key={i} className={'item' + (open === i ? ' open' : '')}>
+        <div key={i} className={'item' + (open === i ? ' open' : '') + (it?.hidden ? ' off' : '')}>
           <div className="item-h" onClick={() => setOpen(open === i ? -1 : i)}>
             <span>{it[f.sub[0].key]?.toString().slice(0, 28) || `Elemento ${i + 1}`}</span>
-            <span className="row" onClick={e => e.stopPropagation()}><button onClick={() => mv(i, -1)}><ChevronUp size={14} /></button><button onClick={() => mv(i, 1)}><ChevronDown size={14} /></button><button onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={14} /></button></span>
+            <span className="row" onClick={e => e.stopPropagation()}><OffBtn off={it?.hidden} label="bloque" onClick={() => set(i, 'hidden', !it?.hidden)} /><button onClick={() => mv(i, -1)}><ChevronUp size={14} /></button><button onClick={() => mv(i, 1)}><ChevronDown size={14} /></button><button onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={14} /></button></span>
           </div>
-          {open === i && <div className="item-b">{f.sub.map(sf => <label key={sf.key} className="field"><span>{sf.label}</span><FieldInput f={sf.fromItems ? { ...sf, options: [...new Set(items.map(x => x[sf.key]).filter(Boolean))] } : sf} value={it[sf.key]} onChange={v => set(i, sf.key, v)} /></label>)}</div>}
+          {open === i && <div className="item-b">{f.sub.map(sf => <label key={sf.key} className={'field' + ((it._off || []).includes(sf.key) ? ' is-off' : '')}><span>{sf.label}{canHide(sf) && <OffBtn off={(it._off || []).includes(sf.key)} label={sf.label} onClick={() => set(i, '_off', toggleIn(it._off, sf.key))} />}</span><FieldInput f={sf.fromItems ? { ...sf, options: [...new Set(items.map(x => x[sf.key]).filter(Boolean))] } : sf} value={it[sf.key]} onChange={v => set(i, sf.key, v)} /></label>)}</div>}
         </div>
       ))}
       <button className="btn sm" onClick={() => { onChange([...items, structuredClone(f.blank)]); setOpen(items.length); }}><Plus size={14} />Agregar</button>
@@ -347,7 +381,7 @@ export function ItemsField({ f, items = [], onChange }) {
   );
 }
 
-function Inspector({ s, variant, setVariant, onChange, setSection, ops, close }) {
+function Inspector({ s, variant, setVariant, onChange, setSection, ops, close, focus }) {
   const { state } = useStore();
   const def = SECTIONS[s.type];
   const [tab, setTab] = useState('contenido');
@@ -363,9 +397,9 @@ function Inspector({ s, variant, setVariant, onChange, setSection, ops, close })
           <div className="ab-switch"><span>Editando:</span>{['a', 'b'].map(v => <button key={v} className={variant === v ? 'on' : ''} onClick={() => setVariant(v)}>Variante {v.toUpperCase()}</button>)}</div>
         )}
         {tab !== 'ab' && (tab === 'contenido' ? def.fields : STYLE_FIELDS).map(f => (
-          <div key={f.key} className={'field' + (f.type === 'toggle' ? ' inline' : '')}>
-            <span>{f.label}</span>
-            {f.type === 'items' ? <ItemsField f={f} items={cur[f.key]} onChange={v => onChange([f.key], v)} /> : <FieldInput f={f} value={cur[f.key]} onChange={v => onChange([f.key], v)} />}
+          <div key={f.key} className={'field' + (f.type === 'toggle' ? ' inline' : '') + ((cur._off || []).includes(f.key) ? ' is-off' : '')}>
+            <span>{f.label}{tab === 'contenido' && canHide(f) && <OffBtn off={(cur._off || []).includes(f.key)} label={f.label} onClick={() => onChange(['_off'], toggleIn(cur._off, f.key))} />}</span>
+            {f.type === 'items' ? <ItemsField f={f} items={cur[f.key]} focus={focus?.key === f.key ? focus : null} onChange={v => onChange([f.key], v)} /> : <FieldInput f={f} value={cur[f.key]} onChange={v => onChange([f.key], v)} />}
           </div>
         ))}
         {tab === 'contenido' && s.type === 'custom-code' && <>

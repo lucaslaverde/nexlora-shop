@@ -20,6 +20,25 @@ export const ShopCtx = createContext({ add: () => {}, count: 0, open: () => {} }
 const SecCtx = createContext(null);
 export const useSectionId = () => useContext(SecCtx)?.id;
 
+// Como en Shopify: textos y botones se pueden esconder (s._off) y cada bloque de una lista (item.hidden / item._off).
+export const canHide = f => !f.key?.startsWith('_') && (!f.type || f.type === 'text' || f.type === 'textarea');
+function visibleSettings(def, s) {
+  const off = new Set(s._off || []);
+  const out = { ...s }, map = {};
+  for (const k of off) out[k] = '';
+  for (const f of def.fields || []) if (f.type === 'items' && Array.isArray(s[f.key])) {
+    const idx = [], list = [];
+    s[f.key].forEach((it, i) => {
+      if (it?.hidden) return;
+      const c = { ...it };
+      for (const k of it?._off || []) { c[k] = ''; off.add(`${f.key}.${list.length}.${k}`); }
+      idx.push(i); list.push(c);
+    });
+    out[f.key] = list; map[f.key] = idx;
+  }
+  return { out, off, map };
+}
+
 // Texto editable en línea: <T k="title" as="h2" /> o con path para listas.
 export function T({ k, path, as: Tag = 'span', className, placeholder, ...rest }) {
   const { editing, onEdit } = useContext(EditCtx);
@@ -27,6 +46,9 @@ export function T({ k, path, as: Tag = 'span', className, placeholder, ...rest }
   const p = path || [k];
   let val = sec.settings;
   for (const part of p) val = val?.[part];
+  if (sec.off?.has(p.join('.'))) return null;
+  // Los bloques ocultos no se pasan al dibujo: el índice visible se traduce al real al editar.
+  const real = p.length > 1 && sec.map?.[p[0]] ? [p[0], sec.map[p[0]][Number(p[1])], ...p.slice(2)] : p;
   if (!editing) return val ? <Tag className={className} {...rest}>{val}</Tag> : null;
   return (
     <Tag
@@ -34,7 +56,7 @@ export function T({ k, path, as: Tag = 'span', className, placeholder, ...rest }
       contentEditable
       suppressContentEditableWarning
       data-placeholder={placeholder || 'Escribe aquí…'}
-      onBlur={e => { const v = e.currentTarget.innerText; if (v !== val) onEdit(sec.id, p, v); }}
+      onBlur={e => { const v = e.currentTarget.innerText; if (v !== val) onEdit(sec.id, real, v); }}
       onKeyDown={e => { if (e.key === 'Enter' && !['P', 'DIV'].includes(e.currentTarget.tagName)) { e.preventDefault(); e.currentTarget.blur(); } }}
       {...rest}
     >{val || ''}</Tag>
@@ -44,7 +66,7 @@ export function T({ k, path, as: Tag = 'span', className, placeholder, ...rest }
 export function Btn({ k, linkKey, variant }) {
   const sec = useContext(SecCtx);
   const { editing } = useContext(EditCtx);
-  if (!sec.settings[k] && !editing) return null;
+  if (sec.off?.has(k) || (!sec.settings[k] && !editing)) return null;
   return <a className={'sf-btn ' + (variant || '')} href={sec.settings[linkKey] || '#'}><T k={k} placeholder="Botón" /></a>;
 }
 
@@ -708,7 +730,8 @@ export const sectionSettings = (section, variant) => (variant === 'b' && section
 export function RenderSection({ section, variant }) {
   const def = SECTIONS[section.type];
   if (!def) return null;
-  const s = sectionSettings(section, variant);
+  const raw = sectionSettings(section, variant);
+  const { out: s, off, map } = visibleSettings(def, raw);
   const [pt, pb] = def.pad || [64, 64];
   const style = {
     background: s._bg || undefined,
@@ -719,7 +742,7 @@ export function RenderSection({ section, variant }) {
   };
   const cls = ['sf-sec', 'sec-' + section.type, s._anim && s._anim !== 'ninguna' ? 'anim-' + s._anim : '', s._hideMobile ? 'hide-m' : '', s._hideDesktop ? 'hide-d' : '', SCHEME_CLS[s._scheme] || '', s._width === 'Angosto' ? 'w-angosto' : s._width === 'Ancho completo' ? 'w-completo' : ''].join(' ');
   return (
-    <SecCtx.Provider value={{ id: section.id, settings: s }}>
+    <SecCtx.Provider value={{ id: section.id, settings: s, off, map }}>
       <section className={cls} style={style} data-sec={section.id}><def.C s={s} /></section>
     </SecCtx.Provider>
   );
