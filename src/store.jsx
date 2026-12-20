@@ -2,6 +2,7 @@ import { newToken } from './commerce/tracking.js';
 import { fixStoreData } from './commerce/storeFixes.js';
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
+import { connectAi, disconnectAi } from './ai/claude.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import { currentStore, storageKey } from './stores/registry.js';
 import { templateBuilder, tpl } from './stores/templates.js';
@@ -257,6 +258,8 @@ export function StoreProvider({ children }) {
     }), 20000);
     return () => clearInterval(t);
   }, []);
+  // IA del panel: se activa con la tienda del dueño (la clave vive en el servidor).
+  useEffect(() => { if (srv.mode === 'owner' && srv.status === 'ready' && srv.shop?.id) connectAi(srv.shop.id); else if (srv.mode !== 'owner') disconnectAi(); }, [srv.mode, srv.status, srv.shop?.id]);
   const server = useMemo(() => ({ ...srv, reload: () => setReloadKey(k => k + 1), sync: sync.current, newShop: () => setSrv(x => ({ ...x, status: 'setup' })), cancelNew: () => setSrv(x => ({ ...x, status: 'ready' })) }), [srv]);
   const value = useMemo(() => ({ state, mutate, reset, setState, server }), [state, mutate, reset, server]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

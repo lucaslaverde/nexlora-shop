@@ -183,5 +183,64 @@ const ownBk = await as(A, () => q('select count(*) from shop_backups')).then(() 
 const anonRun = await as('anon', () => q('select public.nx_backup(14)')).then(() => 'corrió', e => 'bloqueado');
 ok(anonBk === 'bloqueado' && ownBk === 'bloqueado' && anonRun === 'bloqueado', 'ni visitantes ni dueños pueden leer los respaldos ni correr la copia');
 
+// ---------- 7) Seguridad: intentos con códigos, PQR, tiendas e IA ----------
+const ip = v => q(`select set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-forwarded-for': v + ', 10.0.0.1' })]);
+const items3 = JSON.stringify([{ productId: 'p2', qty: 3 }]);
+const quote = code => as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['cafe-aurora', items3, { department: 'Antioquia', code }])).then(r => r.rows[0].r);
+await ip('1.2.3.4');
+for (let i = 0; i < 8; i++) await quote('NOEXISTE' + i);
+const blockedGood = await quote('BIENVENIDA10');
+ok(blockedGood.codeError && /muchos códigos/.test(blockedGood.codeError) && blockedGood.total > 0, 'tras 8 códigos inventados, esa conexión queda en pausa (el carrito sigue funcionando sin código)');
+await ip('5.6.7.8');
+ok(!(await quote('BIENVENIDA10')).codeError, 'otra conexión sigue usando códigos buenos');
+await ip('9.9.9.9');
+for (let i = 0; i < 10; i++) await quote('BIENVENIDA10');
+ok(!(await quote('BIENVENIDA10')).codeError, 'los códigos buenos nunca cuentan como intentos');
+const po = await as('anon', () => q('select public.place_order($1,$2,$3,$4) r', ['cafe-aurora', items3, { name: 'Pruebas Uno', email: 'p1@x.co', phone: '3001112233', department: 'Antioquia', city: 'Medellín', address: 'Calle 1 # 2-3' }, { code: 'INVENTADO', method: 'estandar', pay: 'transferencia', terms: true }])).then(r => r.rows[0].r);
+ok(po?.error === 'Código no válido', 'un pedido con código inventado se rechaza y el intento queda anotado');
+ok((await q(`select count(*)::int n from code_tries where shop_id = $1`, [sid])).rows[0].n === 9, 'solo se anotan los códigos que no existen');
+ok(!(await q(`select who from code_tries limit 1`)).rows[0].who.includes('1.2.3.4'), 'la IP no se guarda en claro');
+const triesAnon = await as('anon', () => q('select count(*) from code_tries')).then(() => 'leyó', () => 'bloqueado');
+const tryAnon = await as('anon', () => q(`select public.nx_code_try($1, 'X', '{"codeError":"Código no válido"}')`, [sid])).then(() => 'corrió', () => 'bloqueado');
+ok(triesAnon === 'bloqueado' && tryAnon === 'bloqueado', 'nadie de afuera ve ni manipula los intentos');
+
+const pqr = (data) => as('anon', () => q('select public.submit_pqr($1,$2) r', ['cafe-aurora', JSON.stringify({ kind: 'peticion', name: 'Cliente Prueba', message: 'Necesito información de mi pedido por favor', consent: true, ...data })])).then(r => r.rows[0].r);
+const pqrBefore = (await q(`select count(*)::int n from records where kind = 'inbox' and data->>'type' = 'pqr'`)).rows[0].n;
+const fast = await pqr({ email: 'rapido@x.co', ms: 800 });
+ok(fast.radicado === 'PQR-0' && (await q(`select count(*)::int n from records where kind = 'inbox' and data->>'type' = 'pqr'`)).rows[0].n === pqrBefore, 'PQR enviada en menos de 3 segundos (robot): se responde normal pero no se guarda');
+await ip('7.7.7.7');
+for (let i = 0; i < 5; i++) await pqr({ email: `persona${i}@x.co`, ms: 9000 });
+ok(/esta conexión/.test(await err(() => pqr({ email: 'persona9@x.co', ms: 9000 })) || ''), 'PQR: máximo 5 cada 10 minutos desde la misma conexión aunque cambien el correo');
+const pqrRow = (await q(`select data from records where kind = 'inbox' and data->>'type' = 'pqr' order by created_at desc limit 1`)).rows[0].data;
+ok(!JSON.stringify(pqrRow).includes('7.7.7.7') && !!pqrRow.iph, 'la PQR guarda una huella de la conexión, no la IP');
+
+ok(/dirección de la tienda/.test(await err(() => as(B, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['Mi Tienda!', 'X', '{}', '{}', '[]']))) || ''), 'dirección de tienda con símbolos rechazada');
+ok(/reservada/.test(await err(() => as(B, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['admin', 'X', '{}', '{}', '[]']))) || ''), 'direcciones reservadas (admin, panel…) rechazadas');
+for (let i = 1; i <= 5; i++) await as(B, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['tienda-b' + i, 'B' + i, '{}', '{}', '[]']));
+ok(/máximo de tiendas/.test(await err(() => as(B, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['tienda-b6', 'B6', '{}', '{}', '[]']))) || ''), 'máximo 5 tiendas por cuenta');
+ok(/dueño/.test(await err(() => as(A, () => q('update shops set owner_id = $1 where id = $2', [B, sid]))) || ''), 'no se puede pasar una tienda a otra cuenta desde el navegador');
+
+ok(/Sin permiso/.test(await err(() => as(B, () => q('select public.ai_begin($1)', [sid]))) || ''), 'IA: otra cuenta no puede usar la IA de esta tienda');
+ok((await as(A, () => q('select public.ai_begin($1) r', [sid]))).rows[0].r.why === 'sin_clave', 'IA: sin clave guardada avisa sin_clave');
+ok(/sk-ant-/.test(await err(() => as(A, () => q(`select public.set_shop_secret($1, 'anthropic_key', 'hola')`, [sid]))) || ''), 'IA: una clave que no es de Claude se rechaza');
+await as(A, () => q(`select public.set_shop_secret($1, 'anthropic_key', 'sk-ant-api03-prueba-local-1234')`, [sid]));
+const st = (await as(A, () => q('select public.shop_secret_status($1) r', [sid]))).rows[0].r;
+ok(st.anthropic_key?.set && st.anthropic_key.hint === '…1234' && !JSON.stringify(st).includes('prueba-local'), 'IA: el panel ve que hay clave (últimos 4) pero nunca la clave');
+ok((await as(A, () => q('select public.ai_begin($1) r', [sid]))).rows[0].r.ok === true, 'IA: el dueño con clave puede usarla');
+const keyOwner = await as(A, () => q('select public.ai_key($1)', [sid])).then(() => 'leyó', () => 'bloqueado');
+const keyAnon = await as('anon', () => q('select public.ai_key($1)', [sid])).then(() => 'leyó', () => 'bloqueado');
+ok(keyOwner === 'bloqueado' && keyAnon === 'bloqueado', 'IA: ni el dueño desde el navegador ni visitantes pueden leer la clave');
+ok((await q('select public.ai_key($1) k', [sid])).rows[0].k === 'sk-ant-api03-prueba-local-1234', 'IA: el servidor (llave de servicio) sí la lee');
+await q(`insert into ai_usage (shop_id) select $1 from generate_series(1, 29)`, [sid]);
+ok((await as(A, () => q('select public.ai_begin($1) r', [sid]))).rows[0].r.why === 'tope_hora', 'IA: tope de 30 usos por hora');
+ok(!JSON.stringify((await q('select public.nx_backup(14)'), (await q('select * from shop_backups where shop_id = $1 order by id desc limit 1', [sid])).rows[0])).includes('prueba-local'), 'IA: el respaldo no copia la clave de Claude');
+
+await q('alter table auth.users add column if not exists email text');
+await q(`update auth.users set email = 'a@x.co' where id = $1`, [A]);
+const C = '33333333-3333-3333-3333-333333333333';
+await q(`insert into auth.users (id, email) values ($1, 'c@x.co')`, [C]);
+await q(`insert into nx_allowed_owners (email) values ('a@x.co')`);
+ok(/no tiene permiso/.test(await err(() => as(C, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['tienda-c0', 'B0', '{}', '{}', '[]']))) || '') && !(await err(() => as(A, () => q('select public.create_shop($1,$2,$3,$4,$5)', ['segunda-a', 'A2', '{}', '{}', '[]'])))), 'con lista de dueños permitidos, solo esas cuentas crean tiendas');
+
 console.log(`\n${fails ? fails + ' FALLAS' : 'BASE DE DATOS OK'}`);
 process.exit(fails ? 1 : 0);

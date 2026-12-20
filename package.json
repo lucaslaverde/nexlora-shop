@@ -10,7 +10,6 @@
     "build:solo-app": "vite build"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
@@ -18,8 +17,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^4.7.0",
     "puppeteer-core": "^25.19.0",
-    "vite": "^5.4.11"
+    "vite": "^6.4.6"
   }
 }

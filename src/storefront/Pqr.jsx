@@ -16,6 +16,7 @@ export default function PqrPage() {
   const qs = new URLSearchParams(routeQuery());
   const [f, setF] = useState({ kind: qs.get('tipo') && PQR_KINDS[qs.get('tipo')] ? qs.get('tipo') : 'reclamo', orderNumber: qs.get('pedido') || '', name: '', email: '', phone: '', message: '', wants: '', consent: false, website: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
+  const [openedAt] = useState(() => Date.now()); // antispam: el servidor descarta envíos de menos de 3 s
   const set = k => e => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const send = async e => {
     e.preventDefault(); setErr('');
@@ -26,7 +27,7 @@ export default function PqrPage() {
     setBusy(true);
     try {
       let r;
-      if (server?.mode === 'public') r = await rpc('submit_pqr', { p_slug: publicSlug(), p_data: f });
+      if (server?.mode === 'public') r = await rpc('submit_pqr', { p_slug: publicSlug(), p_data: { ...f, ms: Date.now() - openedAt } });
       else { r = { radicado: newRadicado(), at: new Date().toISOString() }; mutate(st => { addPqr(st, { ...f, ...r }); }); }
       setDone(r);
     } catch (x) { setErr(x.message); }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Sparkles, Loader2 } from 'lucide-react';
-import { hasKey } from './claude.js';
+import { useAiStatus } from './claude.js';
 
 // Ejecuta una tarea de IA con estado de carga y error legible.
 export function useAi() {
@@ -18,11 +18,14 @@ export function AiButton({ busy, children, ...p }) {
 }
 
 export function AiGate({ children, compact }) {
-  if (hasKey()) return children;
+  const ai = useAiStatus();
+  if (ai.ready) return children;
   return (
     <div className={'ai-gate' + (compact ? ' compact' : '')}>
       <Sparkles size={16} />
-      <span>Para usar la IA, conecta tu clave de Claude en <a className="link" href="#/configuracion/ia">Configuración → IA</a>.</span>
+      {ai.shopId
+        ? <span>Para usar la IA, guarda tu clave de Claude en <a className="link" href="#/configuracion/ia">Configuración → IA</a>.</span>
+        : <span>La IA funciona en el panel con tu cuenta. En la demo está apagada.</span>}
     </div>
   );
 }

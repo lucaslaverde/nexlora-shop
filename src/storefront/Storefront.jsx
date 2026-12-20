@@ -848,6 +848,7 @@ function Checkout({ lines, onDone, onQuote }) {
         p_customer: { name: f.name.trim(), email: f.email.trim().toLowerCase(), phone: coMobile(f.phone) || f.phone, department: f.department, city: f.city, address: f.address, ...extra() },
         p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm, terms: f.terms, termsVersion: TERMS_VERSION },
       });
+      if (r?.error) throw new Error(r.error); // código rechazado por el servidor (queda anotado el intento)
       if (w) {
         const msg = [`Hola ${S.storeName}, hice el pedido #${r.number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), `Total: ${money(r.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
         w.opener = null; w.location.href = `https://wa.me/${(ck.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
