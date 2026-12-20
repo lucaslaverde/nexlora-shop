@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { currentRoute } from '../router.js';
 import { offerAllowed, offerBlockedPath, markOfferShown } from '../storefront/offers.js';
 import { useStore, money } from '../store.jsx';
 import { ensureContact, issueCode, log, moveDeal, addTag } from '../crm/engine.js';
@@ -234,7 +235,7 @@ export default function GameHost({ path }) {
   useEffect(() => {
     if (!game || open || !offerAllowed('juego:' + game.id, path)) return;
     const show = () => {
-      if (!offerAllowed('juego:' + game.id, location.hash.slice(1).replace(/^\/tienda/, ''))) return;
+      if (!offerAllowed('juego:' + game.id, currentRoute().replace(/^\/tienda/, ''))) return;
       markOfferShown('juego:' + game.id);
       setOpen(game.id);
       try { localStorage.setItem(KEY(game.id), new Date().toISOString()); } catch { /* */ }

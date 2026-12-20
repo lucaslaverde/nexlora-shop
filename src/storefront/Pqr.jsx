@@ -2,6 +2,7 @@
 // es la constancia que exige el Estatuto del Consumidor (Ley 1480 art. 50, mod. Ley 2439 de 2024).
 import React, { useState } from 'react';
 import { useStore } from '../store.jsx';
+import { routeQuery } from '../router.js';
 import { rpc, publicSlug } from '../server/client.js';
 import { PQR_KINDS, addPqr, newRadicado } from '../crm/pqr.js';
 import { addBusinessDaysCO } from '../commerce/calendar.js';
@@ -12,7 +13,7 @@ const WANTS = { garantia: ['Que la reparen', 'Que me la cambien', 'Que me devuel
 export default function PqrPage() {
   const { state, mutate, server } = useStore();
   const S = state.settings;
-  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const qs = new URLSearchParams(routeQuery());
   const [f, setF] = useState({ kind: qs.get('tipo') && PQR_KINDS[qs.get('tipo')] ? qs.get('tipo') : 'reclamo', orderNumber: qs.get('pedido') || '', name: '', email: '', phone: '', message: '', wants: '', consent: false, website: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState(null);
   const set = k => e => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });

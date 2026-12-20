@@ -1,6 +1,7 @@
 // Secciones al estilo del tema Prestige de Shopify (las usa POP KIDS, sirven para cualquier tienda de moda):
 // calendario de adviento (banner de portada + página con los 20 regalos), banners de colección a todo
 // lo ancho con foto de PC y de celular, «Comprar el look», video o foto con texto e íconos de línea.
+import { routeQuery } from '../router.js';
 import React, { useContext, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { T, ShopCtx, EditCtx, ProductCard } from './registry.jsx';
@@ -13,7 +14,7 @@ const GIFT_COLORS = ['#f4a9cb', '#a8c6ee', '#f4c7a2', '#cdb7f1', '#b6e3cf', '#f7
 // Fecha de hoy en Colombia (AAAA-MM-DD). En el panel se puede simular con ?adviento_hoy=AAAA-MM-DD.
 export function todayBogota(server) {
   if (server?.mode !== 'public') {
-    const q = new URLSearchParams(location.hash.split('?')[1] || location.search);
+    const q = new URLSearchParams(routeQuery());
     const p = q.get('adviento_hoy');
     if (/^\d{4}-\d{2}-\d{2}$/.test(p || '')) return p;
   }

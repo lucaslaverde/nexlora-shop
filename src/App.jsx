@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift, Truck , Scale } from 'lucide-react';
 import { useStore } from './store.jsx';
+import { currentRoute, enableCleanRoutes } from './router.js';
 import Storefront from './storefront/Storefront.jsx';
 import Editor from './editor/Editor.jsx';
 import Dashboard from './admin/Dashboard.jsx';
@@ -26,9 +27,14 @@ import StoreSwitcher from './stores/StoreSwitcher.jsx';
 import Sections from './admin/Sections.jsx';
 import Suppliers from './admin/Suppliers.jsx';
 
+// Ruta actual: del # (panel, editor y enlaces viejos) o de la dirección normal de la tienda pública.
 export function useHash() {
-  const [h, setH] = useState(() => location.hash.slice(1) || '/');
-  useEffect(() => { const f = () => setH(location.hash.slice(1) || '/'); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  const [h, setH] = useState(() => currentRoute());
+  useEffect(() => {
+    const f = () => setH(currentRoute());
+    window.addEventListener('hashchange', f); window.addEventListener('nx-route', f); window.addEventListener('popstate', f);
+    return () => { window.removeEventListener('hashchange', f); window.removeEventListener('nx-route', f); window.removeEventListener('popstate', f); };
+  }, []);
   return h;
 }
 
@@ -61,6 +67,9 @@ const NAV = [
 export default function App() {
   const hash = useHash();
   const { server } = useStore();
+  // Tienda pública: direcciones normales (/producto/…) en vez de #/tienda/… (dentro de un iframe, no).
+  const embedded = (() => { try { return window.self !== window.top; } catch { return true; } })();
+  if (server.mode === 'public' && server.status === 'ready' && !embedded) enableCleanRoutes();
   let [path] = hash.split('?');
   if (server.mode !== 'demo' && server.status !== 'ready') return <ServerGate />;
   // Un cliente con el enlace público solo ve la tienda (nunca el panel ni el editor).

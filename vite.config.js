@@ -9,4 +9,8 @@ const root = fileURLToPath(new URL('.', import.meta.url))
   .replace(/^([a-z]):/, (m, d) => d.toUpperCase() + ':')
   .replace(/\/$/, '');
 
-export default defineConfig({ root, plugins: [react()], base: './' });
+// Carpeta donde se publica (GitHub Pages: /nexlora-shop/). Con dominio propio: NX_BASE=/ npm run build.
+const BASE = process.env.NX_BASE || '/nexlora-shop/';
+const baseTag = { name: 'nx-base', transformIndexHtml: (html, ctx) => html.replace('%NX_BASE%', ctx.server ? '/' : BASE) };
+
+export default defineConfig({ root, plugins: [react(), baseTag], base: './' });

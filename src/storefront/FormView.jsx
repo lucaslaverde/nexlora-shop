@@ -1,5 +1,6 @@
 // Lo que ve el cliente: el mismo formulario sirve como ventana emergente, panel lateral,
 // sección incrustada o página propia (#/tienda/f/<id>).
+import { currentRoute } from '../router.js';
 import { rpc, publicSlug } from '../server/client.js';
 import { offerAllowed, markOfferShown } from './offers.js';
 import React, { useEffect, useRef, useState } from 'react';
@@ -98,7 +99,7 @@ export function FormHost({ path }) {
     const forms = (state.forms || []).filter(f => shouldShow(f, { path, isCustomer }) && offerAllowed('form:' + f.id, path));
     if (!forms.length) return;
     const f = forms[0]; const t = f.trigger || {};
-    const show = () => { if (!offerAllowed('form:' + f.id, location.hash.slice(1).replace(/^\/tienda/, ''))) return; markOfferShown('form:' + f.id); setOpen(cur => cur || f.id); };
+    const show = () => { if (!offerAllowed('form:' + f.id, currentRoute().replace(/^\/tienda/, ''))) return; markOfferShown('form:' + f.id); setOpen(cur => cur || f.id); };
     const timers = [];
     if (t.delay > 0) timers.push(setTimeout(show, t.delay * 1000));
     const onLeave = e => { if (t.exitIntent && e.clientY <= 0) show(); };

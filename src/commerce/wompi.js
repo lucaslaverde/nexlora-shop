@@ -1,6 +1,7 @@
 // Pagos en línea con Wompi (tarjeta, PSE, Nequi, Bancolombia). El servidor firma cada intento
 // (wompi_checkout) y solo el evento firmado de Wompi marca el pedido como pagado (wompi_event).
 import { rpc, publicSlug } from '../server/client.js';
+import { BASE } from '../router.js';
 
 export const WOMPI_CHECKOUT = 'https://checkout.wompi.co/p/';
 export const WOMPI_LABEL = 'Tarjeta, PSE, Nequi o Bancolombia';
@@ -17,7 +18,7 @@ export const WOMPI_METHOD = { CARD: 'tarjeta', PSE: 'PSE', NEQUI: 'Nequi', BANCO
 export function payRedirect(number, token) {
   const q = new URLSearchParams(location.search); q.delete('id');
   const s = q.toString();
-  return `${location.origin}${location.pathname}${s ? '?' + s : ''}#/tienda/pedido/${number}/${token}`;
+  return `${location.origin}${BASE}${s ? '?' + s : ''}#/tienda/pedido/${number}/${token}`;
 }
 
 // Transacción con la que vuelve de Wompi (el ?id= puede quedar antes o después del #, según cómo lo agregue).

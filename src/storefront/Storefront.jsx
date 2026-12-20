@@ -28,6 +28,7 @@ import ChatWidget from '../assistant/ChatWidget.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
 import { ContactPage, AboutPage } from './InfoPages.jsx';
+import { routeQuery, cleanRoutes, cleanUrl, go } from '../router.js';
 import { trustShown, contactInfo } from '../commerce/storeFixes.js';
 
 const CART_KEY = 'nexlora-shop-cart';
@@ -315,13 +316,13 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
   const shop = React.useContext(ShopCtx);
   const [slug, q0] = String(rawSlug || '').split('?');
   // Enlaces cortos de anuncios (?color=lila&talla=6): App quita el «?…» de la ruta, así que se lee del enlace.
-  const query = q0 || location.hash.split('?')[1] || '';
+  const query = q0 || routeQuery();
   const p0 = productId ? state.products.find(x => x.id === productId) : state.products.find(x => x.slug === slug || x.slug === decodeURIComponent(slug));
   const [qty, setQty] = useState(1);
   const [vid, setVid] = useState(() => (p0 ? (variantFromParams(p0, query) || firstAvailable(p0))?.id : null));
   useEffect(() => {
-    const on = () => { const m = p0 && variantFromParams(p0, location.hash.split('?')[1] || ''); if (m) setVid(m.id); };
-    window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
+    const on = () => { const m = p0 && variantFromParams(p0, routeQuery()); if (m) setVid(m.id); };
+    window.addEventListener('hashchange', on); window.addEventListener('nx-route', on); return () => { window.removeEventListener('hashchange', on); window.removeEventListener('nx-route', on); };
   }, [p0?.id]);
   if (!p0) return <NotFound />;
   const tpl = tplOverride || templateFor(state, p0);
@@ -421,7 +422,7 @@ function CollectionPage({ id, search }) {
   const c = state.collections.find(x => x.id === id);
   const [sort, setSort] = useState('destacados');
   // #/tienda/buscar?q=lampara llena el buscador (enlaces compartidos y el buscador del encabezado).
-  const hashQ = () => new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+  const hashQ = () => new URLSearchParams(routeQuery()).get('q') || '';
   const [q, setQ] = useState(() => (search ? hashQ() : ''));
   const [f, setF] = useState(EMPTY_F);
   const [pop, setPop] = useState(null);
@@ -433,12 +434,12 @@ function CollectionPage({ id, search }) {
   useEffect(() => {
     if (!search) return;
     const on = () => setQ(hashQ());
-    window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
+    window.addEventListener('hashchange', on); window.addEventListener('nx-route', on); return () => { window.removeEventListener('hashchange', on); window.removeEventListener('nx-route', on); };
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   // Lo que escribe queda en el enlace (se puede compartir o volver atrás sin perderlo).
   useEffect(() => {
     if (!search) return;
-    const t = setTimeout(() => { const base = location.hash.split('?')[0]; const next = base + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''); if (next !== location.hash) history.replaceState(null, '', next); }, 400);
+    const t = setTimeout(() => { const next = '#/tienda/buscar' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''); if (cleanRoutes()) { const u = cleanUrl(next); if (u !== location.pathname + location.search) history.replaceState(null, '', u); } else if (next !== location.hash) history.replaceState(null, '', next); }, 400);
     return () => clearTimeout(t);
   }, [q, search]);
   useEffect(() => {
