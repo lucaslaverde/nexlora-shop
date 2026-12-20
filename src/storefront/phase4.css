@@ -112,3 +112,21 @@
 .sf .sf-offer.inline { position: static; display: inline-block; margin-left: 10px; vertical-align: middle; }
 .sf .sf-meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 4px 0 8px; font-size: 14px; }
 .sf .sf-meta dt { font-weight: 600; } .sf .sf-meta dd { margin: 0; white-space: pre-line; }
+/* Apps nuevas */
+.sf-card-img { position: relative; }
+.sf-fav { position: absolute; top: 8px; right: 8px; z-index: 2; width: 34px; height: 34px; border-radius: 99px; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.92); color: var(--sf-text, #111); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.sf-fav.on { color: #e11d48; }
+.sf-fav.big { position: static; width: 42px; height: 42px; flex: none; }
+.sf-title-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.sf-fav-link { position: relative; font-size: 22px; line-height: 1; text-decoration: none; color: inherit; padding: 0 6px; }
+.sf-fav-link b { position: absolute; top: -6px; right: -4px; font-size: 10px; background: var(--sf-primary); color: #fff; border-radius: 99px; padding: 1px 5px; }
+.sf-gift { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; padding: 10px 12px; border: 1px dashed var(--sf-line, #ddd); border-radius: var(--sf-radius-sm, 10px); }
+.sf-gift label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.sf-min-order { padding: 10px 12px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 14px; margin: 8px 0; }
+.sf-together { border: 1px solid var(--sf-line, #e5e5e5); border-radius: var(--sf-radius, 12px); padding: 14px; margin: 16px 0; }
+.sf-together h3 { margin: 0 0 10px; font-size: 16px; }
+.sf-together-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sf-together-row img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; }
+.sf-together-row > div { flex: 1; min-width: 160px; font-size: 14px; }
+.sf-smart { position: absolute; left: 8px; bottom: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #111; color: #fff; }
+.sf-smart.new { background: #2563eb; } .sf-smart.best { background: #d97706; } .sf-smart.ship { background: #059669; }

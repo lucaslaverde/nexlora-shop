@@ -26,7 +26,7 @@ import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
 import { inCollection } from '../commerce/collections.js';
-import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
+import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
 
 const CART_KEY = 'nexlora-shop-cart';
 const UTM_KEY = 'nx-utm';
@@ -122,6 +122,7 @@ export default function Storefront({ path, preview }) {
     else if (parts[0] === 'f') inner = <FormPage id={parts[1]} />;
     else if (parts[0] === 'pedido') inner = parts[2] ? <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} /> : <OrderLookup />;
     else if (parts[0] === 'cuenta') inner = <Account />;
+    else if (parts[0] === 'favoritos') inner = <FavoritesPage Card={ProductCard} />;
     else if (parts[0] === 'blog') inner = parts[1] ? <BlogPost key={parts[1]} slug={parts[1]} /> : <BlogIndex />;
     else if (parts[0].split('?')[0] === 'pqr') inner = <PqrPage />;
     else if (parts[0] === 'cotizar') inner = <Quote3D title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
@@ -323,7 +324,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
   const cname = colorOptionName(p0);
   const R = {
     eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
-    title: () => <h1 className="sf-h2">{p.title}</h1>,
+    title: () => <div className="sf-title-row"><h1 className="sf-h2">{p.title}</h1><FavHeart p={p0} big /></div>,
     rating: () => <Stars productId={p.id} />,
     price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline">{activeOffer(p0)}</span>}</div>,
     photoNote: () => /makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>,
@@ -376,7 +377,9 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
         <Gallery p0={p0} v={v} title={p.title} mode={tpl.thumbs || 'abajo'} />
         <div className="sf-pinfo">{draw(tpl.blocks, R)}</div>
       </div>
+      <div className="sf-wrap-in"><BoughtTogether p={p0} add={add} /></div>
       {draw(tpl.below, B)}
+      <RecentlyViewed p={p0} Card={ProductCard} />
       {tpl.mobileBar && p.stock > 0 && <div className="sf-mbar"><span><b>{p.title}</b><em>{priceEl}</em></span><button className="sf-btn" onClick={buy}>Agregar</button></div>}
     </>
   );
@@ -639,7 +642,8 @@ function CartDrawer({ lines, setCart, close }) {
         <footer>
           {pr.discount > 0 && <div className="sf-sumrow"><span>Ahorras</span><b style={{ color: 'var(--sf-primary)' }}>−{money(pr.discount, S)}</b></div>}
           <div className="sf-sumrow"><span>Subtotal</span><b>{money(after, S)}</b></div>
-          <a className="sf-btn" href="#/tienda/checkout" onClick={close} style={lines.length ? {} : { pointerEvents: 'none', opacity: .5 }}>Finalizar compra</a>
+          {minOrderMissing(state, after) > 0 && lines.length > 0 && <div className="sf-min-order">El pedido mínimo es {money(after + minOrderMissing(state, after), S)}. Te faltan {money(minOrderMissing(state, after), S)}.</div>}
+          <a className="sf-btn" href="#/tienda/checkout" onClick={close} style={lines.length && !minOrderMissing(state, after) ? {} : { pointerEvents: 'none', opacity: .5 }}>Finalizar compra</a>
         </footer>
       </aside>
     </>
@@ -680,6 +684,9 @@ function Checkout({ lines, onDone }) {
   const online = pub && wompiOn(S);
   const payOptions = [...(online ? [{ id: 'wompi', ok: true }] : []), { id: 'contraentrega', ok: pr.cod.ok, why: pr.cod.why }, { id: 'transferencia', ok: true }];
   const pay = payOptions.find(o => o.id === f.pay)?.ok ? f.pay : online ? 'wompi' : 'transferencia';
+  const [gift, setGift] = useState({ on: false, text: '' });
+  const fullNotes = [f.notes, giftNote(gift)].filter(Boolean).join('\n').slice(0, 500);
+  const minMissing = minOrderMissing(state, pr.subtotal - pr.discount);
 
   // Cuando ya dejó correo Y celular (o solo correo si el celular es opcional), el CRM lo conoce:
   // si no termina, entra al flujo de carrito abandonado. Se espera a tener ambos datos para no
@@ -709,6 +716,7 @@ function Checkout({ lines, onDone }) {
     if (!lines.length) return;
     if (docErr) { setSendErr('Documento: ' + docErr); document.querySelector('.sf-doc input')?.focus(); return; }
     if (!f.terms) { setSendErr('Para comprar debes aceptar los términos y la política de datos.'); return; }
+    if (minMissing > 0) { setSendErr(`El pedido mínimo de la tienda es ${money(pr.subtotal - pr.discount + minMissing, S)}. Te faltan ${money(minMissing, S)}.`); return; }
     const viaWa = e.nativeEvent?.submitter?.dataset?.wa === '1';
     const number = Math.max(1000, ...state.orders.map(o => o.number)) + 1; // createOrder usa la misma regla
     const utm = readUtm();
@@ -726,7 +734,7 @@ function Checkout({ lines, onDone }) {
       const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, ...extra(), source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
       createOrder(st, {
         contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address, method: f.method,
-        paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: f.notes, utm, token,
+        paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: fullNotes, utm, token,
         consent: { terms: true, termsVersion: TERMS_VERSION, marketingWa: f.mktWa, marketingEmail: f.mktEmail, at: new Date().toISOString() },
       });
     });
@@ -743,7 +751,7 @@ function Checkout({ lines, onDone }) {
       const r = await rpc('place_order', {
         p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })),
         p_customer: { name: f.name, email: f.email, phone: f.phone, department: f.department, city: f.city, address: f.address, ...extra() },
-        p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm, terms: f.terms, termsVersion: TERMS_VERSION },
+        p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: fullNotes, utm, terms: f.terms, termsVersion: TERMS_VERSION },
       });
       if (w) {
         const msg = [`Hola ${S.storeName}, hice el pedido #${r.number}:`, ...lines.map(l => `• ${l.qty} × ${l.p.title}`), `Total: ${money(r.total, S)}`, `A nombre de ${f.name}, ${f.address}, ${f.city} (${f.department}).`, f.notes ? `Nota: ${f.notes}` : ''].filter(Boolean).join('\n');
@@ -798,6 +806,8 @@ function Checkout({ lines, onDone }) {
         ))}
         {!online && <label className="sf-pay off"><input type="radio" disabled /><span><b>Tarjeta, PSE, Nequi</b><small>La tienda aún no activa los pagos en línea.</small></span></label>}
         {ck.orderNotes && <textarea placeholder="Notas para el pedido (opcional)" value={f.notes} onChange={set('notes')} rows={2} className="sf-textarea" />}
+        <GiftOption value={gift} onChange={setGift} />
+        {minMissing > 0 && <div className="sf-min-order">El pedido mínimo es {money(pr.subtotal - pr.discount + minMissing, S)}. Agrega {money(minMissing, S)} más para continuar.</div>}
         {sendErr && <p className="sf-err" role="alert">{sendErr}</p>}
         <label className="sf-consent-req"><input type="checkbox" required checked={f.terms} onChange={e => setF({ ...f, terms: e.target.checked })} /> <span>Leí y acepto los <a href="#/tienda/p/terminos" target="_blank" rel="noreferrer">términos y condiciones</a> y autorizo el tratamiento de mis datos según la <a href="#/tienda/p/privacidad" target="_blank" rel="noreferrer">política de datos</a>. Conozco mi derecho de retracto (<a href="#/tienda/p/envios-y-devoluciones" target="_blank" rel="noreferrer">ver condiciones</a>).</span></label>
         <button className="sf-btn" disabled={busy}>{busy ? (pay === 'wompi' ? 'Llevándote a Wompi…' : 'Enviando tu pedido…') : `${pay === 'wompi' ? 'Ir a pagar' : 'Confirmar pedido'} · ${money(pr.total, S)}`}</button>

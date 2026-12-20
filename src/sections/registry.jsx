@@ -6,7 +6,7 @@ import { CodeFrame, scanCode } from '../community/code.jsx';
 import { productTier, liveTierDiscounts, priceRange, totalStock, hasVariants } from '../commerce/pricing.js';
 import { GamePlayer } from '../games/GameHost.jsx';
 import { inCollection } from '../commerce/collections.js';
-import { Stars } from '../storefront/StoreApps.jsx';
+import { Stars, FavHeart, FavLink, SmartBadge } from '../storefront/StoreApps.jsx';
 import { MORE_SECTIONS } from './more.jsx';
 import { PRESTIGE_SECTIONS } from './prestige.jsx';
 
@@ -111,6 +111,7 @@ function Header({ s }) {
             </div>
           ))}</nav>
           <div className="pz-icons-r">
+            <FavLink />
             <a className="pz-hide-m" href="#/tienda/cuenta" aria-label="Mi cuenta">{ic(<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>)}</a>
             <a href="#/tienda/buscar" aria-label="Buscar">{ic(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>)}</a>
             <button onClick={shop.open} aria-label={'Cesta, ' + shop.count + ' productos'} className="pz-bag">{ic(<><path d="M5 8h14l-1 13H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>)}{shop.count > 0 && <b>{shop.count}</b>}</button>
@@ -132,6 +133,7 @@ function Header({ s }) {
         <button className="sf-burger" onClick={() => setOpen(!open)} aria-label="Menú">☰</button>
         <a href="#/tienda" className="sf-logo">{(s.logoImage || state.settings.logoImage) && <img className="sf-logo-img" src={s.logoImage || state.settings.logoImage} alt="" />}<T k="logo" /></a>
         <nav className={'sf-nav' + (open ? ' open' : '')}>{menu.map((m, i) => <a key={i} href={m.link}>{m.label}</a>)}</nav>
+        <FavLink />
         <a className="sf-acct-btn" href="#/tienda/cuenta" aria-label="Mi cuenta y pedidos" title="Mis pedidos"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></a>
         <button className="sf-cart-btn" onClick={shop.open}>Carrito <b>{shop.count}</b></button>
       </div>
@@ -182,6 +184,8 @@ export function ProductCard({ p }) {
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
         {stock <= 0 && <span className="sf-badge out">Agotado</span>}
         {activeOffer(p) && <span className="sf-offer">{activeOffer(p)}</span>}
+        <SmartBadge p={p} />
+        <FavHeart p={p} />
       </a>
       {state.theme.showVendor && p.vendor && <span className="sf-card-vendor">{p.vendor}</span>}
       <a href={href} className="sf-card-title">{p.title}</a>

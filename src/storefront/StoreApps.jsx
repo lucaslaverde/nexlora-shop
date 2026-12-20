@@ -95,3 +95,126 @@ export function Upsell({ lines }) {
   if (!p || p.status !== 'activo' || p.stock <= 0 || lines.some(l => l.p.id === p.id)) return null;
   return <div className="sf-upsell"><img src={p.image} alt="" /><div><small>{cfg.text ?? 'Complétalo con'}</small><b>{p.title}</b><span>{money(p.price, state.settings)}</span></div><button onClick={() => shop.add(p)}>Agregar</button></div>;
 }
+
+// ======================= Apps nuevas =======================
+// Una app de pago funciona durante su prueba gratis (14 días). El cobro del plan todavía no está conectado:
+// al terminar la prueba deja de mostrarse en la tienda y el panel lo explica.
+export const TRIAL_DAYS = 14;
+export const trialLeft = cfg => cfg?.trialStart ? Math.ceil((new Date(cfg.trialStart).getTime() + TRIAL_DAYS * 864e5 - Date.now()) / 864e5) : 0;
+export const PAID = ['together', 'badges'];
+export const appOn = (state, id) => on(state, id) && (!PAID.includes(id) || state.apps[id]?.paid || trialLeft(state.apps[id]) > 0);
+
+// ---------- Lista de deseos (gratis) ----------
+const favKey = state => 'nx-fav:' + String(state.settings.storeName || 'tienda').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const readFav = state => { try { return JSON.parse(localStorage.getItem(favKey(state)) || '[]'); } catch { return []; } };
+export function useFavorites() {
+  const { state } = useStore();
+  const [ids, setIds] = useState(() => readFav(state));
+  useEffect(() => { const f = () => setIds(readFav(state)); addEventListener('nx-fav', f); addEventListener('storage', f); return () => { removeEventListener('nx-fav', f); removeEventListener('storage', f); }; }, [state.settings.storeName]);
+  const toggle = id => { const next = ids.includes(id) ? ids.filter(x => x !== id) : [id, ...ids].slice(0, 60); try { localStorage.setItem(favKey(state), JSON.stringify(next)); } catch { /* */ } setIds(next); dispatchEvent(new Event('nx-fav')); };
+  return { ids, toggle, has: id => ids.includes(id) };
+}
+export function FavHeart({ p, big }) {
+  const { state } = useStore();
+  const fav = useFavorites();
+  if (!appOn(state, 'wishlist')) return null;
+  const onIt = fav.has(p.id);
+  return <button type="button" className={'sf-fav' + (onIt ? ' on' : '') + (big ? ' big' : '')} aria-pressed={onIt} aria-label={onIt ? `Quitar ${p.title} de favoritos` : `Guardar ${p.title} en favoritos`} onClick={e => { e.preventDefault(); e.stopPropagation(); fav.toggle(p.id); }}>
+    <svg viewBox="0 0 24 24" width={big ? 22 : 18} height={big ? 22 : 18} aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3.2 5 6.6 5c2 0 3.4 1.1 4.4 2.5C12 6.1 13.4 5 15.4 5c3.4 0 5.7 3.4 4.2 6.8C19.5 16.4 12 21 12 21z" fill={onIt ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" /></svg>
+  </button>;
+}
+export function FavLink() {
+  const { state } = useStore();
+  const fav = useFavorites();
+  if (!appOn(state, 'wishlist')) return null;
+  return <a className="sf-fav-link" href="#/tienda/favoritos" aria-label={`Favoritos (${fav.ids.length})`} title="Favoritos">♡{fav.ids.length > 0 && <b>{fav.ids.length}</b>}</a>;
+}
+export function FavoritesPage({ Card }) {
+  const { state } = useStore();
+  const fav = useFavorites();
+  const list = fav.ids.map(id => state.products.find(p => p.id === id && p.status === 'activo')).filter(Boolean);
+  if (!appOn(state, 'wishlist')) return <p className="sf-muted" style={{ padding: '60px 0' }}>Esta tienda no tiene lista de favoritos.</p>;
+  return <div style={{ padding: '40px 0 80px' }}>
+    <h1 className="sf-h2">Mis favoritos</h1>
+    {list.length ? <div className="sf-grid" style={{ '--cols': 4 }}>{list.map(p => <Card key={p.id} p={p} />)}</div> : <p className="sf-muted">Toca el corazón ♡ de un producto para guardarlo aquí. Se guarda en este dispositivo.</p>}
+  </div>;
+}
+
+// ---------- Vistos recientemente (gratis) ----------
+const seenKey = state => 'nx-seen:' + String(state.settings.storeName || 'tienda').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+export function RecentlyViewed({ p, Card }) {
+  const { state } = useStore();
+  const [ids, setIds] = useState([]);
+  const enabled = appOn(state, 'recent');
+  useEffect(() => {
+    if (!enabled) return;
+    let prev = []; try { prev = JSON.parse(localStorage.getItem(seenKey(state)) || '[]'); } catch { /* */ }
+    setIds(prev.filter(x => x !== p.id));
+    try { localStorage.setItem(seenKey(state), JSON.stringify([p.id, ...prev.filter(x => x !== p.id)].slice(0, 12))); } catch { /* */ }
+  }, [p.id, enabled]);
+  if (!enabled) return null;
+  const list = ids.map(id => state.products.find(x => x.id === id && x.status === 'activo')).filter(Boolean).slice(0, 4);
+  if (!list.length) return null;
+  return <section className="sf-recent"><h2 className="sf-h2 sf-related-h">{state.apps.recent.title || 'Vistos recientemente'}</h2><div className="sf-grid" style={{ '--cols': 4, paddingBottom: 60 }}>{list.map(x => <Card key={x.id} p={x} />)}</div></section>;
+}
+
+// ---------- Pedido mínimo (gratis) ----------
+export function minOrderMissing(state, subtotalAfterDiscounts) {
+  if (!appOn(state, 'minorder')) return 0;
+  const min = Number(state.apps.minorder.min) || 0;
+  return min > 0 && subtotalAfterDiscounts < min ? min - subtotalAfterDiscounts : 0;
+}
+
+// ---------- Empaque y mensaje de regalo (gratis) ----------
+export function GiftOption({ value, onChange }) {
+  const { state } = useStore();
+  if (!appOn(state, 'gift')) return null;
+  const cfg = state.apps.gift;
+  return <div className="sf-gift">
+    <label><input type="checkbox" checked={!!value.on} onChange={e => onChange({ ...value, on: e.target.checked })} /> 🎁 {cfg.label || 'Es para regalo'}</label>
+    {value.on && <textarea rows={2} maxLength={200} placeholder={cfg.placeholder || 'Mensaje para la tarjeta (opcional)'} value={value.text || ''} onChange={e => onChange({ ...value, text: e.target.value })} />}
+    {value.on && cfg.note && <small className="sf-muted">{cfg.note}</small>}
+  </div>;
+}
+export const giftNote = g => (g?.on ? `🎁 Para regalo${g.text?.trim() ? `. Mensaje: «${g.text.trim().slice(0, 200)}»` : ''}` : '');
+
+// ---------- Comprados juntos (de pago) ----------
+export function togetherFor(state, p) {
+  const cfg = state.apps?.together || {};
+  const manual = (cfg.pairs || []).find(x => x.a === p.id)?.b;
+  const ok = id => { const x = state.products.find(y => y.id === id); return x && x.id !== p.id && x.status === 'activo' && totalStockOf(x) > 0 && !(x.variants || []).length ? x : null; };
+  if (manual && ok(manual)) return ok(manual);
+  const count = {};
+  for (const o of state.orders || []) if (o.items?.some(i => i.productId === p.id)) for (const i of o.items) if (i.productId !== p.id) count[i.productId] = (count[i.productId] || 0) + i.qty;
+  const best = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([id]) => ok(id)).find(Boolean);
+  return best || state.products.find(x => x.id !== p.id && x.collection !== p.collection && x.status === 'activo' && totalStockOf(x) > 0 && !(x.variants || []).length) || null;
+}
+const totalStockOf = p => ((p.variants || []).length ? p.variants.reduce((s, v) => s + (Number(v.stock) || 0), 0) : Number(p.stock) || 0);
+export function BoughtTogether({ p, add }) {
+  const { state } = useStore();
+  if (!appOn(state, 'together') || (p.variants || []).length) return null;
+  const o = togetherFor(state, p);
+  if (!o || (o.variants || []).length) return null;
+  const S = state.settings;
+  return <section className="sf-together">
+    <h3>{state.apps.together.title || 'Se compran juntos'}</h3>
+    <div className="sf-together-row">
+      <img src={p.image} alt="" /><span>+</span><a href={'#/tienda/producto/' + o.slug}><img src={o.image} alt="" /></a>
+      <div><div>{p.title} + <a href={'#/tienda/producto/' + o.slug}>{o.title}</a></div><b>{money(p.price + o.price, S)}</b></div>
+      <button className="sf-btn sm" onClick={() => { add(p, 1, undefined, { silent: true }); add(o, 1); }}>Agregar los dos</button>
+    </div>
+  </section>;
+}
+
+// ---------- Etiquetas inteligentes (de pago) ----------
+export function SmartBadge({ p }) {
+  const { state } = useStore();
+  if (!appOn(state, 'badges')) return null;
+  const cfg = state.apps.badges;
+  const tags = (p.tags || []).map(t => String(t).toLowerCase());
+  const freeFrom = state.settings.shipping?.freeFrom;
+  const b = tags.includes('mas-vendido') && cfg.best !== false ? ['Más vendido', 'best']
+    : tags.includes('nuevo') && cfg.fresh !== false ? ['Nuevo', 'new']
+    : cfg.ship && freeFrom && p.price >= freeFrom ? ['Envío gratis', 'ship'] : null;
+  return b ? <span className={'sf-smart ' + b[1]}>{b[0]}</span> : null;
+}

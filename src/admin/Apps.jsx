@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Star, MessageCircle, Users, ShoppingCart, Gift, Bot, CreditCard, Truck, Boxes, Package, Mail, Instagram, Search, BarChart3, Receipt, Globe, Check, Trash2, Sparkles } from 'lucide-react';
-import { useStore, fmtDate } from '../store.jsx';
+import { Heart, History, ShoppingBag, Gift as GiftIc, Link2, Tag, Star, MessageCircle, Users, ShoppingCart, Gift, Bot, CreditCard, Truck, Boxes, Package, Mail, Instagram, Search, BarChart3, Receipt, Globe, Check, Trash2, Sparkles } from 'lucide-react';
+import { useStore, fmtDate, money } from '../store.jsx';
+import { trialLeft, TRIAL_DAYS, PAID, togetherFor } from '../storefront/StoreApps.jsx';
 import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
 import Forms from './Forms.jsx';
+import './discounts.css';
 import { FileText } from 'lucide-react';
 
 // Apps propias de Nexlora: se instalan con un clic y funcionan en la tienda sin código.
@@ -11,6 +13,12 @@ export const NATIVE_APPS = [
   { id: 'whatsapp', icon: MessageCircle, name: 'Botón de WhatsApp', cat: 'Ventas', text: 'Botón flotante con un mensaje que incluye el producto que la persona está viendo.' },
   { id: 'social', icon: Users, name: 'Prueba social', cat: 'Conversión', text: 'Avisos discretos con compras reales recientes («Laura de Medellín compró…»). Solo nombre y ciudad.' },
   { id: 'upsell', icon: ShoppingCart, name: 'Venta cruzada en el carrito', cat: 'Conversión', text: 'Sugiere un producto complementario dentro del carrito, con un clic para agregarlo.' },
+  { id: 'wishlist', icon: Heart, name: 'Lista de deseos', cat: 'Conversión', text: 'Corazón en cada producto y una página «Mis favoritos». Se guarda en el celular del cliente, sin crear cuenta.' },
+  { id: 'recent', icon: History, name: 'Vistos recientemente', cat: 'Conversión', text: 'Debajo de cada producto, los últimos que la persona miró, para que vuelva a ellos sin buscar.' },
+  { id: 'minorder', icon: ShoppingBag, name: 'Pedido mínimo', cat: 'Operación', text: 'Fija un valor mínimo de compra. El carrito y el checkout avisan cuánto falta y no dejan pedir por menos.' },
+  { id: 'gift', icon: GiftIc, name: 'Opción de regalo', cat: 'Ventas', text: 'Casilla «Es para regalo» y mensaje para la tarjeta en el checkout. Llega en las notas del pedido.' },
+  { id: 'together', icon: Link2, name: 'Se compran juntos', cat: 'Conversión', paid: true, text: 'En cada producto sugiere el que más se compra con él (según tus pedidos) con un botón «Agregar los dos». Puedes fijar parejas a mano.' },
+  { id: 'badges', icon: Tag, name: 'Etiquetas inteligentes', cat: 'Conversión', paid: true, text: 'Etiquetas «Más vendido», «Nuevo» y «Envío gratis» en las tarjetas. Marca tus 5 más vendidos con un clic, según tus pedidos.' },
 ];
 const BUILT_IN = [
   { icon: FileText, name: 'Formularios', to: '#/apps/formularios', text: 'Ventanas, paneles y páginas que capturan celular, documento y cumpleaños.' },
@@ -19,7 +27,8 @@ const BUILT_IN = [
   { icon: Sparkles, name: 'IA de Nexlora', to: '#/configuracion/ia', text: 'Páginas, textos, segmentos y análisis con Claude.' },
 ];
 const EXTERNAL = [
-  { cat: 'Pagos', icon: CreditCard, name: 'Wompi / PSE / Nequi', text: 'Pagos en Colombia.' },
+  { cat: 'Pagos', icon: CreditCard, name: 'Wompi / PSE / Nequi', text: 'Tarjeta, PSE y Nequi en la tienda publicada.', to: '#/configuracion/pagos' },
+  { cat: 'Analítica', icon: BarChart3, name: 'Meta Pixel y Google Analytics', text: 'Visitas, carritos y compras de la tienda publicada.', to: '#/configuracion/general' },
   { cat: 'Pagos', icon: CreditCard, name: 'Mercado Pago', text: 'Checkout Pro con link de pago.' },
   { cat: 'Pagos', icon: CreditCard, name: 'Addi', text: 'Pagos a cuotas.' },
   { cat: 'Envíos', icon: Truck, name: 'Transportadoras', text: 'Guías y cotización en vivo.' },
@@ -29,7 +38,7 @@ const EXTERNAL = [
   { cat: 'Marketing', icon: Mail, name: 'Email (envío real)', text: 'Para flujos y campañas.' },
   { cat: 'Marketing', icon: Instagram, name: 'Instagram y Facebook Shop', text: 'Catálogo en Meta.' },
   { cat: 'Marketing', icon: Search, name: 'Google Shopping', text: 'Tus productos en Google.' },
-  { cat: 'Analítica', icon: BarChart3, name: 'Meta Pixel + API de Conversiones', text: 'Ventas web y de chat a Meta.' },
+  { cat: 'Analítica', icon: BarChart3, name: 'API de Conversiones de Meta', text: 'Ventas web y de chat enviadas desde el servidor.' },
   { cat: 'Operación', icon: Receipt, name: 'Facturación electrónica', text: 'Factura por pedido (DIAN).' },
   { cat: 'Operación', icon: Globe, name: 'Dominio propio', text: 'tutienda.com con SSL.' },
 ];
@@ -62,11 +71,11 @@ function AppCard({ a, children }) {
 
 function AppStore() {
   const { state, mutate } = useStore();
-  const install = (id, v) => mutate(st => { st.apps[id] = { ...(st.apps[id] || {}), installed: v }; });
+  const install = (id, v) => mutate(st => { st.apps[id] = { ...(st.apps[id] || {}), installed: v, ...(PAID.includes(id) && !st.apps[id]?.trialStart ? { trialStart: new Date().toISOString() } : {}) }; });
   return (
     <div className="apps">{NATIVE_APPS.map(a => {
       const on = !!state.apps?.[a.id]?.installed;
-      return <AppCard key={a.id} a={a}><div className="row between"><span className="muted sm">{a.cat} · gratis</span>{on ? <Btn icon={Check} onClick={() => (location.hash = '#/apps/' + a.id)}>Abrir</Btn> : <Btn variant="primary" onClick={() => install(a.id, true)}>Instalar</Btn>}</div></AppCard>;
+      return <AppCard key={a.id} a={a}><div className="row between"><span className="muted sm">{a.cat} · {a.paid ? <Badge tone="purple">De pago · {TRIAL_DAYS} días gratis</Badge> : 'gratis'}</span>{on ? <Btn icon={Check} onClick={() => (location.hash = '#/apps/' + a.id)}>Abrir</Btn> : <Btn variant="primary" onClick={() => install(a.id, true)}>Instalar</Btn>}</div></AppCard>;
     })}</div>
   );
 }
@@ -103,6 +112,17 @@ function AppSettings({ a }) {
         <Field label="Producto que se sugiere"><select className="input" value={cfg.productId ?? 'p4'} onChange={e => set('productId', e.target.value)}>{state.products.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></Field>
         <Field label="Texto"><input className="input" value={cfg.text ?? 'Complétalo con'} onChange={e => set('text', e.target.value)} /></Field>
       </div>}
+      {a.paid && <TrialNote cfg={cfg} />}
+      {a.id === 'wishlist' && <p className="muted sm">No necesita ajustes: el corazón aparece en tarjetas y fichas, y en el encabezado sale el enlace a «Mis favoritos».</p>}
+      {a.id === 'recent' && <Field label="Título de la sección"><input className="input" value={cfg.title ?? 'Vistos recientemente'} onChange={e => set('title', e.target.value)} /></Field>}
+      {a.id === 'minorder' && <Field label="Pedido mínimo (después de descuentos, sin envío)" hint="0 = sin mínimo."><input className="input" type="number" min="0" value={cfg.min ?? 0} onChange={e => set('min', +e.target.value || 0)} /></Field>}
+      {a.id === 'gift' && <div className="grid-2">
+        <Field label="Texto de la casilla"><input className="input" value={cfg.label ?? 'Es para regalo'} onChange={e => set('label', e.target.value)} /></Field>
+        <Field label="Ayuda del mensaje"><input className="input" value={cfg.placeholder ?? 'Mensaje para la tarjeta (opcional)'} onChange={e => set('placeholder', e.target.value)} /></Field>
+        <Field label="Nota debajo (opcional)" hint="Ej.: «Lo enviamos sin precio y con moño»."><input className="input" value={cfg.note ?? ''} onChange={e => set('note', e.target.value)} /></Field>
+      </div>}
+      {a.id === 'together' && <TogetherSettings cfg={cfg} set={set} />}
+      {a.id === 'badges' && <BadgeSettings cfg={cfg} set={set} />}
       {a.id === 'reviews' && <>
         <div className="row between setting-row"><div><b>Aprobar antes de publicar</b><p className="muted sm">Recomendado: así nada falso o grosero sale en tu tienda.</p></div><Toggle checked={cfg.moderate !== false} onChange={v => set('moderate', v)} /></div>
         <ReviewsAdmin />
@@ -111,11 +131,56 @@ function AppSettings({ a }) {
   );
 }
 
+function TrialNote({ cfg }) {
+  if (cfg.paid) return null;
+  const left = trialLeft(cfg);
+  return <p className={'tc-msg ' + (left > 0 ? 'blue' : 'yellow')} style={{ marginTop: 0 }}>{left > 0 ? `Prueba gratis: quedan ${left} día${left === 1 ? '' : 's'}.` : 'La prueba terminó y la app ya no se muestra en tu tienda.'} El cobro de las apps de pago todavía no está conectado; el precio lo definimos contigo.</p>;
+}
+
+function TogetherSettings({ cfg, set }) {
+  const { state } = useStore();
+  const prods = state.products.filter(p => p.status === 'activo' && !(p.variants || []).length);
+  const pairs = cfg.pairs || [];
+  const [a, setA] = useState(prods[0]?.id || '');
+  const [b, setB] = useState(prods[1]?.id || '');
+  const S = state.settings;
+  return <>
+    <Field label="Título en la ficha"><input className="input" value={cfg.title ?? 'Se compran juntos'} onChange={e => set('title', e.target.value)} /></Field>
+    <p className="muted sm">Por defecto se sugiere el producto que más aparece en los mismos pedidos. Los productos con variantes (talla, color) no se sugieren, porque el cliente tiene que elegir la opción.</p>
+    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+      <select className="input" style={{ maxWidth: 240 }} value={a} onChange={e => setA(e.target.value)} aria-label="Producto">{prods.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+      <span className="muted">sugiere</span>
+      <select className="input" style={{ maxWidth: 240 }} value={b} onChange={e => setB(e.target.value)} aria-label="Producto sugerido">{prods.filter(p => p.id !== a).map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+      <Btn onClick={() => a && b && a !== b && set('pairs', [...pairs.filter(x => x.a !== a), { a, b }])}>Fijar pareja</Btn>
+    </div>
+    {pairs.length > 0 && <ul className="sum-list">{pairs.map(x => <li key={x.a}>{state.products.find(p => p.id === x.a)?.title} → {state.products.find(p => p.id === x.b)?.title} <button className="linkish" onClick={() => set('pairs', pairs.filter(y => y.a !== x.a))}>Quitar</button></li>)}</ul>}
+    <p className="muted sm">Ejemplo ahora: {(() => { const p = prods[0]; const o = p && togetherFor(state, p); return p && o ? `${p.title} + ${o.title} = ${money(p.price + o.price, S)}` : 'agrega productos sin variantes para ver la sugerencia.'; })()}</p>
+  </>;
+}
+
+function BadgeSettings({ cfg, set }) {
+  const { state, mutate } = useStore();
+  const [msg, setMsg] = useState('');
+  const markBest = () => {
+    const units = {};
+    for (const o of state.orders) if (o.payment !== 'cancelado') for (const i of o.items || []) units[i.productId] = (units[i.productId] || 0) + i.qty;
+    const top = Object.entries(units).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([id]) => id);
+    mutate(st => { for (const p of st.products) { const t = (p.tags || []).filter(x => x !== 'mas-vendido'); p.tags = top.includes(p.id) ? [...t, 'mas-vendido'] : t; } });
+    setMsg(top.length ? `Listo: ${top.length} productos marcados como «Más vendido».` : 'Todavía no hay pedidos para calcular los más vendidos.');
+  };
+  return <>
+    <label className="check"><input type="checkbox" checked={cfg.best !== false} onChange={e => set('best', e.target.checked)} />«Más vendido» (productos con la etiqueta mas-vendido)</label>
+    <label className="check"><input type="checkbox" checked={cfg.fresh !== false} onChange={e => set('fresh', e.target.checked)} />«Nuevo» (productos con la etiqueta nuevo)</label>
+    <label className="check"><input type="checkbox" checked={!!cfg.ship} onChange={e => set('ship', e.target.checked)} />«Envío gratis» cuando el producto solo ya alcanza el monto de envío gratis</label>
+    <div className="row" style={{ gap: 8, marginTop: 8 }}><Btn onClick={markBest}>Marcar mis 5 más vendidos</Btn>{msg && <span className="muted sm">{msg}</span>}</div>
+  </>;
+}
+
 function External() {
   return (
     <div className="stack">
-      <Card><p className="muted sm" style={{ margin: 0 }}>Estas conexiones necesitan cuentas y claves de terceros, así que se activan cuando Nexlora tenga servidor propio (las claves nunca van en el navegador).</p></Card>
-      <div className="apps">{EXTERNAL.map(a => <AppCard key={a.name} a={a}><div className="row between"><span className="muted sm">{a.cat}</span><Badge tone="purple">Próximamente</Badge></div></AppCard>)}</div>
+      <Card><p className="muted sm" style={{ margin: 0 }}>Las que dicen «Configurar» ya funcionan. Las demás necesitan cuentas y claves de terceros guardadas en el servidor (nunca en el navegador), así que siguen pendientes.</p></Card>
+      <div className="apps">{EXTERNAL.map(a => <AppCard key={a.name} a={a}><div className="row between"><span className="muted sm">{a.cat}</span>{a.to ? <a className="btn" href={a.to}>Configurar</a> : <Badge tone="purple">Próximamente</Badge>}</div></AppCard>)}</div>
     </div>
   );
 }
