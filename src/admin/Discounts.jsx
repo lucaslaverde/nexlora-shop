@@ -8,11 +8,10 @@ import { dClass, CLASS_LABEL } from '../commerce/pricing.js';
 import { Card, Badge, PageHead, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
 import DiscountEdit, { describe, dStatus, combosText } from './DiscountEdit.jsx';
 import { PRESETS, presetExists, buildPreset } from './discountPresets.js';
+import TieredDiscounts, { duplicateGroups } from './TieredDiscounts.jsx';
 import './discounts.css';
 
 export const label = (d, S) => d.type === 'escalonado' ? d.tiers.map(t => `${t.qty}${t === d.tiers[d.tiers.length - 1] ? '+' : ''} = ${t.pct}%`).join(' · ') : d.type === 'porcentaje' ? `${d.value}% de descuento` : d.type === 'fijo' ? `${money(d.value, S)} de descuento` : d.type === 'bxgy' ? `Lleva ${d.buyQty} y llévate ${d.getQty}` : 'Envío gratis';
-const live = d => d.active && (!d.startsAt || new Date(d.startsAt) <= new Date()) && (!d.endsAt || new Date(d.endsAt) >= new Date());
-const toLocal = iso => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
 
 // Los 4 tipos de Shopify, más el escalonado de Nexlora.
 export const KINDS = [
@@ -27,7 +26,7 @@ export const kindOf = d => d.type === 'escalonado' ? 'escalonado' : d.type === '
 export default function Discounts({ sub, id }) {
   if (sub === 'nuevo') return <DiscountEdit key={location.hash} />;
   if (sub === 'editar') return <DiscountEdit key={id} id={id} />;
-  if (sub === 'escalonados') return <TieredPage focus={id} />;
+  if (sub === 'escalonados') return <TieredDiscounts id={id} />;
   if (sub === 'personales') return <PersonalPage />;
   // Las direcciones viejas (#/descuentos/codigos y /automaticos) siguen funcionando como filtros.
   return <DiscountList initial={sub === 'codigos' ? 'codigo' : sub === 'automaticos' ? 'auto' : 'todos'} />;
@@ -58,6 +57,7 @@ function DiscountList({ initial }) {
   const given = usedOrders.reduce((a, o) => a + (o.discount || 0), 0);
   const open = d => { location.hash = d.type === 'escalonado' ? '#/descuentos/escalonados/' + d.id : '#/descuentos/editar/' + d.id; };
   const missing = PRESETS.filter(p => !presetExists(state, p));
+  const dupCount = duplicateGroups(state.discounts.filter(d => d.type === 'escalonado')).reduce((a, g) => a + g.drop.length, 0);
   const addAll = () => mutate(st => { for (const p of PRESETS) if (!presetExists(st, p)) st.discounts.unshift(buildPreset(st, p)); });
   return (
     <div className="page">
@@ -70,6 +70,7 @@ function DiscountList({ initial }) {
         <div><span>Descuento regalado</span><b>{money(given, S)}</b></div>
       </div>
 
+      {dupCount > 0 && <div className="es-alert"><Layers size={16} /><div><b>Hay {dupCount} escalonado{dupCount === 1 ? '' : 's'} repetido{dupCount === 1 ? '' : 's'}.</b> <span className="muted sm">Mismas colecciones y mismos escalones.</span></div><a className="btn primary" href="#/descuentos/escalonados">Revisar y quitar</a></div>}
       {missing.length > 0 && <Presets missing={missing} addAll={addAll} />}
 
       <Card pad={false}>
@@ -125,13 +126,8 @@ function Presets({ missing, addAll }) {
 }
 
 export function KindPicker({ onClose }) {
-  const { state, mutate } = useStore();
   const pick = k => {
-    if (k.id === 'escalonado') {
-      const d = { id: uid('d'), code: '', title: 'Nuevo escalonado', type: 'escalonado', automatic: true, active: false, collections: [state.collections[0]?.id].filter(Boolean), tiers: [{ qty: 1, pct: 10 }, { qty: 2, pct: 15 }, { qty: 3, pct: 20 }], startsAt: new Date().toISOString(), endsAt: null, combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 };
-      mutate(st => { st.discounts.unshift(d); });
-      location.hash = '#/descuentos/escalonados/' + d.id;
-    } else location.hash = '#/descuentos/nuevo?clase=' + k.id;
+    location.hash = k.id === 'escalonado' ? '#/descuentos/escalonados/nuevo' : '#/descuentos/nuevo?clase=' + k.id;
     onClose();
   };
   return (
@@ -144,44 +140,6 @@ export function KindPicker({ onClose }) {
           </button>
         ))}</div>
         <p className="muted sm" style={{ marginBottom: 0 }}><Check size={13} /> Cada uno trae combinaciones, mínimo de compra, límite de usos y fechas, como en Shopify.</p>
-      </div>
-    </div>
-  );
-}
-
-// ---------- Escalonados (automáticos por colección) ----------
-function TieredPage({ focus }) {
-  const { state, mutate } = useStore();
-  const list = state.discounts.filter(d => d.type === 'escalonado').sort((a, b) => (b.id === focus) - (a.id === focus));
-  const add = () => mutate(st => st.discounts.unshift({ id: uid('d'), code: '', title: 'Nuevo escalonado', type: 'escalonado', automatic: true, active: false, collections: [state.collections[0]?.id].filter(Boolean), tiers: [{ qty: 1, pct: 10 }, { qty: 2, pct: 15 }, { qty: 3, pct: 20 }], startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 7 * 864e5).toISOString(), combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 }));
-  return (
-    <div className="page">
-      <PageHead back="#/descuentos" title="Escalonados por cantidad" subtitle="Entre más unidades de las colecciones elegidas, más descuento en todas." actions={<Btn variant="primary" icon={Plus} onClick={add}>Crear escalonado</Btn>} />
-      <div className="stack">
-        <Card><p className="muted sm" style={{ margin: 0 }}><Layers size={14} /> Como una preventa: la tienda muestra el precio con descuento, la tabla de escalones y la barra «agrega 1 más» en tarjetas, ficha y carrito, y el checkout lo cobra igual. No usa el precio de comparación, así nunca hay doble descuento. Al vencer, todo vuelve solo a la normalidad.</p></Card>
-        {!list.length && <Card><Empty title="Sin escalonados" text="Crea uno para una preventa o un combo." /></Card>}
-        {list.map(d => {
-          const edit = fn => mutate(st => fn(st.discounts.find(x => x.id === d.id)));
-          return (
-            <Card key={d.id} className={d.id === focus ? 'dl-focus' : ''} title={d.title} actions={<>{live(d) ? <Badge tone="green">en vivo</Badge> : d.active ? <Badge tone="yellow">programado / vencido</Badge> : <Badge>apagado</Badge>}<Toggle checked={d.active} onChange={v => edit(x => { x.active = v; })} /></>}>
-              <div className="grid-2">
-                <Field label="Nombre (se muestra en la tienda)"><input className="input" value={d.title} onChange={e => edit(x => { x.title = e.target.value; })} /></Field>
-                <Field label="Colecciones incluidas">
-                  <div className="chips" style={{ margin: 0 }}>{state.collections.map(c => <button key={c.id} className={(d.collections || []).includes(c.id) ? 'on' : ''} onClick={() => edit(x => { x.collections = (x.collections || []).includes(c.id) ? x.collections.filter(y => y !== c.id) : [...(x.collections || []), c.id]; })}>{c.title}</button>)}</div>
-                </Field>
-                <Field label="Empieza"><input className="input" type="datetime-local" value={toLocal(d.startsAt)} onChange={e => edit(x => { x.startsAt = e.target.value ? new Date(e.target.value).toISOString() : null; })} /></Field>
-                <Field label="Termina (opcional, se apaga solo)"><input className="input" type="datetime-local" value={toLocal(d.endsAt)} onChange={e => edit(x => { x.endsAt = e.target.value ? new Date(e.target.value).toISOString() : null; })} /></Field>
-              </div>
-              <Field label="Escalones">
-                <div className="tiers-edit">{(d.tiers || []).map((t, i) => (
-                  <div key={i} className="tier-edit"><span>Desde</span><input className="input" type="number" min="1" value={t.qty} onChange={e => edit(x => { x.tiers[i].qty = Math.max(1, +e.target.value); x.tiers.sort((a, b) => a.qty - b.qty); })} aria-label="Unidades" /><span>unid. →</span><input className="input" type="number" min="1" max="90" value={t.pct} onChange={e => edit(x => { x.tiers[i].pct = +e.target.value; })} aria-label="Porcentaje" /><span>%</span><button className="icon-btn" onClick={() => edit(x => { x.tiers.splice(i, 1); })} aria-label="Quitar escalón"><Trash2 size={14} /></button></div>
-                ))}<Btn icon={Plus} onClick={() => edit(x => { const last = x.tiers[x.tiers.length - 1]; x.tiers.push({ qty: (last?.qty || 0) + 1, pct: (last?.pct || 5) + 5 }); })}>Escalón</Btn></div>
-              </Field>
-              <div className="row between setting-row"><div><b>Se combina con códigos</b><p className="muted sm">Apagado (recomendado): un código no se suma encima de un producto que ya tiene escalonado.</p></div><Toggle checked={!!d.combinable} onChange={v => edit(x => { x.combinable = v; })} /></div>
-              <p className="muted sm">Usado en {d.uses || 0} pedidos. <button className="linkish" onClick={() => confirm('¿Eliminar este escalonado?') && mutate(st => { st.discounts = st.discounts.filter(x => x.id !== d.id); })}>Eliminar</button></p>
-            </Card>
-          );
-        })}
       </div>
     </div>
   );

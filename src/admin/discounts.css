@@ -73,3 +73,18 @@
 .tc-hist button:hover { background: color-mix(in srgb, var(--accent, #0a84ff) 10%, transparent); }
 .tc-preview { border-left: 1px solid var(--line, #e3e3e8); padding: 10px 12px; min-width: 0; }
 @media (max-width: 1100px) { .tc-wrap, .tc-wrap.nopreview { grid-template-columns: 1fr; } .tc-tree { border-right: 0; border-bottom: 1px solid var(--line, #e3e3e8); } .tc-preview { border-left: 0; } }
+/* Escalonados */
+.es-alert { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; margin-bottom: 12px; }
+.es-alert > div { flex: 1; }
+.es-alert.soft { background: #fefce8; border-color: #fde68a; color: #713f12; }
+.es-list { display: flex; flex-direction: column; gap: 12px; }
+.es-card.dup { outline: 2px dashed #fb923c; }
+.es-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.es-title { font-size: 16px; }
+.es-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+.es-step { position: relative; border: 1px solid var(--line, #e3e3e8); border-radius: 12px; padding: 10px 12px; overflow: hidden; background: var(--panel, #fff); }
+.es-step span { display: block; font-size: 12px; color: var(--muted, #6b7280); }
+.es-step b { font-size: 20px; }
+.es-step i { position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--w) * 100%); background: var(--accent, #0a84ff); }
+.es-table td { padding-top: 6px; padding-bottom: 6px; }
+.es-table .input { max-width: 140px; }
