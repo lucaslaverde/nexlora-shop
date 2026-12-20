@@ -26,6 +26,8 @@ export default function App() {
   // Tienda pública: direcciones normales (/producto/…) en vez de #/tienda/… (dentro de un iframe, no).
   const embedded = (() => { try { return window.self !== window.top; } catch { return true; } })();
   if (server.mode === 'public' && server.status === 'ready' && !embedded) enableCleanRoutes();
+  // La página publicada se quita apenas la tienda en vivo (o un error) toma su lugar.
+  if (server.status !== 'loading') document.getElementById('nx-pre')?.remove();
   let [path] = hash.split('?');
   if (server.mode !== 'demo' && server.status !== 'ready') return <ServerGate />;
   // Un cliente con el enlace público solo ve la tienda (nunca el panel ni el editor).

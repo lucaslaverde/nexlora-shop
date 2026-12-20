@@ -14,6 +14,7 @@ function Frame({ children }) {
 
 export default function ServerGate() {
   const { server } = useStore();
+  if (server.status === 'loading' && server.mode === 'public' && document.getElementById('nx-pre')) return null; // se ve la página publicada mientras carga
   if (server.status === 'loading') return <Frame><p className="muted">Conectando con tu tienda…</p><div className="gate-spin" /></Frame>;
   if (server.status === 'login') return <Login />;
   if (server.status === 'setup') return <Setup />;

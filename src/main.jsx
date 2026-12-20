@@ -31,6 +31,10 @@ const framedByOther = (() => { if (window.top === window.self) return false; try
 // Solo el modo demo (y el panel, por si restablece) usa los catálogos de plantilla: la tienda pública no los descarga.
 const mode = initialMode();
 const ready = mode === 'public' ? Promise.resolve() : loadTemplate(currentStore().template).catch(() => {});
+// Tienda pública: la página publicada ya trae el contenido de la ficha (para Google y para que se vea al
+// instante). Se deja visible mientras llegan los datos en vivo, en vez de la pantalla de «Conectando…».
+if (mode === 'public') { const pre = document.querySelector('#root > .nx-static'); if (pre) { pre.id = 'nx-pre'; document.getElementById('root').before(pre); } }
+
 if (framedByOther) {
   const msg = document.createElement('p'); msg.style.cssText = 'font:16px system-ui;padding:24px';
   const a = document.createElement('a'); a.href = location.href; a.target = '_top'; a.rel = 'noopener'; a.textContent = 'Abrir aquí';
