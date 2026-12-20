@@ -10,6 +10,7 @@
     "build:solo-app": "vite build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",

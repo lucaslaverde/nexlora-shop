@@ -14,7 +14,8 @@ export function trustTextFor(S) {
 export function fixStoreData(st) {
   if (!st?.settings) return st;
   const ck = st.settings.checkout;
-  if (ck && OLD_TRUST.includes(String(ck.trustText || '').trim())) ck.trustText = trustTextFor(st.settings);
+  // Solo Nexlora 3D (impresión 3D): las demás tiendas conservan su texto hasta que su dueño lo revise.
+  if (ck && st.settings.print3d && OLD_TRUST.includes(String(ck.trustText || '').trim())) ck.trustText = trustTextFor(st.settings);
   // Una sola vez por tienda (si el dueño lo quita después, no vuelve).
   const done = st.settings._fixes || [];
   if (st.settings.print3d && !done.includes('footer-nosotros')) {

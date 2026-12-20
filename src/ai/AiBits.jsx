@@ -19,13 +19,11 @@ export function AiButton({ busy, children, ...p }) {
 
 export function AiGate({ children, compact }) {
   const ai = useAiStatus();
-  if (ai.ready) return children;
+  if (ai.server || ai.local) return children;
   return (
     <div className={'ai-gate' + (compact ? ' compact' : '')}>
       <Sparkles size={16} />
-      {ai.shopId
-        ? <span>Para usar la IA, guarda tu clave de Claude en <a className="link" href="#/configuracion/ia">Configuración → IA</a>.</span>
-        : <span>La IA funciona en el panel con tu cuenta. En la demo está apagada.</span>}
+      <span>Para usar la IA, conecta tu clave de Claude en <a className="link" href="#/configuracion/ia">Configuración → IA</a>.</span>
     </div>
   );
 }

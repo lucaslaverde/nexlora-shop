@@ -105,7 +105,7 @@ export default function Inbox({ id }) {
 }
 
 function Thread({ cv }) {
-  const aiOn = useAiStatus().ready;
+  const aiSt = useAiStatus(); const aiOn = aiSt.server || aiSt.local;
   const { state, mutate } = useStore();
   const [text, setText] = useState('');
   const [mode, setMode] = useState('responder'); // responder | nota

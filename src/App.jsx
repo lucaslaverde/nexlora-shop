@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useStore } from './store.jsx';
 import { currentRoute, enableCleanRoutes } from './router.js';
+import { defaultSlug } from './server/client.js';
 import Storefront from './storefront/Storefront.jsx';
 import ServerGate from './server/ServerGate.jsx';
 
@@ -25,7 +26,8 @@ export default function App() {
   const { server } = useStore();
   // Tienda pública: direcciones normales (/producto/…) en vez de #/tienda/… (dentro de un iframe, no).
   const embedded = (() => { try { return window.self !== window.top; } catch { return true; } })();
-  if (server.mode === 'public' && server.status === 'ready' && !embedded) enableCleanRoutes();
+  // Solo con tienda principal en nx-config.js (NX_DEFAULT_STORE): ahí se publican las páginas /producto/…
+  if (server.mode === 'public' && server.status === 'ready' && !embedded && defaultSlug()) enableCleanRoutes();
   // La página publicada se quita apenas la tienda en vivo (o un error) toma su lugar.
   if (server.status !== 'loading') document.getElementById('nx-pre')?.remove();
   let [path] = hash.split('?');

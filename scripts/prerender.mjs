@@ -20,6 +20,13 @@ const cfgText = readFileSync(join(ROOT, 'public/nx-config.js'), 'utf8');
 const pick = re => cfgText.match(re)?.[1] || '';
 const SRV = { url: pick(/url:\s*'([^']+)'/), key: pick(/key:\s*'([^']+)'/) };
 const SLUG = pick(/NX_DEFAULT_STORE\s*=\s*'([^']+)'/);
+// Sin tienda principal en nx-config.js, la dirección principal abre el panel o la demo (como siempre):
+// no se publican fichas sueltas, solo lo básico para GitHub Pages.
+if (!SLUG) {
+  if (!existsSync(join(DIST, '.nojekyll'))) writeFileSync(join(DIST, '.nojekyll'), '');
+  console.log('prerender: sin NX_DEFAULT_STORE en nx-config.js; no se publican fichas (la app abre como siempre)');
+  process.exit(0);
+}
 
 const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const plain = t => String(t ?? '').replace(/[*_#>`]/g, '').replace(/\s+/g, ' ').trim();

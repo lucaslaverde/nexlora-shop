@@ -64,8 +64,9 @@ Deno.serve(async (req: Request) => {
   const auth = req.headers.get('Authorization') ?? '';
   if (!/^Bearer .+/.test(auth)) return json({ error: 'Inicia sesión en el panel.' }, 401);
 
-  let b: { shop?: string; system?: unknown; prompt?: unknown; schema?: unknown; maxTokens?: unknown; effort?: unknown };
+  let b: { ping?: boolean; shop?: string; system?: unknown; prompt?: unknown; schema?: unknown; maxTokens?: unknown; effort?: unknown };
   try { b = await req.json(); } catch { return json({ error: 'Solicitud no válida' }, 400); }
+  if (b.ping) return json({ ok: true, pong: true }); // el panel revisa si la función ya está publicada
   const shop = String(b.shop ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(shop)) return json({ error: 'Tienda no válida' }, 400);
   const prompt = typeof b.prompt === 'string' ? b.prompt : '';
