@@ -87,7 +87,7 @@ export default function Storefront({ path, preview }) {
     const og = (k, v) => { if (v) tag(`meta[property="${k}"]`, () => { const e = document.createElement('meta'); e.setAttribute('property', k); return e; }).content = v; };
     og('og:title', title); og('og:description', m.content); og('og:url', location.href.split('#')[0]);
     if (p?.image) og('og:image', p.image);
-    if (live) { initTracking(S); track('page'); if (kind === 'checkout') track('checkout', { value: lines.reduce((a, l) => a + l.p.price * l.qty, 0) }); }
+    if (live) { initTracking(S); track('page'); if (p) track('view', { id: p.id, title: p.title, value: p.variants?.[0]?.price ?? p.price }); if (kind === 'checkout') track('checkout', { value: lines.reduce((a, l) => a + l.p.price * l.qty, 0) }); }
   }, [path, preview, live]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ícono de la pestaña y título con la marca de la tienda.
   useEffect(() => {

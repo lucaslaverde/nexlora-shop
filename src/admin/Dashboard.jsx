@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Paintbrush, Package, CreditCard, Truck, Globe, CheckCircle2, Circle, ChevronRight, MessageCircle, FileText, Bell, Printer, BarChart3 } from 'lucide-react';
+import { Paintbrush, Package, CreditCard, Truck, Globe, CheckCircle2, Circle, ChevronRight, MessageCircle, FileText, Bell, Printer, BarChart3, Mail, Camera } from 'lucide-react';
 import { totalStock } from '../commerce/pricing.js';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { readyToNotify } from './WaitList.jsx';
@@ -76,17 +76,23 @@ export default function Dashboard() {
 
   // Lo que falta para lanzar (lo opcional va al final y no bloquea).
   const p3 = state.products.filter(p => p.print && p.physical !== false);
+  const withPhotos = state.products.filter(p => p.status === 'activo' && p.physical !== false && p.image);
+  // Piezas del catálogo de MakerWorld: cuántas ya tienen una foto tuya como principal.
+  const refPhotos = { total: withPhotos.filter(p => p.mw).length, own: withPhotos.filter(p => p.mw && !/makerworld|bblmw\.com/.test(p.image)).length };
   const steps = [
     { done: state.products.some(p => p.status === 'activo'), label: 'Agrega tus productos', to: '#/productos/nuevo', icon: Package },
     { done: (settings.shipping?.zones?.length || 0) > 0, label: 'Configura tus envíos', to: '#/configuracion/envios', icon: Truck },
-    { done: String(settings.checkout?.whatsapp || '').replace(/\D/g, '').length >= 10 && settings.checkout.whatsapp !== '573000000000', label: 'Pon el WhatsApp de la tienda', to: '#/configuracion/politicas', icon: MessageCircle },
-    { done: !!(settings.legal?.name && settings.legal?.doc), label: 'Llena tus datos legales (nombre y CC/NIT)', to: '#/configuracion/politicas', icon: FileText },
+    { done: String(settings.checkout?.whatsapp || '').replace(/\D/g, '').length >= 10 && settings.checkout.whatsapp !== '573000000000', label: 'Pon el WhatsApp de la tienda (botón, pie y Contacto)', to: '#/configuracion/politicas', icon: MessageCircle },
+    { done: !!(settings.legal?.name && settings.legal?.doc), label: 'Llena tus datos legales: nombre, CC/NIT y dirección (Privacidad punto 1)', to: '#/configuracion/politicas', icon: FileText },
     { done: !!settings.checkout?.bankInfo, label: 'Pon los datos para transferencias', to: '#/configuracion/pagos', icon: CreditCard },
     { done: !!(settings.notify?.enabled && settings.notify?.ntfyTopic), label: 'Activa los avisos al celular', to: '#/configuracion/notificaciones', icon: Bell },
     ...(p3.length ? [{ done: p3.filter(p => p.tested).length >= 10, label: `Prueba tus piezas (${p3.filter(p => p.tested).length}/10 probadas)`, to: '#/productos', icon: Printer }] : []),
+    { done: /^\S+@\S+\.\S+$/.test(settings.legal?.email || settings.email || ''), label: 'Pon un correo para clientes (Contacto y Privacidad)', to: '#/configuracion/politicas', icon: Mail },
+    { done: !!(settings.mail?.enabled && settings.mail?.fromEmail), label: 'Activa los correos del pedido con Brevo', to: '#/configuracion/notificaciones', icon: Mail },
+    { done: !!(settings.payments?.wompi?.enabled && /^pub_(test|prod)_/.test(settings.payments?.wompi?.publicKey || '')), label: 'Activa pagos en línea con Wompi (tarjeta, PSE, Nequi)', to: '#/configuracion/pagos', icon: CreditCard },
+    ...(refPhotos.total ? [{ done: refPhotos.own >= Math.min(5, refPhotos.total), label: `Sube fotos tuyas de los más vendidos (${refPhotos.own} con foto propia)`, to: '#/productos', icon: Camera }] : []),
     { done: !!(settings.tracking?.metaPixel || settings.tracking?.ga4), optional: true, label: 'Conecta Meta Pixel o Google Analytics (opcional)', to: '#/configuracion/general', icon: BarChart3 },
-    { done: false, optional: true, label: 'Pagos en línea con Wompi (opcional)', to: '#/apps', icon: CreditCard },
-    { done: false, optional: true, label: 'Conecta tu dominio (opcional)', to: '#/configuracion/dominios', icon: Globe },
+    { done: false, optional: true, label: 'Conecta tu dominio (opcional, más confianza y seguridad)', to: '#/configuracion/dominios', icon: Globe },
   ];
   const todos = [
     [(state.pqrs || []).filter(q => q.status === 'radicada' || q.status === 'tramite').length, 'PQR por responder (plazo legal)', '#/pqr', '#d70015'],

@@ -1,6 +1,7 @@
 // Medición de la tienda publicada: Meta Pixel y Google Analytics 4.
 // Solo corre en la tienda real (no en el panel ni en la vista previa) y solo si el dueño puso los IDs
-// en Configuración → General → Medición. Eventos: vista de página, agregar al carrito y compra.
+// en Configuración → General → Medición. Eventos: vista de página, ver producto, agregar al carrito,
+// iniciar compra y compra.
 let ready = false; let cfg = {};
 
 export const cookieChoice = () => { try { return localStorage.getItem('nx-cookies') || ''; } catch { return ''; } };
@@ -32,6 +33,9 @@ export function track(event, data = {}) {
     if (event === 'page') {
       if (cfg.pixel) window.fbq('track', 'PageView');
       if (cfg.ga) window.gtag('event', 'page_view', { page_title: document.title, page_location: location.href });
+    } else if (event === 'view') {
+      if (cfg.pixel) window.fbq('track', 'ViewContent', { content_ids: [data.id], content_name: data.title, content_type: 'product', value: data.value, currency: 'COP' });
+      if (cfg.ga) window.gtag('event', 'view_item', { currency: 'COP', value: data.value, items: [{ item_id: data.id, item_name: data.title, price: data.value }] });
     } else if (event === 'add') {
       if (cfg.pixel) window.fbq('track', 'AddToCart', { content_ids: [data.id], content_name: data.title, value: data.value, currency: 'COP' });
       if (cfg.ga) window.gtag('event', 'add_to_cart', { currency: 'COP', value: data.value, items: [{ item_id: data.id, item_name: data.title, price: data.value, quantity: data.qty || 1 }] });
