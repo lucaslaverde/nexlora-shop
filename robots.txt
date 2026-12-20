@@ -1,6 +1,0 @@
-User-agent: *
-Disallow: /nexlora-shop/checkout/
-Disallow: /nexlora-shop/cuenta/
-Disallow: /nexlora-shop/pedido/
-
-Sitemap: https://lucaslaverde.github.io/nexlora-shop/sitemap.xml
