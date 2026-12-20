@@ -147,3 +147,21 @@ export async function paletteFromImage(src) {
   const darkLogo = isDark(primary) && cols.every(c => isDark(c.hex));
   return { primary, accent, background: darkLogo ? '#ffffff' : mix(primary, '#ffffff', 0.95), surface: '#ffffff', text: mix(primary, '#111111', 0.85), muted: mix(primary, '#777777', 0.75), colors: cols.slice(0, 6).map(c => c.hex) };
 }
+
+// Valida un tema que viene de afuera (archivo importado o el editor de código): solo pasan las claves
+// conocidas, colores #rrggbb, números en su rango y palabras de una lista corta. No trae CSS propio.
+export function sanitizeTheme(src = {}) {
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+  const word = (v, d) => (typeof v === 'string' && /^[a-z-]{2,20}$/.test(v) ? v : d);
+  const t = { name: String(src.name || 'Tema importado').replace(/[<>]/g, '').slice(0, 40) };
+  if (src.desc) t.desc = String(src.desc).replace(/[<>]/g, '').slice(0, 120);
+  for (const k of ['primary', 'accent', 'background', 'surface', 'text', 'muted', 'badgeColor']) if (HEX.test(src[k] || '')) t[k] = src[k];
+  for (const k of ['primary', 'background', 'text']) if (!t[k]) throw new Error(`Falta el color «${k}» (formato #rrggbb).`);
+  t.headingFont = FONTS.includes(src.headingFont) ? src.headingFont : 'Inter';
+  t.bodyFont = FONTS.includes(src.bodyFont) ? src.bodyFont : 'Inter';
+  Object.assign(t, { radius: num(src.radius, 0, 40, 12), width: num(src.width, 900, 1700, 1200), headingWeight: num(src.headingWeight, 400, 900, 700), headingScale: num(src.headingScale, 0.7, 1.5, 1), bodySize: num(src.bodySize, 12, 20, 16), letterSpacing: num(src.letterSpacing, -0.1, 0.2, 0), glass: !!src.glass, quickAdd: !!src.quickAdd, showVendor: !!src.showVendor });
+  for (const k of ['headingCase', 'buttonStyle', 'buttonShape', 'buttonCase', 'cardStyle', 'imageRatio', 'imageFit', 'cardHover', 'cardAlign', 'headerLayout', 'headerStyle', 'density']) t[k] = word(src[k], THEME_DEFAULTS[k]);
+  if (Array.isArray(src.schemes) && src.schemes.length === 4 && src.schemes.every(x => ['bg', 'text', 'surface', 'primary'].every(k => HEX.test(x?.[k] || '')))) t.schemes = src.schemes.map(x => ({ bg: x.bg, text: x.text, surface: x.surface, primary: x.primary }));
+  return t;
+}

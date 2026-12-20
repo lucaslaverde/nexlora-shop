@@ -1,21 +1,23 @@
 // Tienda online → Temas: biblioteca de 12 estilos, vista previa REAL con tu tienda (escritorio y
 // celular) antes de aplicar, «Mis temas» (guardar, duplicar, exportar/importar) y tema desde el logo.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Paintbrush, Eye, Check, Monitor, Smartphone, X, Save, Download, Upload, Trash2, Wand2 } from 'lucide-react';
+import { Paintbrush, Eye, Check, Monitor, Smartphone, X, Save, Download, Upload, Trash2, Wand2, Code2, LayoutTemplate, Palette } from 'lucide-react';
+import { STORE_THEMES, GIROS, buildHome } from '../theme/storeThemes.js';
 import { useStore, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { RenderSection, ShopCtx, themeVars, themeAttrs } from '../sections/registry.jsx';
-import { THEME_LIBRARY, THEME_DEFAULTS, normalizeTheme, paletteFromImage, defaultSchemes, FONTS } from '../theme/themes.js';
+import { THEME_LIBRARY, normalizeTheme, paletteFromImage, defaultSchemes, sanitizeTheme } from '../theme/themes.js';
 import { loadFont } from '../theme/fonts.js';
 import { Card, Badge, Btn, LinkBtn } from '../ui.jsx';
+import './discounts.css';
 
 const fakeShop = { add: () => {}, count: 0, open: () => {}, qtyOf: () => 0 };
 
 // La tienda de verdad (página de inicio) pintada con el tema que se está probando.
-export function ThemePreview({ theme, device = 'desktop', height = 520, maxSections = 99, focus = false }) {
+export function ThemePreview({ theme, device = 'desktop', height = 520, maxSections = 99, focus = false, sections = null }) {
   const { state } = useStore();
   const home = state.pages.find(p => p.kind === 'inicio');
-  const all = (home?.sections || []).filter(s => !s.hidden && !['custom-code', 'community', 'game-embed', 'form-embed'].includes(s.type));
+  const all = (sections || home?.sections || []).filter(s => !s.hidden && !['custom-code', 'community', 'game-embed', 'form-embed'].includes(s.type));
   // En miniatura se ve mejor el encabezado + productos (donde más cambia un tema) que la foto de portada.
   const secs = focus ? [all.find(s => s.type === 'header'), ...all.filter(s => ['featured', 'collection-tiles'].includes(s.type))].filter(Boolean).slice(0, maxSections) : all.slice(0, maxSections);
   const w = device === 'mobile' ? 390 : 1280;
@@ -72,15 +74,55 @@ function PreviewModal({ list, start, onClose, onApply }) {
   );
 }
 
+// Vista previa de un tema completo (estilo + su página de inicio) con TUS productos.
+function FullPreview({ th, onClose, onInstall }) {
+  const { state } = useStore();
+  const [device, setDevice] = useState('desktop');
+  const secs = useMemo(() => buildHome(th, state), [th, state]);
+  return (
+    <div className="thp-modal" role="dialog" aria-label={`Vista previa del tema ${th.name}`}>
+      <div className="thp-top">
+        <b>{th.name} · {th.giroLabel}</b>
+        <div className="ios-seg"><button className={device === 'desktop' ? 'on' : ''} onClick={() => setDevice('desktop')}><Monitor size={15} /> Escritorio</button><button className={device === 'mobile' ? 'on' : ''} onClick={() => setDevice('mobile')}><Smartphone size={15} /> Celular</button></div>
+        <div className="row"><Btn onClick={() => onInstall(th, true)}>Usar solo el estilo</Btn><Btn variant="primary" icon={Check} onClick={() => onInstall(th, false)}>Instalar tema completo</Btn><button className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button></div>
+      </div>
+      <div className="thp-body one"><div className="thp-stage"><ThemePreview theme={normalizeTheme(th.style)} sections={secs} device={device} height={device === 'mobile' ? 720 : 660} /></div></div>
+      <p className="muted sm thp-note">Con tus productos, tu logo y tu pie de página. «Instalar tema completo» cambia el estilo y arma la página de inicio como borrador; la tienda en vivo no cambia hasta que publiques. Lo de ahora queda guardado en Mis temas para volver con un clic.</p>
+    </div>
+  );
+}
+
 export default function ThemeLibrary() {
   const { state, mutate } = useStore();
   const [prev, setPrev] = useState(null);
+  const [full, setFull] = useState(null);
+  const [giro, setGiro] = useState('todos');
   const [msg, setMsg] = useState('');
   const fileRef = useRef(null);
   const cur = normalizeTheme(state.theme);
   const mine = state.savedThemes || [];
   const home = state.pages.find(p => p.kind === 'inicio');
-  const apply = t => { mutate(st => { st.theme = { ...structuredClone(t), id: undefined }; }); setPrev(null); setMsg(`Tema «${t.name}» aplicado. Revísalo y publica cuando quieras.`); };
+  // Copia de seguridad del tema y del borrador de inicio antes de cambiarlos (queda en Mis temas).
+  const backup = (st, why) => { const h = st.pages.find(p => p.kind === 'inicio'); st.savedThemes = [{ ...structuredClone(normalizeTheme(st.theme)), id: uid('th'), name: `Antes de «${why}»`.slice(0, 40), themeName: normalizeTheme(st.theme).name, savedAt: new Date().toISOString(), home: h ? structuredClone(h.sections) : null }, ...(st.savedThemes || [])].slice(0, 20); };
+  const apply = t => {
+    mutate(st => {
+      if (t.home) backup(st, t.name);
+      const { home: secs, id: _i, savedAt: _s, themeName, ...style } = structuredClone(t);
+      st.theme = { ...style, name: themeName || style.name, customCss: style.customCss || st.theme.customCss || '' };
+      if (secs) { const h = st.pages.find(p => p.kind === 'inicio'); if (h) h.sections = secs; }
+    });
+    setPrev(null); setFull(null);
+    setMsg(t.home ? `Volviste a «${t.name}» con su página de inicio (como borrador). Publica desde Personalizar cuando quieras.` : `Estilo «${t.name}» aplicado. Tus secciones no cambiaron.`);
+  };
+  const install = (th, onlyStyle) => {
+    mutate(st => {
+      backup(st, th.name);
+      st.theme = { ...structuredClone(th.style), name: th.name, desc: th.desc, customCss: st.theme.customCss || '' };
+      if (!onlyStyle) { const h = st.pages.find(p => p.kind === 'inicio'); if (h) h.sections = buildHome(th, st); }
+    });
+    setFull(null);
+    setMsg(onlyStyle ? `Estilo de «${th.name}» aplicado; tus secciones no cambiaron. Lo anterior quedó en Mis temas.` : `Tema «${th.name}» instalado como BORRADOR de tu página de inicio: la tienda en vivo no cambia hasta que publiques en Personalizar. Lo anterior quedó guardado en Mis temas.`);
+  };
   const saveCurrent = () => {
     const name = prompt('Nombre para guardar este tema', cur.name + ' (mío)');
     if (!name) return;
@@ -100,17 +142,7 @@ export default function ThemeLibrary() {
       // Solo pasan las claves conocidas y con valores simples.
       // Se valida cada valor: colores #rrggbb, números en su rango y textos de una lista conocida.
       // El CSS propio de un archivo ajeno NO se importa (podría espiar la tienda).
-      const HEX = /^#[0-9a-f]{6}$/i;
-      const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
-      const word = (v, d) => (typeof v === 'string' && /^[a-z-]{2,20}$/.test(v) ? v : d);
-      const t = { name: String(src.name || 'Tema importado').replace(/[<>]/g, '').slice(0, 40) };
-      for (const k of ['primary', 'accent', 'background', 'surface', 'text', 'muted', 'badgeColor']) if (HEX.test(src[k] || '')) t[k] = src[k];
-      for (const k of ['primary', 'background', 'text']) if (!t[k]) throw new Error('Faltan colores básicos.');
-      t.headingFont = FONTS.includes(src.headingFont) ? src.headingFont : 'Inter';
-      t.bodyFont = FONTS.includes(src.bodyFont) ? src.bodyFont : 'Inter';
-      Object.assign(t, { radius: num(src.radius, 0, 40, 12), width: num(src.width, 900, 1700, 1200), headingWeight: num(src.headingWeight, 400, 900, 700), headingScale: num(src.headingScale, 0.7, 1.5, 1), bodySize: num(src.bodySize, 12, 20, 16), letterSpacing: num(src.letterSpacing, -0.1, 0.2, 0), glass: !!src.glass, quickAdd: !!src.quickAdd, showVendor: !!src.showVendor });
-      for (const k of ['headingCase', 'buttonStyle', 'buttonShape', 'buttonCase', 'cardStyle', 'imageRatio', 'imageFit', 'cardHover', 'cardAlign', 'headerLayout', 'headerStyle', 'density']) t[k] = word(src[k], THEME_DEFAULTS[k]);
-      if (Array.isArray(src.schemes) && src.schemes.length === 4 && src.schemes.every(x => ['bg', 'text', 'surface', 'primary'].every(k => HEX.test(x?.[k] || '')))) t.schemes = src.schemes.map(x => ({ bg: x.bg, text: x.text, surface: x.surface, primary: x.primary }));
+      const t = sanitizeTheme(src);
       t.customCss = '';
       const hadCss = !!String(src.customCss || '').trim();
       mutate(st => { st.savedThemes = [{ ...normalizeTheme(t), id: uid('th'), name: String(t.name || 'Tema importado').slice(0, 40), savedAt: new Date().toISOString() }, ...(st.savedThemes || [])].slice(0, 20); });
@@ -138,13 +170,25 @@ export default function ThemeLibrary() {
               <LinkBtn variant="primary" icon={Paintbrush} href="#/editor/home">Personalizar</LinkBtn>
               <Btn icon={Save} onClick={saveCurrent}>Guardar en Mis temas</Btn>
               <Btn icon={Download} onClick={() => exportTheme(cur)}>Exportar</Btn>
+              <LinkBtn icon={Code2} href="#/tienda-online/codigo">Editar código</LinkBtn>
               <Btn icon={Wand2} onClick={fromLogo}>Tema desde mi logo</Btn>
             </div>
             {msg && <p className="muted sm">{msg}</p>}
           </div>
         </div>
       </Card>
-      <Card title="Biblioteca de temas" actions={<span className="muted sm">Cambiar de tema conserva tus secciones y contenido</span>}>
+      <Card title={<span className="row" style={{ gap: 8 }}><LayoutTemplate size={17} /> Temas por tipo de negocio</span>} actions={<span className="muted sm">Traen su propia página de inicio armada</span>}>
+        <div className="chips" style={{ marginTop: 0 }}>{GIROS.filter(([g]) => g === 'todos' || STORE_THEMES.some(t => t.giro === g)).map(([g, l]) => <button key={g} className={giro === g ? 'on' : ''} onClick={() => setGiro(g)}>{l}</button>)}</div>
+        <div className="themes">{STORE_THEMES.filter(t => giro === 'todos' || t.giro === giro).map(t => (
+          <div key={t.id} className="theme-card">
+            <button className="thp-thumb" onClick={() => setFull(t)} aria-label={`Ver el tema ${t.name}`}><ThemePreview theme={normalizeTheme(t.style)} sections={buildHome(t, state)} height={210} maxSections={3} /></button>
+            <div className="row between"><div><b>{t.name}</b> <span className="muted sm">· {t.giroLabel}</span></div>{cur.name === t.name ? <Badge tone="green"><Check size={12} /> En uso</Badge> : <Btn icon={Eye} onClick={() => setFull(t)}>Ver</Btn>}</div>
+            <p className="muted sm" style={{ margin: 0 }}>{t.desc}</p>
+            <div className="th-incl">{t.includes.map(x => <span key={x}>{x}</span>)}</div>
+          </div>
+        ))}</div>
+      </Card>
+      <Card title={<span className="row" style={{ gap: 8 }}><Palette size={17} /> Paletas de estilo</span>} actions={<span className="muted sm">Solo colores, letras y botones: tus secciones no cambian</span>}>
         <div className="themes">{THEME_LIBRARY.map((t, k) => (
           <div key={t.name} className="theme-card">
             <button className="thp-thumb" onClick={() => setPrev({ list: THEME_LIBRARY, start: k })} aria-label={`Ver ${t.name} con mi tienda`}><ThemePreview theme={normalizeTheme(t)} height={190} maxSections={3} focus /></button>
@@ -163,12 +207,13 @@ export default function ThemeLibrary() {
                 <button className="icon-btn" title="Exportar" onClick={() => exportTheme(t)}><Download size={15} /></button>
                 <button className="icon-btn" title="Eliminar" onClick={() => confirm(`¿Eliminar «${t.name}»?`) && mutate(st => { st.savedThemes = st.savedThemes.filter(x => x.id !== t.id); })}><Trash2 size={15} /></button>
               </div></div>
-              <p className="muted sm" style={{ margin: 0 }}>Guardado {fmtDate(t.savedAt)}</p>
+              <p className="muted sm" style={{ margin: 0 }}>Guardado {fmtDate(t.savedAt)}{t.home ? ' · incluye su página de inicio' : ''}</p>
             </div>
           ))}</div>
         )}
       </Card>
       {prev && <PreviewModal list={prev.list} start={prev.start} onClose={() => setPrev(null)} onApply={apply} />}
+      {full && <FullPreview th={full} onClose={() => setFull(null)} onInstall={install} />}
     </div>
   );
 }

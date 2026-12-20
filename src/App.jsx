@@ -51,7 +51,7 @@ const NAV = [
   { to: '/marketing', label: 'Campañas', icon: Megaphone },
   { to: '/juegos', label: 'Juegos y premios', icon: Gift },
   { sep: 'Canales de venta' },
-  { to: '/tienda-online', label: 'Tienda online', icon: Store, sub: [['/tienda-online/secciones', 'Secciones de la página'], ['/tienda-online/temas', 'Temas'], ['/tienda-online/paginas', 'Páginas'], ['/tienda-online/preferencias', 'Preferencias']] },
+  { to: '/tienda-online', label: 'Tienda online', icon: Store, sub: [['/tienda-online/secciones', 'Secciones de la página'], ['/tienda-online/temas', 'Temas'], ['/tienda-online/codigo', 'Editar código'], ['/tienda-online/paginas', 'Páginas'], ['/tienda-online/preferencias', 'Preferencias']] },
   { to: '/asistente', label: 'Asistente de chat', icon: Bot },
   { sep: 'Más' },
   { to: '/comunidad', label: 'Comunidad de código', icon: Code2, badge: 'community', sub: [['/comunidad/enviar', 'Enviar código'], ['/comunidad/revision', 'Revisión del equipo']] },

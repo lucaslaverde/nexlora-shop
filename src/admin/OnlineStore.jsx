@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Paintbrush, Plus, Copy, Trash2, Eye, Check, Code2 } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
+import ThemeCode from './ThemeCode.jsx';
 import ThemeLibrary from './ThemeLibrary.jsx';
 import ProductTemplates from './ProductTemplates.jsx';
 import { SECTIONS, PAGE_TEMPLATES } from '../sections/registry.jsx';
@@ -16,8 +17,9 @@ export default function OnlineStore({ sub }) {
   return (
     <div className="page">
       <PageHead title="Tienda online" actions={<><LinkBtn icon={Eye} href="#/tienda" target="_blank">Ver tienda</LinkBtn><LinkBtn variant="primary" icon={Paintbrush} href="#/editor/home">Personalizar</LinkBtn></>} />
-      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'plantillas', label: 'Plantillas de producto' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
+      <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/tienda-online/' + t)} tabs={[{ id: 'temas', label: 'Temas' }, { id: 'codigo', label: 'Editar código' }, { id: 'plantillas', label: 'Plantillas de producto' }, { id: 'paginas', label: 'Páginas' }, { id: 'preferencias', label: 'Preferencias' }]} />
       {tab === 'temas' && <ThemeLibrary />}
+      {tab === 'codigo' && <ThemeCode />}
       {tab === 'plantillas' && <ProductTemplates />}
       {tab === 'paginas' && <Pages />}
       {tab === 'preferencias' && <Prefs />}
