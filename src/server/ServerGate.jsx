@@ -4,9 +4,7 @@ import { useStore, initialState } from '../store.jsx';
 import { sb, errText, setOwnerWanted } from './client.js';
 import { Sync } from './sync.js';
 import { setCurrentShopId } from '../stores/registry.js';
-import { popkidsState } from '../stores/popkids.js';
-import { novaState } from '../stores/nova.js';
-import { print3dState } from '../stores/print3d.js';
+import { loadTemplate } from '../stores/templates.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -99,9 +97,9 @@ function Setup() {
       if (slug.length < 2) throw new Error('Escribe un nombre para la tienda.');
       let st;
       if (f.start === 'demo') { st = structuredClone(state); st.settings.storeName = f.name; }
-      else if (f.start === 'popkids') { st = popkidsState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'nova') { st = novaState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'print3d') { st = print3dState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'popkids') { st = (await loadTemplate('popkids')).popkidsState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'nova') { st = (await loadTemplate('nova')).novaState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'print3d') { st = (await loadTemplate('print3d')).print3dState(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });

@@ -444,12 +444,12 @@ function Footer({ s }) {
   if (s.layout === 'prestige') return (
     <footer className="sf-footer pz-footer">
       <div className="sf-wrap pz-footer-in">
-        <div><h4>{s.newsletterTitle || 'Suscríbete a nuestro boletín'}</h4>
+        <div><h2 className="sf-foot-h">{s.newsletterTitle || 'Suscríbete a nuestro boletín'}</h2>
           {sent ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : <form className="pz-foot-news" onSubmit={e => { e.preventDefault(); setSent(true); }}><input type="email" required placeholder="Correo electrónico" aria-label="Correo electrónico" /><button className="sf-btn">Suscribirse</button></form>}</div>
         {(s.columns || []).map((c, i) => (
-          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="pz-foot-links">{footLinks(state, c.links)}</p></div>
+          <div key={i}><T path={['columns', i, 'title']} as="h2" className="sf-foot-h" /><p className="pz-foot-links">{footLinks(state, c.links)}</p></div>
         ))}
-        {s.help ? <div><h4>{s.helpTitle || '¿Necesitas ayuda?'}</h4><p className="pz-foot-links pz-pre">{s.help}</p></div> : contactInfo(state.settings, state.apps).any && <div><h4>{s.helpTitle || '¿Necesitas ayuda?'}</h4><FootContact /></div>}
+        {s.help ? <div><h2 className="sf-foot-h">{s.helpTitle || '¿Necesitas ayuda?'}</h2><p className="pz-foot-links pz-pre">{s.help}</p></div> : contactInfo(state.settings, state.apps).any && <div><h2 className="sf-foot-h">{s.helpTitle || '¿Necesitas ayuda?'}</h2><FootContact /></div>}
       </div>
       <div className="sf-wrap pz-foot-bot">
         {s.instagram && <a href={s.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg></a>}
@@ -462,7 +462,7 @@ function Footer({ s }) {
       <div className="sf-wrap sf-footer-in">
         <div><b className="sf-logo">{state.settings.logoImage && <img className="sf-logo-img" src={state.settings.logoImage} alt="" />}{state.settings.storeName}</b><T k="text" as="p" className="sf-muted" /><FootContact /></div>
         {(s.columns || []).map((c, i) => (
-          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="sf-muted sf-foot-links">{footLinks(state, c.links)}</p></div>
+          <div key={i}><T path={['columns', i, 'title']} as="h2" className="sf-foot-h" /><p className="sf-muted sf-foot-links">{footLinks(state, c.links)}</p></div>
         ))}
       </div>
       <div className="sf-wrap sf-copy">© {new Date().getFullYear()} {state.settings.storeName}

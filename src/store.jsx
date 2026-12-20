@@ -4,9 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import { currentStore, storageKey } from './stores/registry.js';
-import { popkidsState, POPKIDS_VERSION } from './stores/popkids.js';
-import { novaState } from './stores/nova.js';
-import { print3dState } from './stores/print3d.js';
+import { templateBuilder, tpl } from './stores/templates.js';
 import { SAMPLE_POSTS } from './blog.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
@@ -27,9 +25,9 @@ export function templateState(template, name) {
 }
 function templateState0(template, name) {
   const base = initialState();
-  if (template === 'popkids') return popkidsState(base);
-  if (template === 'nova') return novaState(base);
-  if (template === 'print3d') return print3dState(base);
+  // Las plantillas se cargan antes de abrir la app (main.jsx → loadTemplate).
+  const build = templateBuilder(template);
+  if (build) return build(base);
   if (template === 'vacia') {
     for (const k of ['products', 'orders', 'customers', 'events', 'conversations', 'deals', 'tasks', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) base[k] = [];
     base.discounts = []; base.suppliers = []; base.purchaseOrders = []; base.games = base.games.map(g => ({ ...g, active: false }));
@@ -86,7 +84,8 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     // POP KIDS pasó de tienda de ejemplo a la copia de la tienda real: el ejemplo viejo se reemplaza.
-    if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== POPKIDS_VERSION) {
+    const POPKIDS_VERSION = tpl('popkids')?.POPKIDS_VERSION;
+    if (raw && STORE.template === 'popkids' && POPKIDS_VERSION && JSON.parse(raw)._template !== POPKIDS_VERSION) {
       const old = JSON.parse(raw);
       // Desde la versión 2 se respeta lo que el dueño editó: solo se cambia la página Quiénes somos.
       if (old._template === 'popkids-real-2') {

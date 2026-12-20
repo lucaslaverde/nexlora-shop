@@ -16,8 +16,13 @@ import './admin/pro.css';
 import './storefront/theme.css';
 import './storefront/polish.css';
 
+import { initialMode } from './server/client.js';
+import { currentStore } from './stores/registry.js';
+import { loadTemplate } from './stores/templates.js';
+
 startLiquid();
 
-createRoot(document.getElementById('root')).render(
-  <StoreProvider><App /></StoreProvider>
-);
+// Solo el modo demo (y el panel, por si restablece) usa los catálogos de plantilla: la tienda pública no los descarga.
+const mode = initialMode();
+const ready = mode === 'public' ? Promise.resolve() : loadTemplate(currentStore().template).catch(() => {});
+ready.then(() => createRoot(document.getElementById('root')).render(<StoreProvider><App /></StoreProvider>));

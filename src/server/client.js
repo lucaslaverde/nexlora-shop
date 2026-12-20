@@ -62,6 +62,8 @@ export function errText(e) {
 
 // Llamada a una función pública (RPC) que devuelve el error con texto claro.
 export async function rpc(name, args) {
+  // Tienda pública: llamada directa (sin descargar la librería de Supabase), así la tienda abre más rápido.
+  if (initialMode() === 'public') return rpcFetch(name, args);
   const c = await sb();
   const { data, error } = await c.rpc(name, args);
   if (error) throw new Error(errText(error));
@@ -75,4 +77,16 @@ export function publicLink(slug) {
   const ref = c?.url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] || c?.url;
   if (inConfigFile && slug === defaultSlug()) return base;
   return `${base}?tienda=${slug}${inConfigFile ? '' : `&srv=${encodeURIComponent(ref)}&k=${encodeURIComponent(c?.key || '')}`}#/tienda`;
+}
+
+async function rpcFetch(name, args) {
+  const c = getConfig();
+  let r;
+  try {
+    r = await fetch(`${c.url.replace(/\/$/, '')}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: c.key, 'Content-Type': 'application/json', ...(c.key.startsWith('eyJ') ? { Authorization: 'Bearer ' + c.key } : {}) }, body: JSON.stringify(args || {}) });
+  } catch (e) { throw new Error(errText(e)); }
+  const text = await r.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!r.ok) throw new Error(errText({ message: data?.message || data?.error || ('Error ' + r.status) }));
+  return data;
 }

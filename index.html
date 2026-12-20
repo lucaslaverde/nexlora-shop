@@ -14,7 +14,10 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#1b1640" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;700&family=Space+Grotesk:wght@500;700&family=DM+Serif+Display&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Solo Inter de entrada; las demás fuentes del tema se cargan cuando un tema las usa. -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" /></noscript>
     <style>.nx-static{max-width:760px;margin:40px auto;padding:0 18px;font:16px/1.55 system-ui,sans-serif;color:#222}.nx-static img{max-width:100%;height:auto;border-radius:12px}</style>
   </head>
   <body>

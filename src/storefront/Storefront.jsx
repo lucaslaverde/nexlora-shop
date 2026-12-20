@@ -23,8 +23,9 @@ import { restockAt, restockText } from '../commerce/restock.js';
 import { productImages } from '../admin/media.js';
 import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized, variantFromParams } from '../commerce/colorMedia.js';
 import { DEPARTAMENTOS } from '../seed2.js';
-import GameHost from '../games/GameHost.jsx';
-import ChatWidget from '../assistant/ChatWidget.jsx';
+// Ruleta y chat se descargan aparte (no frenan la primera carga de la tienda).
+const GameHost = React.lazy(() => import('../games/GameHost.jsx'));
+const ChatWidget = React.lazy(() => import('../assistant/ChatWidget.jsx'));
 import { inCollection } from '../commerce/collections.js';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
 import { ContactPage, AboutPage } from './InfoPages.jsx';
@@ -80,6 +81,12 @@ export default function Storefront({ path, preview }) {
     document.title = title;
     let m = document.querySelector('meta[name="description"]'); if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.appendChild(m); }
     m.content = String(desc).replace(/\s+/g, ' ').slice(0, 160);
+    // Dirección canónica y datos para compartir de la página que se está viendo.
+    const tag = (sel, make) => { let el = document.head.querySelector(sel); if (!el) { el = make(); document.head.appendChild(el); } return el; };
+    if (cleanRoutes()) tag('link[rel="canonical"]', () => Object.assign(document.createElement('link'), { rel: 'canonical' })).href = location.origin + location.pathname;
+    const og = (k, v) => { if (v) tag(`meta[property="${k}"]`, () => { const e = document.createElement('meta'); e.setAttribute('property', k); return e; }).content = v; };
+    og('og:title', title); og('og:description', m.content); og('og:url', location.href.split('#')[0]);
+    if (p?.image) og('og:image', p.image);
     if (live) { initTracking(S); track('page'); if (kind === 'checkout') track('checkout', { value: lines.reduce((a, l) => a + l.p.price * l.qty, 0) }); }
   }, [path, preview, live]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ícono de la pestaña y título con la marca de la tienda.
@@ -155,9 +162,9 @@ export default function Storefront({ path, preview }) {
         {drawer && <CartDrawer lines={lines} setCart={setCart} close={() => setDrawer(false)} />}
         {toast && <div className="sf-toast">{toast}</div>}
         {state.theme.glass && !inCheckout && <TabBar path={path} count={count} openCart={() => setDrawer(true)} />}
-        {!preview && !inCheckout && <GameHost path={path} />}
+        {!preview && !inCheckout && <React.Suspense fallback={null}><GameHost path={path} /></React.Suspense>}
         {!preview && !inCheckout && parts[0] !== 'f' && <FormHost path={path} />}
-        {!preview && state.settings.assistant?.enabled && <ChatWidget />}
+        {!preview && state.settings.assistant?.enabled && <React.Suspense fallback={null}><ChatWidget /></React.Suspense>}
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <SocialProof />}
         {live && <CookieBar />}

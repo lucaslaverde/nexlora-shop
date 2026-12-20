@@ -50,7 +50,8 @@ async function loadStore() {
 const { st, live } = await loadStore();
 const S = st.settings || {};
 const store = S.storeName || 'Nexlora 3D';
-const shell = readFileSync(join(DIST, 'index.html'), 'utf8');
+// La tienda pide sus datos a Supabase apenas carga: conectarse antes ahorra tiempo.
+const shell = readFileSync(join(DIST, 'index.html'), 'utf8').replace('</head>', SRV.url ? `  <link rel="preconnect" href="${SRV.url}" crossorigin />\n  </head>` : '</head>');
 const homePage = (st.pages || []).find(p => p.kind === 'inicio');
 const defaultImg = SITE + 'brand/compartir-1200x630.png';
 

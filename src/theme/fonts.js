@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { scopeCss } from './themes.js';
 
-const loaded = new Set(['Inter', 'Playfair Display', 'Space Grotesk', 'DM Serif Display']); // ya vienen en index.html
+const loaded = new Set(['Inter']); // ya viene en index.html
 const SYSTEM = new Set(['Georgia', 'system-ui']);
 export function loadFont(name) {
   if (!name || loaded.has(name) || SYSTEM.has(name) || typeof document === 'undefined') return;
