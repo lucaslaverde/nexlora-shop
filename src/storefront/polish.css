@@ -38,3 +38,20 @@
   .ch-bubble, .gm-teaser, .sf-wa-fab, .sf-social { transition: opacity .25s, transform .25s; }
   html.nx-down .ch-bubble, html.nx-down .gm-teaser, html.nx-down .sf-wa-fab, html.nx-down .sf-social { opacity: 0; transform: translateY(24px); pointer-events: none; }
 }
+
+/* Checkout: campos con error. */
+.sf .sf-form [aria-invalid="true"] { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,.15); }
+/* Página de gracias */
+.sf-thanks { padding: 56px 0 90px; }
+.sf-thanks-head { text-align: center; max-width: 640px; margin: 0 auto 28px; }
+.sf-thanks-ok { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 14px; background: #16a34a; color: #fff; font-size: 32px; font-weight: 800; }
+.sf-thanks-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: start; }
+.sf-thanks-card { background: var(--sf-surface, #fff); border-radius: 20px; padding: 22px; border: 1px solid color-mix(in srgb, var(--sf-text) 10%, transparent); }
+.sf-thanks-card h2 { font-size: 18px; margin: 0 0 10px; }
+.sf-thanks-card p { line-height: 1.55; margin: 0 0 10px; }
+.sf-bank { white-space: pre-wrap; font: 14px/1.5 var(--sf-bfont); background: color-mix(in srgb, var(--sf-text) 5%, transparent); padding: 12px 14px; border-radius: 12px; margin: 0 0 10px; }
+.sf-sum-total { font-size: 18px; font-weight: 700; margin-top: 6px; }
+@media (max-width: 760px) { .sf-thanks-grid { grid-template-columns: 1fr; } }
+/* El pie de página termina más abajo que los botones flotantes. */
+.sf-footer { padding-bottom: 72px; }
+.sf-foot-contact { margin-top: 8px; font-size: 14px; } .sf-foot-contact a { color: inherit; }

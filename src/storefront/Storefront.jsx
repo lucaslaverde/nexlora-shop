@@ -28,7 +28,7 @@ import ChatWidget from '../assistant/ChatWidget.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
 import { ContactPage, AboutPage } from './InfoPages.jsx';
-import { trustShown } from '../commerce/storeFixes.js';
+import { trustShown, contactInfo } from '../commerce/storeFixes.js';
 
 const CART_KEY = 'nexlora-shop-cart';
 const UTM_KEY = 'nx-utm';
@@ -686,6 +686,20 @@ function CartDrawer({ lines, setCart, close }) {
   );
 }
 
+// Validación del checkout: mensajes junto a cada campo, en palabras claras.
+const onlyDigits = t => String(t || '').replace(/\D/g, '');
+export const coMobile = t => { const d = onlyDigits(t); const n = d.length === 12 && d.startsWith('57') ? d.slice(2) : d; return /^3\d{9}$/.test(n) ? n : ''; };
+export function checkoutErrors(f, { needPhone, docErr }) {
+  const e = {};
+  if (String(f.name).trim().length < 3 || !/[a-záéíóúñ]/i.test(f.name)) e.name = 'Escribe tu nombre y apellido.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(f.email).trim())) e.email = 'Escribe un correo válido, por ejemplo nombre@gmail.com.';
+  if (f.phone.trim() ? !coMobile(f.phone) : needPhone) e.phone = 'Escribe un celular colombiano de 10 dígitos que empiece por 3 (por ejemplo 3001234567).';
+  if (docErr) e.docNumber = docErr;
+  if (String(f.city).trim().length < 3) e.city = 'Escribe la ciudad o el municipio.';
+  if (f.method === 'envio' && (String(f.address).trim().length < 6 || !/\d/.test(f.address))) e.address = 'Escribe la dirección completa con número (por ejemplo: Calle 10 # 43-21, apto 301).';
+  return e;
+}
+
 // Versión de los textos legales aceptados (cambia cuando se reescriben los términos).
 export const TERMS_VERSION = '2026-12-14';
 
@@ -701,6 +715,8 @@ function Checkout({ lines, onDone, onQuote }) {
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
   const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: 'Antioquia', city: '', address: '', method: 'envio', code: won, pay: pub && wompiOn(S) ? 'wompi' : 'contraentrega', notes: '' });
   const docMode = ck.document || 'no';
+  const [touched, setTouched] = useState({});
+  const touch = k => () => setTouched(t => ({ ...t, [k]: true }));
   const docErr = docMode !== 'no' && (f.docNumber || docMode === 'obligatorio') ? checkDoc(f.docType, f.docNumber) : '';
   const extra = () => ({ docType: f.docNumber ? f.docType : undefined, docNumber: f.docNumber ? cleanDoc(f.docType, f.docNumber) : undefined, birthday: f.birthday || undefined, department: f.department, address: f.address, marketing: f.mktEmail, whatsappOk: f.mktWa });
   const [code, setCode] = useState(won);
@@ -737,6 +753,24 @@ function Checkout({ lines, onDone, onQuote }) {
   const online = pub && wompiOn(S);
   const payOptions = [...(online ? [{ id: 'wompi', ok: true }] : []), { id: 'contraentrega', ok: pr.cod.ok, why: pr.cod.why }, { id: 'transferencia', ok: true }];
   const pay = payOptions.find(o => o.id === f.pay)?.ok ? f.pay : online ? 'wompi' : 'transferencia';
+  const needPhone = ck.requirePhone !== false || pay === 'contraentrega' || pay === 'whatsapp';
+  const errs = checkoutErrors(f, { needPhone, docErr: docMode !== 'no' && (f.docNumber || docMode === 'obligatorio') ? docErr : '' });
+  const showErr = k => (touched[k] || touched.all) && errs[k];
+  const errEl = k => showErr(k) && <small id={'err-' + k} className="sf-field-err" role="alert">{errs[k]}</small>;
+  const inv = k => (showErr(k) ? { 'aria-invalid': true, 'aria-describedby': 'err-' + k } : {});
+  // Lo que ve la página de gracias (también con servidor, donde el pedido no está en este navegador).
+  const etaText = () => {
+    const hours = lines.reduce((a, l) => a + itemHours(S, state.products.find(x => x.id === l.productId) || l.p, l.variantId) * l.qty, 0);
+    const out = shipDayFor(state, Date.now(), hours);
+    if (f.method === 'recoger') return `Listo para recoger desde el ${out.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+    const d = String(pr.ship?.days || '').match(/\d+/g)?.map(Number) || [];
+    if (!d.length) return '';
+    const f2 = x => x.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+    return `Entre el ${f2(addBusinessDays(out, d[0]))} y el ${f2(addBusinessDays(out, d[1] ?? d[0]))}`;
+  };
+  const snapshot = (number, token, totals, method) => ({ number, token, paymentMethod: method, method: f.method, city: f.city, department: f.department, eta: etaText(),
+    items: lines.map(l => ({ title: l.p.title, qty: l.qty, image: l.p.image, line: l.p.price * l.qty - (pr.tierLines?.[l.key] || 0) })),
+    subtotal: totals.subtotal ?? pr.subtotal, discount: totals.discount ?? pr.discount, shipping: totals.shipping ?? pr.shipping, total: totals.total ?? pr.total, code: pr.code?.code || '' });
 
   // Cuando ya dejó correo Y celular (o solo correo si el celular es opcional), el CRM lo conoce:
   // si no termina, entra al flujo de carrito abandonado. Se espera a tener ambos datos para no
@@ -767,7 +801,8 @@ function Checkout({ lines, onDone, onQuote }) {
     if (quoting) { setSendErr(quoteErr ? 'No pudimos confirmar el total. Revisa tu conexión e intenta de nuevo.' : 'Estamos calculando el total, intenta en un segundo.'); return; }
     if (code && pr.codeError) { setSendErr(`El código ${code} no se puede usar: ${pr.codeError}. Quítalo o cambia el código.`); return; }
     if (f.code.trim() && f.code.trim().toUpperCase() !== code) { setSendErr('Escribiste un código y no lo aplicaste. Oprime «Aplicar» o bórralo.'); return; }
-    if (docErr) { setSendErr('Documento: ' + docErr); document.querySelector('.sf-doc input')?.focus(); return; }
+    const bad = Object.keys(errs);
+    if (bad.length) { setTouched(t => ({ ...t, all: true })); setSendErr('Revisa los datos marcados en rojo.'); setTimeout(() => document.querySelector('.sf-checkout [aria-invalid="true"]')?.focus(), 30); return; }
     if (!f.terms) { setSendErr('Para comprar debes aceptar los términos y la política de datos.'); return; }
     const viaWa = e.nativeEvent?.submitter?.dataset?.wa === '1';
     const number = Math.max(1000, ...state.orders.map(o => o.number)) + 1; // createOrder usa la misma regla
@@ -781,7 +816,7 @@ function Checkout({ lines, onDone, onQuote }) {
     }
     const token = newToken();
     rememberOrder(number, token);
-    try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number, token, paymentMethod: viaWa ? 'whatsapp' : pay })); } catch { /* */ }
+    try { sessionStorage.setItem('nx-last-order', JSON.stringify(snapshot(number, token, {}, viaWa ? 'whatsapp' : pay))); } catch { /* */ }
     mutate(st => {
       const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, ...extra(), source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
       createOrder(st, {
@@ -802,7 +837,7 @@ function Checkout({ lines, onDone, onQuote }) {
     try {
       const r = await rpc('place_order', {
         p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })),
-        p_customer: { name: f.name, email: f.email, phone: f.phone, department: f.department, city: f.city, address: f.address, ...extra() },
+        p_customer: { name: f.name.trim(), email: f.email.trim().toLowerCase(), phone: coMobile(f.phone) || f.phone, department: f.department, city: f.city, address: f.address, ...extra() },
         p_opts: { code: code || null, method: f.method, pay: viaWa ? 'whatsapp' : pay, notes: f.notes, utm, terms: f.terms, termsVersion: TERMS_VERSION },
       });
       if (w) {
@@ -810,7 +845,7 @@ function Checkout({ lines, onDone, onQuote }) {
         w.opener = null; w.location.href = `https://wa.me/${(ck.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
       }
       track('purchase', { number: r.number, value: r.total, shipping: r.shipping, ids: lines.map(l => l.p.id) });
-      try { sessionStorage.setItem('nx-last-order', JSON.stringify({ number: r.number, token: r.token, total: r.total, paymentMethod: viaWa ? 'whatsapp' : pay })); rememberOrder(r.number, r.token); sessionStorage.removeItem('nx-code'); } catch { /* */ }
+      try { sessionStorage.setItem('nx-last-order', JSON.stringify(snapshot(r.number, r.token, r, viaWa ? 'whatsapp' : pay))); rememberOrder(r.number, r.token); sessionStorage.removeItem('nx-code'); } catch { /* */ }
       onDone();
       if (!viaWa && pay === 'wompi') {
         // El pedido ya quedó separado: si Wompi no abre, el cliente paga después desde «Ver mi pedido».
@@ -823,18 +858,21 @@ function Checkout({ lines, onDone, onQuote }) {
 
   if (!lines.length) return <div style={{ padding: '100px 0' }} className="center"><h1 className="sf-h2">Tu carrito está vacío</h1><a href="#/tienda" className="sf-btn">Seguir comprando</a></div>;
   return (
-    <form className="sf-checkout" onSubmit={submit}>
+    <form className="sf-checkout" onSubmit={submit} noValidate>
       <div className="sf-form">
         <h1 className="sf-h2">Finalizar compra</h1>
         <h3>Contacto</h3>
-        <input required placeholder="Nombre completo" value={f.name} onChange={set('name')} autoComplete="name" />
-        <input required type="email" placeholder="Correo" value={f.email} onChange={set('email')} onBlur={captureContact} autoComplete="email" />
-        <input required={!!ck.requirePhone} type="tel" placeholder={'Celular / WhatsApp' + (ck.requirePhone ? '' : ' (opcional)')} value={f.phone} onChange={set('phone')} onBlur={captureContact} autoComplete="tel" />
+        <input required aria-label="Nombre y apellido" placeholder="Nombre y apellido" value={f.name} onChange={set('name')} onBlur={touch('name')} autoComplete="name" {...inv('name')} />
+        {errEl('name')}
+        <input required type="email" inputMode="email" aria-label="Correo" placeholder="Correo" value={f.email} onChange={set('email')} onBlur={touch('email')} autoComplete="email" autoCapitalize="none" spellCheck={false} {...inv('email')} />
+        {errEl('email')}
+        <input required={needPhone} type="tel" inputMode="numeric" aria-label="Celular o WhatsApp" placeholder={'Celular / WhatsApp' + (needPhone ? '' : ' (opcional)')} value={f.phone} onChange={set('phone')} onBlur={touch('phone')} autoComplete="tel-national" maxLength={16} {...inv('phone')} />
+        {errEl('phone')}
         {docMode !== 'no' && <div className="sf-doc">
           <select value={f.docType} onChange={set('docType')} aria-label="Tipo de documento">{DOC_TYPES.map(d => <option key={d.id} value={d.id}>{d.id}</option>)}</select>
-          <input required={docMode === 'obligatorio'} inputMode={f.docType === 'PP' ? 'text' : 'numeric'} placeholder={'Número de documento' + (docMode === 'opcional' ? ' (opcional)' : '')} value={f.docNumber} onChange={set('docNumber')} aria-label="Número de documento" aria-invalid={!!docErr && !!f.docNumber} />
+          <input required={docMode === 'obligatorio'} inputMode={f.docType === 'PP' ? 'text' : 'numeric'} placeholder={'Número de documento' + (docMode === 'opcional' ? ' (opcional)' : '')} value={f.docNumber} onChange={set('docNumber')} onBlur={touch('docNumber')} aria-label="Número de documento" {...inv('docNumber')} />
         </div>}
-        {docErr && f.docNumber && <small className="sf-field-err">{docErr}</small>}
+        {errEl('docNumber')}
         {ck.birthday && <label className="sf-bday"><span>Cumpleaños (opcional, para un regalo)</span><input type="date" value={f.birthday} onChange={set('birthday')} max={new Date().toISOString().slice(0, 10)} /></label>}
         {ck.consent !== false && <div className="sf-consent">
           <label><input type="checkbox" checked={f.mktWa} onChange={e => setF({ ...f, mktWa: e.target.checked })} />Quiero recibir ofertas por WhatsApp</label>
@@ -846,8 +884,10 @@ function Checkout({ lines, onDone, onQuote }) {
           {S.shipping?.pickup?.enabled && <label className={f.method === 'recoger' ? 'on' : ''}><input type="radio" name="m" checked={f.method === 'recoger'} onChange={() => setF({ ...f, method: 'recoger' })} />{S.shipping.pickup.name}</label>}
         </div>
         <select aria-label="Departamento" value={f.department} onChange={set('department')}>{DEPARTAMENTOS.map(d => <option key={d}>{d}</option>)}</select>
-        <input required placeholder="Ciudad o municipio" value={f.city} onChange={set('city')} autoComplete="address-level2" />
-        <input required={f.method === 'envio'} placeholder="Dirección (calle, número, barrio, apto)" value={f.address} onChange={set('address')} autoComplete="street-address" />
+        <input required aria-label="Ciudad o municipio" placeholder="Ciudad o municipio" value={f.city} onChange={set('city')} onBlur={touch('city')} autoComplete="address-level2" {...inv('city')} />
+        {errEl('city')}
+        {f.method === 'envio' && <input required aria-label="Dirección" placeholder="Dirección (calle, número, barrio, apto)" value={f.address} onChange={set('address')} onBlur={touch('address')} autoComplete="street-address" {...inv('address')} />}
+        {f.method === 'envio' && errEl('address')}
         <p className="sf-muted sf-small">{pr.ship.label} · {pr.ship.days}{pr.ship.carrier ? ` · con ${pr.ship.carrier.replace(/ \(.*\)$/, '')}` : ''}{pr.ship.free ? ' · envío gratis' : ''}{state.settings.print3d ? ` · sale del taller el ${shipDayFor(state, Date.now(), lines.reduce((s, l) => s + itemHours(S, l.p0 || state.products.find(x => x.id === l.productId), l.variantId) * l.qty, 0)).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short' })}` : ''}</p>
         <h3>Pago</h3>
         {payOptions.map(o => (
@@ -889,19 +929,53 @@ function Checkout({ lines, onDone, onQuote }) {
 
 function Thanks({ number }) {
   const { state } = useStore();
+  const S = state.settings;
   const last = (() => { try { return JSON.parse(sessionStorage.getItem('nx-last-order') || 'null'); } catch { return null; } })();
-  const o = state.orders.find(x => String(x.number) === String(number)) || (String(last?.number) === String(number) ? last : null);
-  const extra = state.settings.checkout?.thanksText;
+  const mineLast = String(last?.number) === String(number) ? last : null;
+  const o = state.orders.find(x => String(x.number) === String(number)) || mineLast;
+  const token = o?.token || mineLast?.token;
+  const c = contactInfo(S, state.apps);
+  // Sin WhatsApp configurado no se promete escribir por WhatsApp.
+  const extra = !c.wa && /whatsapp/i.test(S.checkout?.thanksText || '') ? '' : S.checkout?.thanksText;
+  const method = o?.paymentMethod;
+  const bank = String(S.checkout?.bankInfo || '').trim();
+  const items = mineLast?.items || (o?.items || []).map(i => ({ title: i.title, qty: i.qty, image: i.image, line: i.price * i.qty - (i.tierOff || 0) }));
+  const total = mineLast?.total ?? o?.total;
+  const PAYS = { contraentrega: 'Pago contra entrega', transferencia: 'Transferencia bancaria', whatsapp: 'Acordado por WhatsApp', wompi: WOMPI_LABEL };
+  const waText = `Hola ${S.storeName}, hice el pedido #${number}${total ? ` por ${money(total, S)}` : ''}.`;
   return (
-    <div className="center" style={{ padding: '100px 0' }}>
-      <div style={{ fontSize: 56 }}>✓</div>
-      <h1 className="sf-h2">¡Gracias por tu compra!</h1>
-      <p className="sf-muted">Tu pedido #{number} fue recibido. Guarda este número: con él puedes seguir tu pedido cuando quieras.{extra ? ' ' + extra : ''}</p>
-      {o?.paymentMethod === 'contraentrega' && <p className="sf-muted">Pagas al recibir. Te escribiremos por WhatsApp para confirmar antes de despachar.</p>}
-      {o?.paymentMethod === 'transferencia' && <p className="sf-muted">Te enviamos los datos de la transferencia por WhatsApp y correo.</p>}
-      <div className="sf-row" style={{ justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-        {(o?.token || last?.token) && <a className="sf-btn" href={`#/tienda/pedido/${number}/${o?.token || last?.token}`}>Ver el estado de mi pedido</a>}
-        <a className={'sf-btn' + (o?.token || last?.token ? ' ghost' : '')} href="#/tienda">Seguir comprando</a>
+    <div className="sf-thanks">
+      <div className="sf-thanks-head">
+        <div className="sf-thanks-ok" aria-hidden="true">✓</div>
+        <h1 className="sf-h2">¡Gracias por tu compra!</h1>
+        <p className="sf-lead">Tu pedido <b>#{number}</b> quedó registrado. Guarda este número: con él puedes ver en qué va.{extra ? ' ' + extra : ''}</p>
+      </div>
+      <div className="sf-thanks-grid">
+        <section className="sf-thanks-card">
+          <h2>Qué sigue</h2>
+          {method === 'contraentrega' && <p>Pagas en efectivo al recibir. {c.wa ? 'Te escribimos por WhatsApp para confirmar el pedido antes de despacharlo.' : 'Te contactamos para confirmar el pedido antes de despacharlo.'}</p>}
+          {method === 'transferencia' && (bank ? <><p>Haz la transferencia por <b>{total ? money(total, S) : 'el total'}</b> y envíanos el comprobante con el número del pedido. Empezamos a imprimir cuando confirmemos el pago.</p><pre className="sf-bank">{bank}</pre></> : <p>Te enviamos los datos para la transferencia por {c.wa ? 'WhatsApp' : 'correo'}. Empezamos cuando confirmemos el pago.</p>)}
+          {method === 'whatsapp' && <p>Terminamos de acordar el pedido por WhatsApp.</p>}
+          {method === 'wompi' && <p>Cuando Wompi confirme el pago, tu pedido pasa a preparación. Puedes ver el estado del pago en tu pedido.</p>}
+          {mineLast?.eta && <p><b>Entrega estimada:</b> {mineLast.eta}{mineLast.city && mineLast.method !== 'recoger' ? ` en ${mineLast.city}` : ''}.</p>}
+          <div className="sf-row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+            {token && <a className="sf-btn" href={`#/tienda/pedido/${number}/${token}`}>Ver el estado de mi pedido</a>}
+            {c.wa && <a className="sf-btn ghost" href={`https://wa.me/${c.wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer">💬 Escribir por WhatsApp</a>}
+            <a className="sf-btn ghost" href="#/tienda">Seguir comprando</a>
+          </div>
+          <p className="sf-muted sf-small" style={{ marginTop: 12 }}>También lo encuentras en <a className="sf-link" href="#/tienda/cuenta">Mis pedidos</a>, en este mismo dispositivo.</p>
+        </section>
+        {items.length > 0 && <section className="sf-thanks-card">
+          <h2>Resumen</h2>
+          {items.map((i, k) => <div key={k} className="sf-line">{i.image ? <img src={i.image} alt="" /> : <span />}<div style={{ fontSize: 14 }}>{i.title} × {i.qty}</div><b>{money(i.line, S)}</b></div>)}
+          {mineLast && <>
+            <div className="sf-sumrow"><span>Subtotal</span><span>{money(mineLast.subtotal, S)}</span></div>
+            {mineLast.discount > 0 && <div className="sf-sumrow"><span>Descuentos{mineLast.code ? ` (código ${mineLast.code})` : ''}</span><span>−{money(mineLast.discount, S)}</span></div>}
+            <div className="sf-sumrow"><span>Envío</span><span>{mineLast.shipping ? money(mineLast.shipping, S) : 'Gratis'}</span></div>
+          </>}
+          {total != null && <div className="sf-sumrow sf-sum-total"><span>Total</span><span>{money(total, S)}</span></div>}
+          {method && <p className="sf-muted sf-small">Medio de pago: {PAYS[method] || method}</p>}
+        </section>}
       </div>
     </div>
   );

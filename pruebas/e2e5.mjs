@@ -62,7 +62,7 @@ await shopper.goto(link.replace('#/tienda', '#/tienda/producto/cafe-huila')); aw
 await click(shopper, '.sf-opt button', '1 kg'); await sleep(150);
 await click(shopper, '.sf-btn', 'Agregar al carrito'); await sleep(400);
 await shopper.goto(link.replace('#/tienda', '#/tienda/checkout')); await sleep(1500);
-await byPh(shopper, 'Nombre completo', 'Ana Prueba'); await byPh(shopper, 'Correo', 'ana@prueba.co'); await byPh(shopper, 'Celular', '3104445566');
+await byPh(shopper, 'Nombre y apellido', 'Ana Prueba'); await byPh(shopper, 'Correo', 'ana@prueba.co'); await byPh(shopper, 'Celular', '3104445566');
 await byPh(shopper, 'Ciudad', 'Medellín'); await byPh(shopper, 'Dirección', 'Calle 10 # 20-30');
 await setVal(shopper, 'input[placeholder="Código de descuento"]', 'BIENVENIDA10'); await click(shopper, 'button', 'Aplicar'); await sleep(1500);
 const shown = await shopper.evaluate(() => document.querySelector('.sf-checkout button.sf-btn:not(.ghost)')?.textContent);

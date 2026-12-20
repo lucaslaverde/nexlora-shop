@@ -77,7 +77,7 @@ await shopper.goto(link.replace('#/tienda', '#/tienda/checkout')); await sleep(1
 const payText = await body(shopper);
 ok(payText.includes('Tarjeta, PSE, Nequi o Bancolombia') && !payText.includes('aún no activa los pagos'), 'el checkout ofrece Wompi');
 ok(await shopper.evaluate(() => document.querySelector('.sf-pay.on')?.textContent.includes('Tarjeta, PSE')), 'Wompi viene elegido por defecto');
-await byPh(shopper, 'Nombre completo', 'Ana Prueba'); await byPh(shopper, 'Correo', 'ana@prueba.co'); await byPh(shopper, 'Celular', '3104445566');
+await byPh(shopper, 'Nombre y apellido', 'Ana Prueba'); await byPh(shopper, 'Correo', 'ana@prueba.co'); await byPh(shopper, 'Celular', '3104445566');
 await byPh(shopper, 'Ciudad', 'Medellín'); await byPh(shopper, 'Dirección', 'Calle 10 # 20-30');
 await shopper.evaluate(() => document.querySelector('.sf-consent-req input').click());
 await sleep(1200);

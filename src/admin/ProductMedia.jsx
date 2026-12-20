@@ -6,6 +6,8 @@ import { useStore } from '../store.jsx';
 import { Card, Btn } from '../ui.jsx';
 import { productImages, storeImage } from './media.js';
 import { colorOptionName } from '../commerce/colorMedia.js';
+// Foto del diseñador original (MakerWorld): sirve de referencia, pero no es la pieza que imprime la tienda.
+export const isDesignerPhoto = src => /makerworld|bblmw\.com/.test(String(src || ''));
 
 export default function ProductMedia({ p, setP }) {
   const { server } = useStore();
@@ -18,7 +20,7 @@ export default function ProductMedia({ p, setP }) {
   const [sel, setSel] = useState(0);
   const fileRef = useRef(null);
   const commit = list => setP({ ...p, images: list, image: list[0]?.src || '' });
-  const addFiles = async files => {
+  const addFiles = async (files, asMain = false) => {
     setErr(''); const list = [...files]; if (!list.length) return;
     setBusy(list.length);
     const out = [];
@@ -26,8 +28,10 @@ export default function ProductMedia({ p, setP }) {
       try { out.push({ src: await storeImage(f, server), alt: '' }); } catch (e) { setErr(e.message); }
       setBusy(n => n - 1);
     }
-    if (out.length) commit([...productImages(p), ...out]);
+    if (out.length) commit(asMain ? [...out, ...productImages(p)] : [...productImages(p), ...out]);
   };
+  const mainFileRef = useRef(null);
+  const designer = isDesignerPhoto(imgs[0]?.src);
   const addUrl = () => {
     const u = url.trim(); if (!u) return;
     if (!/^https:\/\/\S+$/.test(u)) return setErr('El enlace debe empezar por https://');
@@ -42,6 +46,8 @@ export default function ProductMedia({ p, setP }) {
   return (
     <Card title={`Fotos${imgs.length ? ` (${imgs.length})` : ''}`} actions={<Btn icon={ImagePlus} onClick={() => fileRef.current?.click()}>Subir fotos</Btn>}>
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+      <input ref={mainFileRef} type="file" accept="image/*" hidden onChange={e => { addFiles(e.target.files, true); e.target.value = ''; }} />
+      {designer && <div className="pm-designer"><b>📷 Esta ficha usa la foto de referencia del diseñador.</b> Con una foto tuya de la pieza impresa el cliente confía más. La tuya queda como principal y las de referencia se conservan detrás.<div><Btn variant="primary" icon={ImagePlus} onClick={() => mainFileRef.current?.click()}>Subir mi foto como principal</Btn></div></div>}
       <div className={'pm-grid' + (over ? ' over' : '')}
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
@@ -53,6 +59,7 @@ export default function ProductMedia({ p, setP }) {
             onClick={() => setSel(i)} aria-label={`Foto ${i + 1}${i === 0 ? ' (principal)' : ''}`}>
             <img src={im.src} alt={im.alt || ''} loading="lazy" />
             {i === 0 && <span className="pm-badge">Principal</span>}
+            {isDesignerPhoto(im.src) && <span className="pm-badge pm-ref">Referencia</span>}
           </button>
         ))}
         {Array.from({ length: busy }).map((_, i) => <div key={'b' + i} className="pm-item pm-busy"><span className="gate-spin" /></div>)}
