@@ -687,7 +687,9 @@ function Checkout({ lines, onDone }) {
   }, [pub, quoteKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = pub && sq?.key === quoteKey ? sq.data : null;
   const quoting = pub && lines.length > 0 && !fresh;
-  const pr = fresh ? { ...pr0, ...fresh, code: !fresh.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
+  // Con servidor, todo lo que se muestra sale de su cotización (si el servidor aún no calcula recargo o envío
+  // automático, no se muestran: lo que se ve es lo que se cobra).
+  const pr = fresh ? { ...pr0, ...fresh, codFee: Number(fresh.codFee) || 0, autoShip: fresh.autoShip || null, code: !fresh.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
   const applyCode = () => { const c = f.code.trim().toUpperCase(); setCode(c); setF(x => ({ ...x, code: c })); };
   const removeCode = () => { setCode(''); setF(x => ({ ...x, code: '' })); try { sessionStorage.removeItem('nx-code'); } catch { /* */ } };
   const set = k => e => setF({ ...f, [k]: e.target.value });
