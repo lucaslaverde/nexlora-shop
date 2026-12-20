@@ -200,6 +200,20 @@ end $$;
 
 -- ---------- Precio del carrito: traducción fiel de priceCart() ----------
 -- lines: [{ key, price, collection, qty }]   opts: { code, department, method, contact }
+-- ---------- Clases y combinaciones (gemelo de dClass() y combines() en pricing.js) ----------
+-- Sin `combinesWith` el descuento se combina con todo, como antes.
+create or replace function public.nx_class(d jsonb) returns text
+language sql immutable as $$
+  select case when d->>'type' = 'envio' then 'envio'
+    when d->>'type' in ('escalonado', 'bxgy') or coalesce(d->>'scope', 'todo') <> 'todo' then 'producto' else 'pedido' end;
+$$;
+create or replace function public.nx_combines(a jsonb, b jsonb) returns boolean
+language sql immutable as $$
+  select a is null or b is null or jsonb_typeof(a) <> 'object' or jsonb_typeof(b) <> 'object' or (
+    (jsonb_typeof(a->'combinesWith') is distinct from 'object' or coalesce((a->'combinesWith'->>public.nx_class(b))::boolean, false))
+    and (jsonb_typeof(b->'combinesWith') is distinct from 'object' or coalesce((b->'combinesWith'->>public.nx_class(a))::boolean, false)));
+$$;
+
 create or replace function public.nx_price(p_shop uuid, doc jsonb, lines jsonb, opts jsonb) returns jsonb
 language plpgsql stable set search_path = public as $$
 declare
@@ -209,6 +223,7 @@ declare
   auto jsonb; auto_disc numeric := 0; rr jsonb; miss int;
   sh jsonb; zone jsonb; r jsonb; ship numeric := 0; after numeric; total numeric;
   c jsonb; cod_ok boolean := true; cod_why text; dep text := coalesce(opts->>'department', '');
+  auto_ship jsonb; cod_fee numeric := 0;
 begin
   select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0) into subtotal from jsonb_array_elements(lines);
   -- 1) Escalonado: cuenta juntas las unidades de todas las colecciones del descuento.
@@ -250,6 +265,11 @@ begin
         code_err := 'Te faltan ' || miss || ' producto' || case when miss = 1 then '' else 's' end || ' para usar este código';
       end if;
     end if;
+    -- Combinaciones: si el código y la promoción automática no se suman, queda la que más ahorra.
+    if code_err is null and auto is not null and not public.nx_combines(auto, code) then
+      if code->>'type' <> 'envio' and (rr->>'amount')::numeric > auto_disc then auto := null; auto_disc := 0;
+      else code_err := 'Este código no se combina con «' || coalesce(auto->>'title', '') || '», que ya está aplicada.'; end if;
+    end if;
     if code_err is null then
       if any_noncomb and coalesce(code->>'scope', 'todo') = 'todo' then
         select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0) into base from jsonb_array_elements(lines) where coalesce((tier_lines->>(value->>'key'))::numeric, 0) = 0;
@@ -261,6 +281,17 @@ begin
         code_note := case when (rr->>'units')::int = 0 and coalesce(code->>'scope', 'todo') <> 'todo' then 'Este código no aplica a los productos del carrito.' else 'Este código no aplica a productos que ya tienen descuento.' end;
       end if;
     else code := null; end if;
+  end if;
+  -- 4a) Envío gratis automático (monto mínimo y, si se eligen, solo ciertos departamentos).
+  if not free_ship and coalesce(opts->>'method', 'envio') <> 'recoger' then
+    select value into auto_ship from jsonb_array_elements(coalesce(doc->'discounts', '[]'))
+      where coalesce((value->>'auto')::boolean, false) and value->>'type' = 'envio' and public.nx_live(value, now())
+        and subtotal >= coalesce(nullif(value->>'minSubtotal', '')::numeric, 0)
+        and not (coalesce(nullif(value->>'limit', '')::int, 0) > 0 and coalesce((value->>'uses')::int, 0) >= (value->>'limit')::int)
+        and (jsonb_typeof(value->'shipDepartments') is distinct from 'array' or jsonb_array_length(value->'shipDepartments') = 0 or value->'shipDepartments' ? dep)
+        and public.nx_combines(value, auto) and public.nx_combines(value, code)
+      limit 1;
+    if auto_ship is not null then free_ship := true; end if;
   end if;
   -- 4) Envío por departamento.
   after := subtotal - tier_disc - auto_disc - code_disc;
@@ -281,11 +312,16 @@ begin
   if c is null or not coalesce((c->>'enabled')::boolean, false) then cod_ok := false; cod_why := 'La tienda no ofrece pago contra entrega.';
   elsif dep <> '' and coalesce(c->'blockedDepartments', '[]') ? dep then cod_ok := false; cod_why := 'No hay pago contra entrega en ' || dep || '.';
   elsif coalesce(nullif(c->>'maxTotal', '')::numeric, 0) > 0 and total > (c->>'maxTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega solo hasta ' || public.nx_money((c->>'maxTotal')::numeric) || '.';
+  elsif coalesce(nullif(c->>'minTotal', '')::numeric, 0) > 0 and total < (c->>'minTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega desde ' || public.nx_money((c->>'minTotal')::numeric) || '.';
   end if;
+  -- Recargo de contra entrega: solo si el cliente elige pagar al recibir.
+  if cod_ok and opts->>'pay' = 'contraentrega' then cod_fee := greatest(0, coalesce(nullif(c->>'fee', '')::numeric, 0)); total := total + cod_fee; end if;
   return jsonb_build_object('subtotal', subtotal, 'tierDiscount', tier_disc, 'tierLines', tier_lines, 'codeDiscount', code_disc,
     'autoDiscount', auto_disc, 'auto', case when auto is null then null else jsonb_build_object('id', auto->>'id', 'title', coalesce(auto->>'title', '')) end,
     'code', code, 'codeError', code_err, 'codeNote', code_note, 'shipping', ship, 'total', total, 'discount', tier_disc + auto_disc + code_disc,
-    'cod', jsonb_build_object('ok', cod_ok, 'why', cod_why));
+    'autoShip', case when auto_ship is null then null else jsonb_build_object('id', auto_ship->>'id', 'title', coalesce(auto_ship->>'title', '')) end,
+    'codFee', cod_fee,
+    'cod', jsonb_build_object('ok', cod_ok, 'why', cod_why, 'fee', case when cod_ok then greatest(0, coalesce(nullif(c->>'fee', '')::numeric, 0)) else 0 end));
 end $$;
 
 -- ---------- Cola de impresión ----------
@@ -391,7 +427,7 @@ begin
 
   select data into doc from public.shop_admin where shop_id = s.id for share;
   lines := public.nx_lines(doc, p_items);
-  pr := public.nx_price(s.id, doc, lines, jsonb_build_object('code', p_opts->>'code', 'department', p_customer->>'department', 'method', p_opts->>'method', 'contact', contact));
+  pr := public.nx_price(s.id, doc, lines, jsonb_build_object('code', p_opts->>'code', 'department', p_customer->>'department', 'method', p_opts->>'method', 'contact', contact, 'pay', pay));
   if coalesce(p_opts->>'code', '') <> '' and pr->>'codeError' is not null then raise exception '%', pr->>'codeError'; end if;
   if pay = 'contraentrega' and not (pr->'cod'->>'ok')::boolean then raise exception '%', pr->'cod'->>'why'; end if;
 
@@ -432,6 +468,7 @@ begin
     'items', (select jsonb_agg(jsonb_build_object('productId', value->>'productId', 'variantId', value->>'variantId', 'title', value->>'title', 'price', (value->>'price')::numeric,
               'qty', (value->>'qty')::int, 'image', value->>'image', 'tierOff', coalesce((pr->'tierLines'->>(value->>'key'))::numeric, 0))) from jsonb_array_elements(lines)),
     'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount', 'tierDiscount', pr->'tierDiscount', 'autoDiscount', pr->'autoDiscount', 'autoId', pr->'auto'->>'id', 'autoTitle', coalesce(pr->'auto'->>'title', ''), 'codeDiscount', pr->'codeDiscount', 'total', pr->'total',
+    'codFee', coalesce(pr->'codFee', '0'::jsonb), 'autoShipId', pr->'autoShip'->>'id', 'autoShipTitle', coalesce(pr->'autoShip'->>'title', ''),
     'payment', 'pendiente', 'fulfillment', 'sin preparar', 'channel', case when pay = 'whatsapp' then 'WhatsApp' else 'Tienda online' end,
     'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'department', p_customer->>'department', 'city', p_customer->>'city', 'address', p_customer->>'address', 'method', coalesce(p_opts->>'method', 'envio'),

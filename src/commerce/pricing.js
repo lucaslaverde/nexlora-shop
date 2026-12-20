@@ -40,12 +40,14 @@ export function shippingQuote(state, department, subtotalAfterDiscounts, method 
 }
 
 // ---------- Contraentrega ----------
+// minTotal y fee (recargo que paga el cliente) son opcionales: si no existen, todo funciona como antes.
 export function codAvailability(state, department, total) {
   const c = state.settings.cod;
   if (!c?.enabled) return { ok: false, why: 'La tienda no ofrece pago contra entrega.' };
   if (department && c.blockedDepartments?.includes(department)) return { ok: false, why: `No hay pago contra entrega en ${department}.` };
   if (c.maxTotal && total > c.maxTotal) return { ok: false, why: `Contra entrega solo hasta ${fmt(c.maxTotal)}.` };
-  return { ok: true };
+  if (c.minTotal && total < c.minTotal) return { ok: false, why: `Contra entrega desde ${fmt(c.minTotal)}.` };
+  return { ok: true, fee: Number(c.fee) || 0 };
 }
 const fmt = n => '$' + Math.round(n).toLocaleString('es-CO');
 
@@ -101,6 +103,15 @@ const usedBy = (state, d, contactId) => {
 };
 export const AUTO_TYPES = ['porcentaje', 'fijo', 'bxgy'];
 export const liveAuto = (state, now = Date.now()) => (state.discounts || []).filter(d => d.auto && AUTO_TYPES.includes(d.type) && isLive(d, now));
+export const liveAutoShip = (state, now = Date.now()) => (state.discounts || []).filter(d => d.auto && d.type === 'envio' && isLive(d, now));
+
+// ---------- Clases y combinaciones (como en Shopify) ----------
+// Cada descuento es de una clase: producto, pedido o envío. `combinesWith` dice con qué clases se suma.
+// Un descuento guardado antes de existir `combinesWith` se combina con todo (así funcionaba).
+export const dClass = d => d.type === 'envio' ? 'envio' : d.type === 'escalonado' || d.type === 'bxgy' || (d.scope && d.scope !== 'todo') ? 'producto' : 'pedido';
+export const CLASS_LABEL = { producto: 'Descuento en productos', pedido: 'Descuento en el pedido', envio: 'Envío gratis' };
+const allows = (a, b) => !a.combinesWith || !!a.combinesWith[dClass(b)];
+export const combines = (a, b) => !a || !b || (allows(a, b) && allows(b, a));
 
 // ---------- Variantes (color, talla, presentación…) ----------
 // Una línea del carrito es producto + variante. `p` queda con el precio, stock, imagen y título
@@ -173,6 +184,11 @@ export function priceCart(state, lines, opts = {}) {
     if (!codeError && code.once && usedBy(state, code, opts.contactId)) codeError = 'Ya usaste este código';
     const r = !codeError && ruleAmount(code, lines, tierLines, anyNonCombinable);
     if (r && r.units < r.need) codeError = `Te faltan ${r.need - r.units} producto${r.need - r.units === 1 ? '' : 's'} para usar este código`;
+    // Combinaciones: si el código y la promoción automática no se suman, queda la que más ahorra.
+    if (!codeError && auto && !combines(auto, code)) {
+      if (code.type !== 'envio' && r.amount > autoDiscount) { auto = null; autoDiscount = 0; }
+      else codeError = `Este código no se combina con «${auto.title}», que ya está aplicada.`;
+    }
     if (!codeError) {
       if (anyNonCombinable && (code.scope || 'todo') === 'todo' && lines.filter(l => !tierLines[l.key || l.p.id]).reduce((s, l) => s + l.p.price * l.qty, 0) < subtotal - tierDiscount) codeNote = 'El código no se suma a los productos que ya tienen descuento escalonado.';
       if (code.type === 'envio') freeShipping = true;
@@ -180,12 +196,23 @@ export function priceCart(state, lines, opts = {}) {
       if (code.type !== 'envio' && codeDiscount === 0) codeNote = r.units === 0 && (code.scope || 'todo') !== 'todo' ? 'Este código no aplica a los productos del carrito.' : 'Este código no aplica a productos que ya tienen descuento.';
     }
   }
+  // 4) Envío gratis automático (por monto mínimo y, si se eligen, solo en ciertos departamentos).
+  let autoShip = null;
+  if (!freeShipping && opts.method !== 'recoger') {
+    const okCode = codeError ? null : code;
+    autoShip = liveAutoShip(state).find(d => subtotal >= (d.minSubtotal || 0) && !(d.limit && d.uses >= d.limit)
+      && (!(d.shipDepartments || []).length || d.shipDepartments.includes(opts.department)) && combines(d, auto) && combines(d, okCode)) || null;
+    if (autoShip) freeShipping = true;
+  }
   const afterDiscounts = subtotal - tierDiscount - autoDiscount - codeDiscount;
   const ship = shippingQuote(state, opts.department, afterDiscounts, opts.method);
   const shipping = freeShipping ? 0 : ship.price;
-  const total = Math.max(0, afterDiscounts + shipping);
+  let total = Math.max(0, afterDiscounts + shipping);
   const cod = codAvailability(state, opts.department, total);
-  return { subtotal, tierDiscount, tierLines, tierInfo, autoDiscount, auto, autoHint, codeDiscount, code: codeError ? null : code, codeError, codeNote, shipping, ship, total, cod, discount: tierDiscount + autoDiscount + codeDiscount };
+  // Recargo de contra entrega: solo si el cliente elige pagar al recibir.
+  const codFee = opts.pay === 'contraentrega' && cod.ok ? cod.fee || 0 : 0;
+  total += codFee;
+  return { subtotal, tierDiscount, tierLines, tierInfo, autoDiscount, auto, autoHint, autoShip, codeDiscount, code: codeError ? null : code, codeError, codeNote, shipping, ship, codFee, total, cod, discount: tierDiscount + autoDiscount + codeDiscount };
 }
 
 // ---------- Riesgo de un pedido contra entrega ----------

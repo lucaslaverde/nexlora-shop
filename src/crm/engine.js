@@ -140,15 +140,16 @@ const varsFor = (st, contactId, ctx = {}) => {
 
 // ---------- Pedidos ----------
 // Crear un pedido desde CUALQUIER canal (web, chat, tarea de pago) pasa por aquí.
-export function createOrder(st, { contactId, items, department, city, address, paymentMethod, channel, code, notes, paid = false, utm = null, document = null, token = null, consent = null }) {
+export function createOrder(st, { contactId, items, department, city, address, method = 'envio', paymentMethod, channel, code, notes, paid = false, utm = null, document = null, token = null, consent = null }) {
   const lines = items.map(i => resolveLine(st, i)).filter(Boolean);
-  const pr = priceCart(st, lines, { code, department, contactId });
+  const pr = priceCart(st, lines, { code, department, contactId, method, pay: paymentMethod });
   const number = Math.max(1000, ...st.orders.map(o => o.number)) + 1;
   const isCod = paymentMethod === 'contraentrega';
   const order = {
     id: uid('o'), number, customerId: contactId, token: token || newToken(),
     items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, title: l.p.title, price: l.p.price, qty: l.qty, image: l.p.image, tierOff: pr.tierLines[l.key] || 0 })),
     subtotal: pr.subtotal, shipping: pr.shipping, discount: pr.discount, tierDiscount: pr.tierDiscount, autoDiscount: pr.autoDiscount || 0, autoId: pr.auto?.id || null, autoTitle: pr.auto?.title || '', codeDiscount: pr.codeDiscount, total: pr.total,
+    ...(pr.codFee ? { codFee: pr.codFee } : {}), ...(pr.autoShip ? { autoShipId: pr.autoShip.id, autoShipTitle: pr.autoShip.title || '' } : {}), method,
     payment: paid ? 'pagado' : 'pendiente', fulfillment: 'sin preparar', channel, createdAt: new Date().toISOString(),
     department, city, address, paymentMethod, codStatus: isCod ? 'por-confirmar' : null, code: pr.code?.code || '', notes: notes || '', utm, document: document || (() => { const c = st.customers.find(x => x.id === contactId); return c?.docNumber ? `${c.docType || 'CC'} ${c.docNumber}` : null; })(),
   };
@@ -166,6 +167,7 @@ export function createOrder(st, { contactId, items, department, city, address, p
   }
   if (pr.code) { const d = st.discounts.find(x => x.id === pr.code.id); if (d) d.uses++; }
   if (pr.auto) { const d = st.discounts.find(x => x.id === pr.auto.id); if (d) d.uses = (d.uses || 0) + 1; }
+  if (pr.autoShip) { const d = st.discounts.find(x => x.id === pr.autoShip.id); if (d) d.uses = (d.uses || 0) + 1; }
   for (const t of pr.tierInfo) if (t.tier) t.discount.uses = (t.discount.uses || 0) + 1;
   onOrderCreated(st, order);
   if (paid) onOrderPaid(st, order);

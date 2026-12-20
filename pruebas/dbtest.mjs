@@ -74,6 +74,39 @@ for (let n = 0; n < N; n++) {
 ok(mism === 0, `paridad JS ↔ servidor en ${N} carritos al azar (${mism} diferencias)`);
 ok(autoHits > 20 && newHits > 20, `los descuentos nuevos sí se probaron (automáticos ${autoHits}, códigos nuevos ${newHits})`);
 
+// ---------- 1b) Paridad con combinaciones, envío gratis automático y contraentrega con mínimo y recargo ----------
+{
+  const st2 = structuredClone(state);
+  st2.settings.cod = { ...st2.settings.cod, minTotal: 40000, fee: 5000 };
+  st2.discounts.push(
+    { id: 'cw1', code: 'SOLO10', type: 'porcentaje', value: 10, uses: 0, active: true, combinesWith: { producto: false, pedido: false, envio: true } },
+    { id: 'cw2', code: 'ENVIOSOLO', type: 'envio', uses: 0, active: true, combinesWith: { producto: false, pedido: false, envio: false } },
+    { id: 'cw3', code: 'TODO5', type: 'fijo', value: 5000, uses: 0, active: true, combinesWith: { producto: true, pedido: true, envio: true } },
+    { id: 'as1', auto: true, title: 'Envío gratis en Antioquia desde $80.000', type: 'envio', minSubtotal: 80000, shipDepartments: ['Antioquia'], uses: 0, active: true, combinesWith: { producto: true, pedido: true, envio: false } },
+    { id: 'as2', auto: true, title: 'Envío gratis desde $200.000', type: 'envio', minSubtotal: 200000, uses: 0, active: true, combinesWith: { producto: false, pedido: false, envio: false } });
+  st2.discounts.find(d => d.id === 'da1').combinesWith = { producto: false, pedido: true, envio: true };
+  const codes2 = ['', 'SOLO10', 'ENVIOSOLO', 'TODO5', 'COL15', 'ENVIOGRATIS', '2X1'];
+  const pays = ['contraentrega', 'transferencia', 'contraentrega'];
+  let m2 = 0, shipHits = 0, feeHits = 0, combHits = 0;
+  for (let n = 0; n < 600; n++) {
+    const k = 1 + Math.floor(Math.random() * 4); const merged = [];
+    for (let j = 0; j < k; j++) { const p = prods[Math.floor(Math.random() * prods.length)]; const v = p.variants?.length ? p.variants[Math.floor(Math.random() * p.variants.length)] : null; const m = merged.find(x => x.productId === p.id && x.variantId === v?.id); if (m) m.qty += 1; else merged.push({ productId: p.id, variantId: v?.id, qty: 1 + Math.floor(Math.random() * 4) }); }
+    const lines = merged.map(i => resolveLine(st2, i)).filter(Boolean);
+    const opts = { code: codes2[n % codes2.length], department: deps[n % deps.length], method: n % 11 === 0 ? 'recoger' : 'envio', pay: pays[n % 3] };
+    const js = priceCart(st2, lines, opts);
+    const r = (await q('select public.nx_price(null, $1, $2, $3) r', [st2, JSON.stringify(sqlLines(lines)), opts])).rows[0].r;
+    if (js.autoShip) shipHits++; if (js.codFee) feeHits++; if (/no se combina/.test(js.codeError || '')) combHits++;
+    const same = (r.auto?.id || null) === (js.auto?.id || null) && (r.autoShip?.id || null) === (js.autoShip?.id || null) && Number(r.codFee) === js.codFee
+      && ['subtotal', 'tierDiscount', 'autoDiscount', 'codeDiscount', 'shipping', 'total'].every(f => Number(r[f]) === js[f]) && (r.codeError || null) === (js.codeError || null) && r.cod.ok === js.cod.ok;
+    if (!same && m2++ < 3) console.log('  diferencia 1b', JSON.stringify({ opts, merged, js: { a: js.auto?.id, as: js.autoShip?.id, c: js.codeDiscount, sh: js.shipping, fee: js.codFee, tot: js.total, e: js.codeError }, sql: { a: r.auto?.id, as: r.autoShip?.id, c: r.codeDiscount, sh: r.shipping, fee: r.codFee, tot: r.total, e: r.codeError } }));
+  }
+  ok(m2 === 0, `paridad con combinaciones, envío gratis automático y recargo contraentrega en 600 carritos (${m2} diferencias)`);
+  ok(shipHits > 10 && feeHits > 10 && combHits > 5, `las funciones nuevas sí se probaron (envío auto ${shipHits}, recargo ${feeHits}, no combinables ${combHits})`);
+  // Sin los campos nuevos, todo queda igual que antes.
+  const base = priceCart(state, toLines([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10', pay: 'contraentrega' });
+  ok(base.codFee === 0 && !base.autoShip, 'sin campos nuevos no hay recargo ni envío automático (igual que antes)');
+}
+
 // ---------- 2) Crear tienda y permisos ----------
 const inv = state.products.flatMap(p => p.variants?.length ? p.variants.map(v => ({ productId: p.id, variantId: v.id, stock: v.stock })) : [{ productId: p.id, stock: p.stock }]);
 const pub = { products: state.products.map(({ cost, ...p }) => p) };

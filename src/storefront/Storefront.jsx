@@ -665,15 +665,15 @@ function Checkout({ lines, onDone }) {
   const extra = () => ({ docType: f.docNumber ? f.docType : undefined, docNumber: f.docNumber ? cleanDoc(f.docType, f.docNumber) : undefined, birthday: f.birthday || undefined, department: f.department, address: f.address, marketing: f.mktEmail, whatsappOk: f.mktWa });
   const [code, setCode] = useState(won);
   const started = useRef(false);
-  const pr0 = priceCart(state, lines, { code, department: f.department, method: f.method });
+  const pr0 = priceCart(state, lines, { code, department: f.department, method: f.method, pay: f.pay });
   // Tienda real: el total lo confirma el servidor (los códigos no son públicos y es lo que se cobrará).
   const [sq, setSq] = useState(null);
   const itemsKey = JSON.stringify(lines.map(l => [l.p.id, l.p.variantId || null, l.qty]));
   useEffect(() => {
     if (!pub || !lines.length) return;
-    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method } }).then(setSq).catch(() => setSq(null)), 350);
+    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method, pay: f.pay } }).then(setSq).catch(() => setSq(null)), 350);
     return () => clearTimeout(t);
-  }, [pub, itemsKey, code, f.department, f.method]);
+  }, [pub, itemsKey, code, f.department, f.method, f.pay]);
   const pr = pub && sq ? { ...pr0, ...sq, code: !sq.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
   const set = k => e => setF({ ...f, [k]: e.target.value });
   // Wompi solo en la tienda publicada (el servidor firma el pago y recibe la confirmación).
@@ -725,7 +725,7 @@ function Checkout({ lines, onDone }) {
     mutate(st => {
       const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, ...extra(), source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
       createOrder(st, {
-        contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address,
+        contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address, method: f.method,
         paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: f.notes, utm, token,
         consent: { terms: true, termsVersion: TERMS_VERSION, marketingWa: f.mktWa, marketingEmail: f.mktEmail, at: new Date().toISOString() },
       });
@@ -793,7 +793,7 @@ function Checkout({ lines, onDone }) {
         {payOptions.map(o => (
           <label key={o.id} className={'sf-pay' + (pay === o.id ? ' on' : '') + (o.ok ? '' : ' off')}>
             <input type="radio" name="pay" disabled={!o.ok} checked={pay === o.id} onChange={() => setF({ ...f, pay: o.id })} />
-            <span><b>{PAY_LABEL[o.id]}</b>{o.id === 'contraentrega' && (o.ok ? <small>Pagas al recibir. Te escribimos por WhatsApp para confirmar antes de despachar.</small> : <small>{o.why}</small>)}{o.id === 'wompi' && <small>Pagas ahora en la página segura de Wompi y vuelves aquí. Empezamos a preparar tu pedido apenas se apruebe.</small>}{o.id === 'transferencia' && <small>Te enviamos los datos y confirmamos el pago.</small>}</span>
+            <span><b>{PAY_LABEL[o.id]}</b>{o.id === 'contraentrega' && (o.ok ? <small>Pagas al recibir{pr.cod.fee ? ` (recargo de ${money(pr.cod.fee, S)})` : ''}. Te escribimos por WhatsApp para confirmar antes de despachar.</small> : <small>{o.why}</small>)}{o.id === 'wompi' && <small>Pagas ahora en la página segura de Wompi y vuelves aquí. Empezamos a preparar tu pedido apenas se apruebe.</small>}{o.id === 'transferencia' && <small>Te enviamos los datos y confirmamos el pago.</small>}</span>
           </label>
         ))}
         {!online && <label className="sf-pay off"><input type="radio" disabled /><span><b>Tarjeta, PSE, Nequi</b><small>La tienda aún no activa los pagos en línea.</small></span></label>}
@@ -814,7 +814,8 @@ function Checkout({ lines, onDone }) {
         {pr.tierDiscount > 0 && <div className="sf-sumrow"><span>{pr.tierInfo.find(t => t.tier)?.discount.title} ({pr.tierInfo.find(t => t.tier)?.tier.pct}%)</span><span>−{money(pr.tierDiscount, S)}</span></div>}
         {pr.autoDiscount > 0 && <div className="sf-sumrow"><span>{pr.auto.title}</span><span>−{money(pr.autoDiscount, S)}</span></div>}
         {pr.codeDiscount > 0 && <div className="sf-sumrow"><span>Código {pr.code.code}</span><span>−{money(pr.codeDiscount, S)}</span></div>}
-        <div className="sf-sumrow"><span>Envío</span><span>{pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
+        <div className="sf-sumrow"><span>Envío{!pr.shipping && pr.autoShip?.title ? ` · ${pr.autoShip.title}` : ''}</span><span>{pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
+        {pr.codFee > 0 && <div className="sf-sumrow"><span>Recargo por pago contra entrega</span><span>{money(pr.codFee, S)}</span></div>}
         <div className="sf-sumrow" style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}><span>Total</span><span>{money(pr.total, S)}</span></div>
         {(S.billing?.regime || 'no_iva') === 'no_iva' ? <p className="sf-muted" style={{ fontSize: 12 }}>Precio final. No responsables de IVA.</p> : S.taxIncluded && <p className="sf-muted" style={{ fontSize: 12 }}>Incluye IVA ({S.taxRate}%)</p>}
       </div>

@@ -1,0 +1,48 @@
+/* Descuentos como en Shopify: lista con filtros, plantillas y selector de tipo. */
+.dl-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line, #e3e3e8); flex-wrap: wrap; }
+.dl-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.dl-filters button { border: 0; background: transparent; padding: 6px 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; color: var(--muted, #6b7280); }
+.dl-filters button span { font-size: 11.5px; margin-left: 2px; opacity: .8; }
+.dl-filters button.on { background: color-mix(in srgb, var(--accent, #0a84ff) 12%, transparent); color: var(--text, #111); font-weight: 600; }
+.dl-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line, #e3e3e8); border-radius: 10px; padding: 5px 10px; min-width: 240px; background: var(--panel, #fff); color: var(--muted, #6b7280); }
+.dl-search input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; width: 100%; color: var(--text, #111); }
+.dl-table td { vertical-align: top; }
+.dl-table tbody tr { cursor: pointer; }
+.dl-kind { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; white-space: nowrap; }
+.dl-kind svg { color: var(--accent, #0a84ff); }
+.dl-preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.dl-preset { border: 1px solid var(--line, #e3e3e8); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; background: var(--panel, #fff); }
+.dl-preset > span:not(.badge) { font-size: 12.5px; color: var(--muted, #6b7280); flex: 1; }
+.dl-picker { width: min(640px, 100%); }
+.dl-kinds { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.dl-kinds button { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: center; text-align: left; border: 1.5px solid var(--line, #e3e3e8); background: var(--panel, #fff); border-radius: 12px; padding: 12px 14px; cursor: pointer; font: inherit; color: inherit; }
+.dl-kinds button:hover { border-color: var(--accent, #0a84ff); }
+.dl-kinds button svg { color: var(--accent, #0a84ff); }
+.dl-kinds small { display: block; color: var(--muted, #6b7280); font-size: 12.5px; margin-top: 2px; }
+.dl-kinds em { font-style: normal; font-size: 11.5px; color: var(--muted, #6b7280); white-space: nowrap; }
+.dl-focus { box-shadow: 0 0 0 2px var(--accent, #0a84ff); }
+.de-title { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.de-title svg { color: var(--accent, #0a84ff); }
+.de-page .seg-pick { flex-direction: row; }
+.de-page .seg-pick button { flex: 1 1 180px; }
+@media (min-width: 1000px) { .de-side { position: sticky; top: 12px; align-self: start; } }
+
+/* Envíos y contraentrega: zonas en tabla, editor por zona y simulador. */
+.sh-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.sh-summary > div { border: 1px solid var(--line, #e3e3e8); border-radius: 12px; padding: 12px; background: var(--panel, #fff); }
+.sh-summary span { display: block; font-size: 12px; color: var(--muted, #6b7280); }
+.sh-summary b { font-size: 17px; }
+.sh-table td { vertical-align: middle; }
+.sh-deps { font-size: 12.5px; color: var(--muted, #6b7280); min-width: 190px; max-width: 340px; }
+.sh-table td:nth-child(4), .sh-table td:nth-child(3) { white-space: nowrap; }
+.sh-edit { border: 1.5px solid var(--accent, #0a84ff); border-radius: 14px; padding: 14px; margin: 10px 0; background: var(--panel, #fff); }
+.sh-deplist { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; max-height: 280px; overflow: auto; border: 1px solid var(--line, #e3e3e8); border-radius: 10px; padding: 8px 10px; }
+.sh-deplist label { display: flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; padding: 2px 0; }
+.sh-deplist small { color: var(--muted, #6b7280); font-size: 11px; }
+.sh-sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+.sh-sim-out { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent, #0a84ff) 8%, transparent); font-size: 13.5px; }
+.cod-zone { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line, #e3e3e8); }
+.cod-zone:last-child { border-bottom: 0; }
+.cod-zone .sh-deps { margin-top: 2px; }
+.cod-mixed { font-size: 12px; color: var(--muted, #6b7280); }
+.seg-pick button.on span { color: rgba(255,255,255,.85); }

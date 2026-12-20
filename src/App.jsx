@@ -39,7 +39,7 @@ const NAV = [
   { to: '/productos', label: 'Productos', icon: Tag, sub: [['/productos/colecciones', 'Colecciones'], ['/productos/inventario', 'Inventario'], ['/productos/tarjetas', 'Tarjetas de regalo']] },
   { to: '/proveedores', label: 'Proveedores', icon: Truck, sub: [['/proveedores/reponer', 'Por reponer'], ['/proveedores/ordenes', 'Órdenes de compra']] },
   { to: '/clientes', label: 'Clientes', icon: Users, sub: [['/clientes/segmentos', 'Segmentos']] },
-  { to: '/descuentos', label: 'Descuentos', icon: Percent, sub: [['/descuentos/codigos', 'Códigos'], ['/descuentos/personales', 'Códigos personales']] },
+  { to: '/descuentos', label: 'Descuentos', icon: Percent, sub: [['/descuentos/escalonados', 'Escalonados'], ['/descuentos/personales', 'Códigos personales']] },
   { to: '/contenido', label: 'Contenido', icon: FileText, sub: [['/contenido/metaobjetos', 'Metaobjetos'], ['/contenido/archivos', 'Archivos'], ['/contenido/menus', 'Menús'], ['/contenido/blog', 'Blog']] },
   { to: '/analiticas', label: 'Analíticas', icon: BarChart3, sub: [['/analiticas/tableros', 'Tableros'], ['/analiticas/informes', 'Informes'], ['/analiticas/resumen', 'Resumen y preguntas'], ['/analiticas/anuncios', 'Anuncios y atribución'], ['/analiticas/crm', 'CRM, WhatsApp y juegos'], ['/analiticas/utm', 'Enlaces con UTM']] },
   { sep: 'CRM y ventas por chat' },
