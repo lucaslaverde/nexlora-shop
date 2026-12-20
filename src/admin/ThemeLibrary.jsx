@@ -41,6 +41,9 @@ export function ThemePreview({ theme, device = 'desktop', height = 520, maxSecti
   );
 }
 
+// La vista previa ya tiene botones adentro, así que la miniatura no puede ser un <button>.
+const Thumb = ({ onOpen, label, children }) => <div className="thp-thumb" role="button" tabIndex={0} aria-label={label} onClick={onOpen} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}>{children}</div>;
+
 const Swatch = ({ t }) => (
   <div className="swatch" style={{ background: t.background, color: t.text, borderRadius: Math.min(t.radius, 12) }}>
     <div style={{ fontFamily: t.headingFont, fontSize: 22, fontWeight: t.headingWeight || 700 }}>Aa</div>
@@ -181,7 +184,7 @@ export default function ThemeLibrary() {
         <div className="chips" style={{ marginTop: 0 }}>{GIROS.filter(([g]) => g === 'todos' || STORE_THEMES.some(t => t.giro === g)).map(([g, l]) => <button key={g} className={giro === g ? 'on' : ''} onClick={() => setGiro(g)}>{l}</button>)}</div>
         <div className="themes">{STORE_THEMES.filter(t => giro === 'todos' || t.giro === giro).map(t => (
           <div key={t.id} className="theme-card">
-            <button className="thp-thumb" onClick={() => setFull(t)} aria-label={`Ver el tema ${t.name}`}><ThemePreview theme={normalizeTheme(t.style)} sections={buildHome(t, state)} height={210} maxSections={3} /></button>
+            <Thumb onOpen={() => setFull(t)} label={`Ver el tema ${t.name}`}><ThemePreview theme={normalizeTheme(t.style)} sections={buildHome(t, state)} height={210} maxSections={3} /></Thumb>
             <div className="row between"><div><b>{t.name}</b> <span className="muted sm">· {t.giroLabel}</span></div>{cur.name === t.name ? <Badge tone="green"><Check size={12} /> En uso</Badge> : <Btn icon={Eye} onClick={() => setFull(t)}>Ver</Btn>}</div>
             <p className="muted sm" style={{ margin: 0 }}>{t.desc}</p>
             <div className="th-incl">{t.includes.map(x => <span key={x}>{x}</span>)}</div>
@@ -191,7 +194,7 @@ export default function ThemeLibrary() {
       <Card title={<span className="row" style={{ gap: 8 }}><Palette size={17} /> Paletas de estilo</span>} actions={<span className="muted sm">Solo colores, letras y botones: tus secciones no cambian</span>}>
         <div className="themes">{THEME_LIBRARY.map((t, k) => (
           <div key={t.name} className="theme-card">
-            <button className="thp-thumb" onClick={() => setPrev({ list: THEME_LIBRARY, start: k })} aria-label={`Ver ${t.name} con mi tienda`}><ThemePreview theme={normalizeTheme(t)} height={190} maxSections={3} focus /></button>
+            <Thumb onOpen={() => setPrev({ list: THEME_LIBRARY, start: k })} label={`Ver ${t.name} con mi tienda`}><ThemePreview theme={normalizeTheme(t)} height={190} maxSections={3} focus /></Thumb>
             <div className="row between"><b>{t.name}</b>{cur.name === t.name ? <Badge tone="green"><Check size={12} /> En uso</Badge> : <div className="row" style={{ gap: 6 }}><Btn icon={Eye} onClick={() => setPrev({ list: THEME_LIBRARY, start: k })}>Ver</Btn><Btn onClick={() => apply(t)}>Aplicar</Btn></div>}</div>
             <p className="muted sm" style={{ margin: 0 }}>{t.desc}</p>
           </div>

@@ -93,7 +93,7 @@ function Prefs() {
       </Card>
       <Card title="Protección con contraseña"><div className="row between"><p className="muted">Mientras esté activa, solo quien tenga la contraseña ve la tienda. Útil antes de lanzar.</p><Toggle checked={state.settings.password} onChange={v => mutate(st => { st.settings.password = v; })} /></div></Card>
       <div className="grid-2">
-        <Soon title="Píxeles y analítica" text="Meta Pixel, Google Analytics 4, TikTok Pixel." />
+        <Card title="Píxeles y analítica"><p className="muted sm" style={{ marginTop: 0 }}>Meta Pixel y Google Analytics 4 ya funcionan en la tienda publicada: visitas, carritos y compras. TikTok Pixel todavía no.</p><LinkBtn href="#/configuracion/general">Configurar en General</LinkBtn></Card>
         <Soon title="Imagen para redes sociales" text="La imagen que sale al compartir tu tienda." />
       </div>
     </div>

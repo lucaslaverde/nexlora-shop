@@ -673,12 +673,23 @@ function Checkout({ lines, onDone }) {
   // Tienda real: el total lo confirma el servidor (los códigos no son públicos y es lo que se cobrará).
   const [sq, setSq] = useState(null);
   const itemsKey = JSON.stringify(lines.map(l => [l.p.id, l.p.variantId || null, l.qty]));
+  // Cada cotización lleva su llave (carrito + código + departamento + entrega + pago): solo se usa la que
+  // corresponde a lo que se ve ahora, y mientras llega el botón dice «Calculando el total…».
+  const [quoteErr, setQuoteErr] = useState('');
+  const quoteKey = JSON.stringify([itemsKey, code.toUpperCase(), f.department, f.method, f.pay]);
   useEffect(() => {
     if (!pub || !lines.length) return;
-    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method, pay: f.pay } }).then(setSq).catch(() => setSq(null)), 350);
-    return () => clearTimeout(t);
-  }, [pub, itemsKey, code, f.department, f.method, f.pay]);
-  const pr = pub && sq ? { ...pr0, ...sq, code: !sq.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
+    let off = false; setQuoteErr('');
+    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method, pay: f.pay } })
+      .then(r => { if (!off) setSq({ key: quoteKey, data: r }); })
+      .catch(e => { if (!off) { setSq(null); setQuoteErr(e.message || 'No pudimos calcular el total.'); } }), code ? 0 : 250);
+    return () => { off = true; clearTimeout(t); };
+  }, [pub, quoteKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = pub && sq?.key === quoteKey ? sq.data : null;
+  const quoting = pub && lines.length > 0 && !fresh;
+  const pr = fresh ? { ...pr0, ...fresh, code: !fresh.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
+  const applyCode = () => { const c = f.code.trim().toUpperCase(); setCode(c); setF(x => ({ ...x, code: c })); };
+  const removeCode = () => { setCode(''); setF(x => ({ ...x, code: '' })); try { sessionStorage.removeItem('nx-code'); } catch { /* */ } };
   const set = k => e => setF({ ...f, [k]: e.target.value });
   // Wompi solo en la tienda publicada (el servidor firma el pago y recibe la confirmación).
   const online = pub && wompiOn(S);
@@ -714,6 +725,9 @@ function Checkout({ lines, onDone }) {
   const submit = e => {
     e.preventDefault();
     if (!lines.length) return;
+    if (quoting) { setSendErr(quoteErr ? 'No pudimos confirmar el total. Revisa tu conexión e intenta de nuevo.' : 'Estamos calculando el total, intenta en un segundo.'); return; }
+    if (code && pr.codeError) { setSendErr(`El código ${code} no se puede usar: ${pr.codeError}. Quítalo o cambia el código.`); return; }
+    if (f.code.trim() && f.code.trim().toUpperCase() !== code.toUpperCase()) { setSendErr('Escribiste un código y no lo aplicaste. Oprime «Aplicar» o bórralo.'); return; }
     if (docErr) { setSendErr('Documento: ' + docErr); document.querySelector('.sf-doc input')?.focus(); return; }
     if (!f.terms) { setSendErr('Para comprar debes aceptar los términos y la política de datos.'); return; }
     if (minMissing > 0) { setSendErr(`El pedido mínimo de la tienda es ${money(pr.subtotal - pr.discount + minMissing, S)}. Te faltan ${money(minMissing, S)}.`); return; }
@@ -810,16 +824,19 @@ function Checkout({ lines, onDone }) {
         {minMissing > 0 && <div className="sf-min-order">El pedido mínimo es {money(pr.subtotal - pr.discount + minMissing, S)}. Agrega {money(minMissing, S)} más para continuar.</div>}
         {sendErr && <p className="sf-err" role="alert">{sendErr}</p>}
         <label className="sf-consent-req"><input type="checkbox" required checked={f.terms} onChange={e => setF({ ...f, terms: e.target.checked })} /> <span>Leí y acepto los <a href="#/tienda/p/terminos" target="_blank" rel="noreferrer">términos y condiciones</a> y autorizo el tratamiento de mis datos según la <a href="#/tienda/p/privacidad" target="_blank" rel="noreferrer">política de datos</a>. Conozco mi derecho de retracto (<a href="#/tienda/p/envios-y-devoluciones" target="_blank" rel="noreferrer">ver condiciones</a>).</span></label>
-        <button className="sf-btn" disabled={busy}>{busy ? (pay === 'wompi' ? 'Llevándote a Wompi…' : 'Enviando tu pedido…') : `${pay === 'wompi' ? 'Ir a pagar' : 'Confirmar pedido'} · ${money(pr.total, S)}`}</button>
+        <button className="sf-btn" disabled={busy || quoting}>{busy ? (pay === 'wompi' ? 'Llevándote a Wompi…' : 'Enviando tu pedido…') : quoting ? 'Calculando el total…' : `${pay === 'wompi' ? 'Ir a pagar' : 'Confirmar pedido'} · ${money(pr.total, S)}`}</button>
         {ck.whatsappOrder && ck.whatsapp && <button type="submit" data-wa="1" className="sf-btn sf-wa">Pedir por WhatsApp</button>}
         {ck.trustText && <p className="sf-trust">{ck.trustText}</p>}
       </div>
       <div className="sf-box">
         {lines.map(l => <div key={l.key} className="sf-line"><img src={l.p.image} alt="" /><div style={{ fontSize: 14 }}>{l.p.title} × {l.qty}</div><b>{money(l.p.price * l.qty - (pr.tierLines[l.key] || 0), S)}</b></div>)}
-        <div className="sf-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" value={f.code} onChange={set('code')} /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={() => setCode(f.code.trim())}>Aplicar</button></div>
-        {code && pr.codeError && <p className="sf-err">{pr.codeError}</p>}
-        {code && pr.code && <p className="sf-ok" style={{ fontSize: 13 }}>Código {pr.code.code} aplicado</p>}
-        {code && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
+        <div className="sf-row sf-code-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" aria-label="Código de descuento" value={f.code} onChange={set('code')} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } }} autoCapitalize="characters" autoComplete="off" /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={applyCode} disabled={!f.code.trim()}>Aplicar</button></div>
+        <div aria-live="polite">
+          {code && quoting && <p className="sf-muted sf-small">Revisando el código {code.toUpperCase()}…</p>}
+          {code && !quoting && pr.codeError && <p className="sf-err">{pr.codeError === 'Código no válido' ? `El código ${code.toUpperCase()} no es válido.` : pr.codeError} <button type="button" className="sf-linkbtn" onClick={removeCode}>Quitar</button></p>}
+          {code && !quoting && pr.code && <p className="sf-ok" style={{ fontSize: 13 }}>Código {pr.code.code} aplicado{pr.codeDiscount > 0 ? `: −${money(pr.codeDiscount, S)}` : ''} <button type="button" className="sf-linkbtn" onClick={removeCode}>Quitar</button></p>}
+          {code && !quoting && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
+        </div>
         <div className="sf-sumrow"><span>Subtotal</span><span>{money(pr.subtotal, S)}</span></div>
         {pr.tierDiscount > 0 && <div className="sf-sumrow"><span>{pr.tierInfo.find(t => t.tier)?.discount.title} ({pr.tierInfo.find(t => t.tier)?.tier.pct}%)</span><span>−{money(pr.tierDiscount, S)}</span></div>}
         {pr.autoDiscount > 0 && <div className="sf-sumrow"><span>{pr.auto.title}</span><span>−{money(pr.autoDiscount, S)}</span></div>}
