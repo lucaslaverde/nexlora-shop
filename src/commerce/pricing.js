@@ -188,6 +188,24 @@ export function priceCart(state, lines, opts = {}) {
   return { subtotal, tierDiscount, tierLines, tierInfo, autoDiscount, auto, autoHint, codeDiscount, code: codeError ? null : code, codeError, codeNote, shipping, ship, total, cod, discount: tierDiscount + autoDiscount + codeDiscount };
 }
 
+// ---------- Barra de envío gratis (carrito, barra de anuncio y checkout dicen lo mismo) ----------
+// Usa la misma base que el cobro: el subtotal DESPUÉS de descuentos (escalonado, promoción y, si
+// ya se aplicó en el checkout, el código). extraDiscount = descuento del código que confirmó el servidor.
+export function freeShipProgress(state, lines, extraDiscount = 0) {
+  const free = state.settings.shipping?.freeFrom || 0;
+  if (!free || !lines.length) return null;
+  const pr = priceCart(state, lines, {});
+  const base = Math.max(0, pr.subtotal - pr.tierDiscount - pr.autoDiscount - (Number(extraDiscount) || 0));
+  return { free, base, qualifies: base >= free, missing: Math.max(0, free - base), pct: Math.min(100, (base / free) * 100) };
+}
+
+// Mensaje del descuento escalonado, igual en la ficha, las tarjetas y el carrito:
+// con `units` unidades de la promoción, qué descuento hay y cuántas faltan para el siguiente.
+export function tierStatus(d, units) {
+  const t = tierFor(d, units); const n = nextTier(d, units);
+  return { tier: t, next: n, missing: n ? n.qty - units : 0 };
+}
+
 // ---------- Riesgo de un pedido contra entrega ----------
 // Señales simples y explicables; cada una suma puntos. Bajo < 30 ≤ medio < 60 ≤ alto.
 export function orderRisk(state, order) {

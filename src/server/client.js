@@ -19,15 +19,24 @@ export function getConfig() {
 export function saveConfig(c) {
   try { if (c) localStorage.setItem('nx-server', JSON.stringify(c)); else localStorage.removeItem('nx-server'); } catch { /* */ }
 }
-export const publicSlug = () => (params.get('tienda') || '').toLowerCase();
+// Tienda que abre la dirección principal (sin ?tienda=): la define nx-config.js (NX_DEFAULT_STORE).
+// Así quien entra a la página ve la tienda y nunca el panel ni la demo.
+export const defaultSlug = () => { try { return String(window.NX_DEFAULT_STORE || '').toLowerCase(); } catch { return ''; } };
 export const ownerWanted = () => { try { return localStorage.getItem('nx-owner') === '1'; } catch { return false; } };
 export const setOwnerWanted = v => { try { localStorage.setItem('nx-owner', v ? '1' : '0'); } catch { /* */ } };
+// ?panel abre el inicio de sesión del dueño (se recuerda en este navegador); ?demo, la demo.
+const wantsPanel = params.has('panel') || params.has('admin');
+const wantsDemo = params.has('demo');
+if (wantsPanel) setOwnerWanted(true);
+export const publicSlug = () => (params.get('tienda') || (!wantsPanel && !wantsDemo && !ownerWanted() ? defaultSlug() : '')).toLowerCase();
 
 export function initialMode() {
   const c = getConfig();
   if (!c) return 'demo';
-  if (publicSlug()) return 'public';
-  return ownerWanted() ? 'owner' : 'demo';
+  if (params.get('tienda')) return 'public';
+  if (wantsPanel || ownerWanted()) return 'owner';
+  if (wantsDemo) return 'demo';
+  return defaultSlug() ? 'public' : 'demo';
 }
 
 let client = null;
@@ -64,5 +73,6 @@ export function publicLink(slug) {
   const base = location.origin + location.pathname;
   const inConfigFile = (() => { try { return !!window.NX_SERVER?.url && window.NX_SERVER.url === getConfig()?.url; } catch { return false; } })();
   const ref = c?.url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] || c?.url;
+  if (inConfigFile && slug === defaultSlug()) return base;
   return `${base}?tienda=${slug}${inConfigFile ? '' : `&srv=${encodeURIComponent(ref)}&k=${encodeURIComponent(c?.key || '')}`}#/tienda`;
 }

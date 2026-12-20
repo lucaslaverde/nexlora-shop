@@ -1,0 +1,40 @@
+/* Ajustes de la tienda para dejarla lista para vender (contacto, quiénes somos, checkout, celular). */
+.sf-info { padding: 48px 0 90px; }
+.sf-info .sf-lead { margin: 10px 0 24px; }
+.sf-info-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 8px 0 22px; }
+.sf-info-card { display: grid; gap: 4px; padding: 18px; border-radius: 18px; background: var(--sf-surface, #fff); border: 1px solid color-mix(in srgb, var(--sf-text) 12%, transparent); color: inherit; text-decoration: none; transition: transform .2s, box-shadow .2s; }
+.sf-info-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,.08); }
+.sf-info-card span { font-size: 24px; }
+.sf-info-card small { color: var(--sf-muted); line-height: 1.4; }
+.sf-info-card em { font-style: normal; font-weight: 700; color: var(--sf-primary); margin-top: 4px; }
+.sf-h3 { font-size: 20px; margin: 28px 0 10px; }
+.sf-about-steps, .sf-about-mats { padding-left: 20px; display: grid; gap: 8px; line-height: 1.55; }
+.sf-about-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 6px 0 10px; }
+.sf-about-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 16px; }
+.sf-cart-ship-note { display: block; font-size: 12px; opacity: .75; }
+.sf-cart-note { margin: 2px 0 10px; font-size: 12.5px; }
+.sf-ship-note { margin: 2px 0 6px; font-size: 12.5px; }
+.sf-trust-line { text-align: center; font-size: 12.5px; color: var(--sf-muted); margin-top: 10px; }
+.sf-linkbtn { background: none; border: 0; padding: 0; color: var(--sf-primary); text-decoration: underline; cursor: pointer; font: inherit; }
+.sf-code-row .sf-btn[disabled] { opacity: .55; cursor: default; }
+
+/* Botones flotantes: cada uno en su lugar, sin taparse entre ellos ni tapar los botones de compra. */
+.gm-teaser { bottom: 78px; }
+.gm-teaser-open { font-size: 13px; padding: 9px 14px; }
+.gm-teaser-x { padding: 9px 11px; min-width: 36px; }
+@media (max-width: 760px) {
+  .gm-teaser-quiet { display: none !important; }
+  .sf-glass .gm-teaser { bottom: 150px !important; }
+  .sf:not(.sf-glass) .gm-teaser { bottom: 80px !important; }
+  .gm-teaser-open { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf-glass .sf-cookies { bottom: 92px; }
+  /* Espacio al final para que el pie de página y los últimos botones queden por encima de la barra flotante. */
+  .sf-glass { padding-bottom: 150px; }
+  .sf:not(.sf-glass) { padding-bottom: 84px; }
+  .sf:has(.sf-mbar) .sf-wa-fab { bottom: 164px !important; }
+}
+@media (max-width: 760px) {
+  /* Al bajar por la página, los botones flotantes se apartan para no tapar productos ni botones; vuelven al subir. */
+  .ch-bubble, .gm-teaser, .sf-wa-fab, .sf-social { transition: opacity .25s, transform .25s; }
+  html.nx-down .ch-bubble, html.nx-down .gm-teaser, html.nx-down .sf-wa-fab, html.nx-down .sf-social { opacity: 0; transform: translateY(24px); pointer-events: none; }
+}

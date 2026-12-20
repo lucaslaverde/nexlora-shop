@@ -1,4 +1,5 @@
 import { newToken } from './commerce/tracking.js';
+import { fixStoreData } from './commerce/storeFixes.js';
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
@@ -106,10 +107,10 @@ function load() {
       if (!st.views) st.views = {};
       demoProfiles(st);
       for (const o of st.orders) if (!o.token) o.token = newToken();
-      return promoteScheduled(st);
+      return fixStoreData(promoteScheduled(st));
     }
   } catch { /* sin almacenamiento */ }
-  return demoProfiles(STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name));
+  return fixStoreData(demoProfiles(STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name)));
 }
 
 // Demo: a los clientes de prueba que compraron les damos cédula y cumpleaños de ejemplo
@@ -179,7 +180,7 @@ export function StoreProvider({ children }) {
         if (off) return;
         if (r.needLogin) return setSrv(x => ({ ...x, status: 'login' }));
         if (r.noShop) return setSrv(x => ({ ...x, status: 'setup', email: r.email }));
-        setState(promoteScheduled(r.state));
+        setState(fixStoreData(promoteScheduled(r.state)));
         setSrv(x => ({ ...x, status: 'ready', shop: r.shop, shops: r.shops, email: r.email }));
       }).catch(e => !off && setSrv(x => ({ ...x, status: 'error', error: errText(e) })));
     }
@@ -187,7 +188,7 @@ export function StoreProvider({ children }) {
       rpc('get_storefront', { p_slug: publicSlug() }).then(r => {
         if (off) return;
         if (!r?.data) return setSrv(x => ({ ...x, status: 'notfound' }));
-        setState(publicState(initialState(), r.data, r.stock, r.queue));
+        setState(fixStoreData(publicState(initialState(), r.data, r.stock, r.queue)));
         setSrv(x => ({ ...x, status: 'ready', shop: r.shop }));
       }).catch(e => !off && setSrv(x => ({ ...x, status: 'error', error: e.message })));
     }

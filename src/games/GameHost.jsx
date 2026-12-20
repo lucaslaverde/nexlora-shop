@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { offerAllowed, offerBlockedPath, markOfferShown } from '../storefront/offers.js';
 import { useStore, money } from '../store.jsx';
 import { ensureContact, issueCode, log, moveDeal, addTag } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
@@ -231,8 +232,10 @@ export default function GameHost({ path }) {
   const [open, setOpen] = useState(null);
   const game = (state.games || []).find(g => g.active && (() => { try { return !localStorage.getItem(KEY(g.id)); } catch { return true; } })());
   useEffect(() => {
-    if (!game || open) return;
+    if (!game || open || !offerAllowed('juego:' + game.id, path)) return;
     const show = () => {
+      if (!offerAllowed('juego:' + game.id, location.hash.slice(1).replace(/^\/tienda/, ''))) return;
+      markOfferShown('juego:' + game.id);
       setOpen(game.id);
       try { localStorage.setItem(KEY(game.id), new Date().toISOString()); } catch { /* */ }
       mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.views++; });
@@ -246,17 +249,17 @@ export default function GameHost({ path }) {
       if (mobile) { const id = setTimeout(show, 25000); return () => clearTimeout(id); }
       const f = e => { if (e.clientY <= 0) show(); }; document.addEventListener('mouseout', f); return () => document.removeEventListener('mouseout', f);
     }
-  }, [game?.id, open]);
+  }, [game?.id, open, path]);
   const g = open && state.games.find(x => x.id === open);
   const [tz, setTz] = useState(0);
   // Recordatorio: si vio el juego y lo cerró sin jugar, queda una píldora para volver a abrirlo.
   const ls = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const teaser = !g && (state.games || []).find(x => x.active && ls(KEY(x.id)) && !ls('nx-game-done-' + x.id) && !ls('nx-game-tz-' + x.id));
   if (!g) {
-    if (!teaser) return null;
+    if (!teaser || offerBlockedPath(path)) return null;
     const best = Math.max(0, ...teaser.prizes.filter(p => p.kind === 'porcentaje').map(p => p.value));
     return (
-      <div className="gm-teaser" key={tz}>
+      <div className={'gm-teaser' + (/^\/(producto|cotizar|coleccion|buscar)/.test(path) ? ' gm-teaser-quiet' : '')} key={tz}>
         <button className="gm-teaser-open" onClick={() => setOpen(teaser.id)}>{teaser.texts.teaser || (best ? `¡Hasta ${best}% OFF!` : '¡Gana un premio!')}</button>
         <button className="gm-teaser-x" aria-label="Cerrar" onClick={() => { try { localStorage.setItem('nx-game-tz-' + teaser.id, '1'); } catch { /* */ } setTz(tz + 1); }}>×</button>
       </div>

@@ -143,7 +143,7 @@ export const defaultCheckout = {
   document: 'opcional',
   birthday: true,
   consent: true,
-  trustText: 'Pago seguro · Devolución gratis en 30 días · Atención por WhatsApp',
+  trustText: 'Pago seguro · Garantía legal · Retracto en 5 días hábiles · Atención por WhatsApp',
   thanksText: 'Te escribiremos por WhatsApp para coordinar la entrega.',
 };
 

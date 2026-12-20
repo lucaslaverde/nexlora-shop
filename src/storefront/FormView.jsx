@@ -1,6 +1,7 @@
 // Lo que ve el cliente: el mismo formulario sirve como ventana emergente, panel lateral,
 // sección incrustada o página propia (#/tienda/f/<id>).
 import { rpc, publicSlug } from '../server/client.js';
+import { offerAllowed, markOfferShown } from './offers.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.jsx';
 import { render } from '../crm/engine.js';
@@ -94,10 +95,10 @@ export function FormHost({ path }) {
   const isCustomer = (() => { try { return !!localStorage.getItem('nx-customer'); } catch { return false; } })();
   useEffect(() => {
     if (open) return;
-    const forms = (state.forms || []).filter(f => shouldShow(f, { path, isCustomer }));
+    const forms = (state.forms || []).filter(f => shouldShow(f, { path, isCustomer }) && offerAllowed('form:' + f.id, path));
     if (!forms.length) return;
     const f = forms[0]; const t = f.trigger || {};
-    const show = () => setOpen(cur => cur || f.id);
+    const show = () => { if (!offerAllowed('form:' + f.id, location.hash.slice(1).replace(/^\/tienda/, ''))) return; markOfferShown('form:' + f.id); setOpen(cur => cur || f.id); };
     const timers = [];
     if (t.delay > 0) timers.push(setTimeout(show, t.delay * 1000));
     const onLeave = e => { if (t.exitIntent && e.clientY <= 0) show(); };
@@ -114,7 +115,8 @@ export function FormHost({ path }) {
     mutate(st => { const x = st.forms.find(y => y.id === form.id); if (x) { x.stats ||= {}; x.stats.views = (x.stats.views || 0) + 1; } });
   }, [form?.id]);
   if (!form) return null;
-  const close = (sent) => { if (!sent) mutate(st => { const x = st.forms.find(y => y.id === form.id); if (x) x.stats.closes = (x.stats.closes || 0) + 1; }); setOpen('cerrado'); };
+  // Quien la cierra no la vuelve a ver.
+  const close = (sent) => { if (!sent) { try { localStorage.setItem('nx-form-done-' + form.id, 'cerrado'); } catch { /* */ } } if (!sent) mutate(st => { const x = st.forms.find(y => y.id === form.id); if (x) x.stats.closes = (x.stats.closes || 0) + 1; }); setOpen('cerrado'); };
   return (
     <div className={'sf-form-layer ' + form.type} onClick={e => e.target === e.currentTarget && close()}>
       <div className="sf-form-modal" role="dialog" aria-modal="true" aria-label={form.title}>

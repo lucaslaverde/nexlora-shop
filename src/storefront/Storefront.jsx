@@ -11,7 +11,7 @@ import PqrPage from './Pqr.jsx';
 import { BlogIndex, BlogPost } from './Blog.jsx';
 import { publishedPosts } from '../blog.js';
 import CookieBar from './CookieBar.jsx';
-import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
+import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock, freeShipProgress, tierStatus, liveTierDiscounts } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
 import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
@@ -27,6 +27,8 @@ import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars } from './StoreApps.jsx';
+import { ContactPage, AboutPage } from './InfoPages.jsx';
+import { trustShown } from '../commerce/storeFixes.js';
 
 const CART_KEY = 'nexlora-shop-cart';
 const UTM_KEY = 'nx-utm';
@@ -103,8 +105,19 @@ export default function Storefront({ path, preview }) {
   };
   const lines = cart.map(i => resolveLine(state, i)).filter(Boolean);
   const count = lines.reduce((s, i) => s + i.qty, 0);
-  const qtyOf = id => lines.filter(l => l.p.collection === state.products.find(p => p.id === id)?.collection).reduce((s, l) => s + l.qty, 0);
-  const shop = { add, count, open: () => setDrawer(true), qtyOf, lines, clear: () => setCart([]) };
+  // Unidades del carrito que cuentan para el mismo descuento escalonado que este producto
+  // (el escalonado suma TODAS sus colecciones, igual que el carrito y el servidor).
+  const qtyOf = id => {
+    const p = state.products.find(x => x.id === id); if (!p) return 0;
+    const d = liveTierDiscounts(state).find(x => (x.collections || []).includes(p.collection));
+    return lines.filter(l => (d ? (d.collections || []).includes(l.p.collection) : l.p.collection === p.collection)).reduce((s, l) => s + l.qty, 0);
+  };
+  // Código aplicado en el checkout y su descuento (el que confirmó el servidor): la barra de anuncio,
+  // el carrito y el checkout miden el envío gratis con la misma base que el cobro.
+  const [codeInfo, setCodeInfo] = useState(() => { try { return JSON.parse(sessionStorage.getItem('nx-code-info') || 'null') || { code: '', discount: 0 }; } catch { return { code: '', discount: 0 }; } });
+  const setCodeInfoSaved = v => { setCodeInfo(v); try { sessionStorage.setItem('nx-code-info', JSON.stringify(v)); } catch { /* */ } };
+  const freeShip = freeShipProgress(state, lines, codeInfo.code ? codeInfo.discount : 0);
+  const shop = { add, count, open: () => setDrawer(true), qtyOf, lines, clear: () => setCart([]), freeShip, codeInfo, setCodeInfo: setCodeInfoSaved };
 
   const parts = path.split('/').filter(Boolean);
   let body;
@@ -117,13 +130,15 @@ export default function Storefront({ path, preview }) {
     if (parts[0] === 'producto') inner = <ProductPage key={parts[1]} slug={parts[1]} add={add} />;
     else if (parts[0] === 'coleccion') inner = <CollectionPage id={parts[1]} />;
     else if (parts[0] === 'buscar') inner = <CollectionPage search />;
-    else if (parts[0] === 'checkout') inner = <Checkout lines={lines} onDone={() => setCart([])} />;
+    else if (parts[0] === 'checkout') inner = <Checkout lines={lines} onDone={() => { setCart([]); setCodeInfoSaved({ code: '', discount: 0 }); }} onQuote={setCodeInfoSaved} />;
     else if (parts[0] === 'gracias') inner = <Thanks number={parts[1]} />;
     else if (parts[0] === 'f') inner = <FormPage id={parts[1]} />;
     else if (parts[0] === 'pedido') inner = parts[2] ? <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} /> : <OrderLookup />;
     else if (parts[0] === 'cuenta') inner = <Account />;
     else if (parts[0] === 'blog') inner = parts[1] ? <BlogPost key={parts[1]} slug={parts[1]} /> : <BlogIndex />;
     else if (parts[0].split('?')[0] === 'pqr') inner = <PqrPage />;
+    else if (parts[0] === 'contacto') inner = <ContactPage />;
+    else if (parts[0] === 'nosotros' && state.settings.print3d) inner = <AboutPage />;
     else if (parts[0] === 'cotizar') inner = <Quote3D title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
     else inner = <NotFound />;
     body = <>{header.map(s => <RenderSection key={s.id} section={s} />)}<div className="sf-wrap">{inner}</div>{footer.map(s => <RenderSection key={s.id} section={s} />)}</>;
@@ -174,6 +189,14 @@ function TierTable({ d, units, price, inCart, S }) {
       {inCart > 0 && <p className="sf-tierbox-note">Ya tienes {inCart} en el carrito: con {inCart + 1 === units ? 'este' : 'estos'} quedas en {current?.pct || 0}% OFF.</p>}
     </div>
   );
+}
+
+// El mismo mensaje que el carrito, contado con lo que ya hay en el carrito (todas las colecciones de la promo).
+function TierHint({ d, inCart }) {
+  const st = tierStatus(d, inCart);
+  const first = [...(d.tiers || [])].sort((a, b) => a.qty - b.qty)[0];
+  if (!inCart) return first ? <p className="sf-tier-next">Lleva {first.qty} o más productos de la promo y pagas {first.pct}% menos en todos.</p> : null;
+  return <p className="sf-tier-next">En tu carrito: {inCart} {inCart === 1 ? 'producto' : 'productos'} de la promo{st.tier ? ` con ${st.tier.pct}% de descuento` : ''}. {st.next ? `Agrega ${st.missing} más y sube a ${st.next.pct}%.` : '¡Tienes el máximo descuento!'}</p>;
 }
 
 // Fecha estimada de entrega: hora de corte + días de la zona, sin contar domingos.
@@ -341,7 +364,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
         })}</div>
       </div>
     )),
-    tiers: () => <>{tier && p.stock > 0 && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={S} />}{tier?.next && p.stock > 0 && <p className="sf-tier-next">Lleva {tier.next.qty - (inCart + qty)} más y pagas {tier.next.pct}% menos en todos.</p>}</>,
+    tiers: () => <>{tier && p.stock > 0 && <TierTable d={tier.discount} units={inCart + qty} price={p.price} inCart={inCart} S={S} />}{tier && p.stock > 0 && <TierHint d={tier.discount} inCart={inCart} />}</>,
     limited: () => <LimitedEdition p={p0} />,
     description: () => <p className="sf-lead sf-rich" style={{ marginTop: 16 }}>{p.description}</p>,
     specs: () => p.specs?.length > 0 && <dl className="sf-specs">{p.specs.map(([k, val]) => <React.Fragment key={k}><dt>{k}</dt><dd>{val}</dd></React.Fragment>)}</dl>,
@@ -397,13 +420,27 @@ function CollectionPage({ id, search }) {
   const S = state.settings;
   const c = state.collections.find(x => x.id === id);
   const [sort, setSort] = useState('destacados');
-  const [q, setQ] = useState('');
+  // #/tienda/buscar?q=lampara llena el buscador (enlaces compartidos y el buscador del encabezado).
+  const hashQ = () => new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+  const [q, setQ] = useState(() => (search ? hashQ() : ''));
   const [f, setF] = useState(EMPTY_F);
   const [pop, setPop] = useState(null);
   const [drawer, setDrawer] = useState(false);
   const qRef = useRef(null), barRef = useRef(null);
   useEffect(() => { if (search) qRef.current?.focus(); }, [search]);
-  useEffect(() => { setF(EMPTY_F); setQ(''); setPop(null); }, [id]);
+  const firstId = useRef(true);
+  useEffect(() => { if (firstId.current) { firstId.current = false; return; } setF(EMPTY_F); setQ(search ? hashQ() : ''); setPop(null); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!search) return;
+    const on = () => setQ(hashQ());
+    window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lo que escribe queda en el enlace (se puede compartir o volver atrás sin perderlo).
+  useEffect(() => {
+    if (!search) return;
+    const t = setTimeout(() => { const base = location.hash.split('?')[0]; const next = base + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''); if (next !== location.hash) history.replaceState(null, '', next); }, 400);
+    return () => clearTimeout(t);
+  }, [q, search]);
   useEffect(() => {
     if (!pop) return;
     const out = e => { if (barRef.current && !barRef.current.contains(e.target)) setPop(null); };
@@ -517,7 +554,7 @@ function CollectionPage({ id, search }) {
   return (
     <div className="sf-catalog" style={{ padding: '40px 0 80px' }}>
       <div className="sf-row" style={{ justifyContent: 'space-between', alignItems: 'end', marginBottom: 18 }}>
-        <div><h1 className="sf-h2">{search ? 'Buscar' : c?.title || 'Todos los productos'}</h1>{c?.description && <p className="sf-muted">{c.description}</p>}</div>
+        <div><h1 className="sf-h2">{search ? (q.trim() ? `Resultados para «${q.trim()}»` : 'Buscar') : c?.title || 'Todos los productos'}</h1>{c?.description && <p className="sf-muted">{c.description}</p>}</div>
       </div>
       <div className="sf-filters" ref={barRef}>
         <label className="sf-search">
@@ -604,9 +641,11 @@ function CartDrawer({ lines, setCart, close }) {
   const { state } = useStore();
   const S = state.settings;
   const setQty = (k, q) => setCart(c => q <= 0 ? c.filter(i => lineKey(i.productId, i.variantId) !== k) : c.map(i => lineKey(i.productId, i.variantId) === k ? { ...i, qty: q } : i));
+  const shop = React.useContext(ShopCtx);
   const pr = priceCart(state, lines, {});
   const after = pr.subtotal - pr.discount;
-  const free = S.shipping?.freeFrom;
+  const fs = shop.freeShip;
+  const codeOff = shop.codeInfo?.code ? shop.codeInfo.discount || 0 : 0;
   return (
     <>
       <div className="sf-drawer-bg" onClick={close} />
@@ -620,8 +659,8 @@ function CartDrawer({ lines, setCart, close }) {
         ))}
         {pr.auto && <div className="sf-cart-tier">🎉 <b>{pr.auto.title}</b>: ahorras {money(pr.autoDiscount, S)}.</div>}
         {pr.autoHint && <div className="sf-cart-tier">Agrega <b>{pr.autoHint.missing}</b> más y activa <b>{pr.autoHint.discount.title}</b>.</div>}
-        {free && lines.length > 0 && <div className="sf-cart-ship">{after >= free ? '🚚 Tienes envío gratis' : `Te faltan ${money(free - after, S)} para envío gratis`}<div className="sf-progress"><i style={{ width: `${Math.min(100, (after / free) * 100)}%` }} /></div></div>}
-        {free && lines.length > 0 && after < free && <FreeShipFiller lines={lines} missing={free - after} />}
+        {fs && <div className="sf-cart-ship">{fs.qualifies ? '🚚 Tienes envío gratis' : `Te faltan ${money(fs.missing, S)} para envío gratis`}{codeOff > 0 && <small className="sf-cart-ship-note">Ya cuenta el código {shop.codeInfo.code}.</small>}<div className="sf-progress"><i style={{ width: `${fs.pct}%` }} /></div></div>}
+        {fs && !fs.qualifies && <FreeShipFiller lines={lines} missing={fs.missing} />}
         <div className="sf-drawer-items">
           {!lines.length && <p className="sf-muted" style={{ padding: '40px 0', textAlign: 'center' }}>Tu carrito está vacío.</p>}
           {lines.map(l => {
@@ -639,6 +678,7 @@ function CartDrawer({ lines, setCart, close }) {
         <footer>
           {pr.discount > 0 && <div className="sf-sumrow"><span>Ahorras</span><b style={{ color: 'var(--sf-primary)' }}>−{money(pr.discount, S)}</b></div>}
           <div className="sf-sumrow"><span>Subtotal</span><b>{money(after, S)}</b></div>
+          {lines.length > 0 && <p className="sf-muted sf-small sf-cart-note">{codeOff > 0 ? `El código ${shop.codeInfo.code} (−${money(codeOff, S)}) se ve en el checkout.` : 'El envío y los códigos de descuento se calculan en el checkout.'}</p>}
           <a className="sf-btn" href="#/tienda/checkout" onClick={close} style={lines.length ? {} : { pointerEvents: 'none', opacity: .5 }}>Finalizar compra</a>
         </footer>
       </aside>
@@ -651,7 +691,7 @@ export const TERMS_VERSION = '2026-12-14';
 
 const PAY_LABEL = { wompi: WOMPI_LABEL, contraentrega: 'Pago contra entrega', transferencia: 'Transferencia bancaria', whatsapp: 'Acordar por WhatsApp' };
 
-function Checkout({ lines, onDone }) {
+function Checkout({ lines, onDone, onQuote }) {
   const { state, mutate, server } = useStore();
   const pub = server.mode === 'public';
   const S = state.settings;
@@ -667,14 +707,31 @@ function Checkout({ lines, onDone }) {
   const started = useRef(false);
   const pr0 = priceCart(state, lines, { code, department: f.department, method: f.method });
   // Tienda real: el total lo confirma el servidor (los códigos no son públicos y es lo que se cobrará).
+  // Cada respuesta se guarda con la pregunta que la produjo: si el código, el carrito o la zona
+  // cambiaron, la respuesta vieja NO se muestra (antes el resumen iba un clic atrás).
   const [sq, setSq] = useState(null);
+  const [quoteErr, setQuoteErr] = useState('');
+  const [retry, setRetry] = useState(0);
   const itemsKey = JSON.stringify(lines.map(l => [l.p.id, l.p.variantId || null, l.qty]));
+  const quoteKey = JSON.stringify([itemsKey, code.toUpperCase(), f.department, f.method]);
   useEffect(() => {
     if (!pub || !lines.length) return;
-    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method } }).then(setSq).catch(() => setSq(null)), 350);
-    return () => clearTimeout(t);
-  }, [pub, itemsKey, code, f.department, f.method]);
-  const pr = pub && sq ? { ...pr0, ...sq, code: !sq.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
+    let off = false; setQuoteErr('');
+    const t = setTimeout(() => rpc('quote_cart', { p_slug: publicSlug(), p_items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId || null, qty: l.qty })), p_opts: { code, department: f.department, method: f.method } })
+      .then(r => { if (!off) setSq({ key: quoteKey, data: r }); })
+      .catch(e => { if (!off) { setSq(null); setQuoteErr(e.message || 'No pudimos calcular el total.'); } }), code ? 0 : 250);
+    return () => { off = true; clearTimeout(t); };
+  }, [pub, quoteKey, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = pub && sq?.key === quoteKey ? sq.data : null;
+  const quoting = pub && !fresh;
+  const pr = fresh ? { ...pr0, ...fresh, code: !fresh.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
+  // El código que quedó (y su descuento) lo ven también la barra de envío gratis y el carrito.
+  useEffect(() => {
+    if (quoting || !onQuote) return;
+    onQuote(code && pr.code ? { code: pr.code.code, discount: pr.codeDiscount || 0 } : { code: '', discount: 0 });
+  }, [quoting, code, pr.codeDiscount, !!pr.code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyCode = () => { const c = f.code.trim().toUpperCase(); setCode(c); setF(x => ({ ...x, code: c })); };
+  const removeCode = () => { setCode(''); setF(x => ({ ...x, code: '' })); try { sessionStorage.removeItem('nx-code'); } catch { /* */ } };
   const set = k => e => setF({ ...f, [k]: e.target.value });
   // Wompi solo en la tienda publicada (el servidor firma el pago y recibe la confirmación).
   const online = pub && wompiOn(S);
@@ -707,6 +764,9 @@ function Checkout({ lines, onDone }) {
   const submit = e => {
     e.preventDefault();
     if (!lines.length) return;
+    if (quoting) { setSendErr(quoteErr ? 'No pudimos confirmar el total. Revisa tu conexión e intenta de nuevo.' : 'Estamos calculando el total, intenta en un segundo.'); return; }
+    if (code && pr.codeError) { setSendErr(`El código ${code} no se puede usar: ${pr.codeError}. Quítalo o cambia el código.`); return; }
+    if (f.code.trim() && f.code.trim().toUpperCase() !== code) { setSendErr('Escribiste un código y no lo aplicaste. Oprime «Aplicar» o bórralo.'); return; }
     if (docErr) { setSendErr('Documento: ' + docErr); document.querySelector('.sf-doc input')?.focus(); return; }
     if (!f.terms) { setSendErr('Para comprar debes aceptar los términos y la política de datos.'); return; }
     const viaWa = e.nativeEvent?.submitter?.dataset?.wa === '1';
@@ -800,22 +860,27 @@ function Checkout({ lines, onDone }) {
         {ck.orderNotes && <textarea placeholder="Notas para el pedido (opcional)" value={f.notes} onChange={set('notes')} rows={2} className="sf-textarea" />}
         {sendErr && <p className="sf-err" role="alert">{sendErr}</p>}
         <label className="sf-consent-req"><input type="checkbox" required checked={f.terms} onChange={e => setF({ ...f, terms: e.target.checked })} /> <span>Leí y acepto los <a href="#/tienda/p/terminos" target="_blank" rel="noreferrer">términos y condiciones</a> y autorizo el tratamiento de mis datos según la <a href="#/tienda/p/privacidad" target="_blank" rel="noreferrer">política de datos</a>. Conozco mi derecho de retracto (<a href="#/tienda/p/envios-y-devoluciones" target="_blank" rel="noreferrer">ver condiciones</a>).</span></label>
-        <button className="sf-btn" disabled={busy}>{busy ? (pay === 'wompi' ? 'Llevándote a Wompi…' : 'Enviando tu pedido…') : `${pay === 'wompi' ? 'Ir a pagar' : 'Confirmar pedido'} · ${money(pr.total, S)}`}</button>
+        <button className="sf-btn" disabled={busy || quoting}>{busy ? (pay === 'wompi' ? 'Llevándote a Wompi…' : 'Enviando tu pedido…') : quoting ? 'Calculando el total…' : `${pay === 'wompi' ? 'Ir a pagar' : 'Confirmar pedido'} · ${money(pr.total, S)}`}</button>
         {ck.whatsappOrder && ck.whatsapp && <button type="submit" data-wa="1" className="sf-btn sf-wa">Pedir por WhatsApp</button>}
-        {ck.trustText && <p className="sf-trust">{ck.trustText}</p>}
+        {trustShown(S, state.apps) && <p className="sf-trust sf-trust-line">{trustShown(S, state.apps)}</p>}
       </div>
       <div className="sf-box">
         {lines.map(l => <div key={l.key} className="sf-line"><img src={l.p.image} alt="" /><div style={{ fontSize: 14 }}>{l.p.title} × {l.qty}</div><b>{money(l.p.price * l.qty - (pr.tierLines[l.key] || 0), S)}</b></div>)}
-        <div className="sf-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" value={f.code} onChange={set('code')} /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={() => setCode(f.code.trim())}>Aplicar</button></div>
-        {code && pr.codeError && <p className="sf-err">{pr.codeError}</p>}
-        {code && pr.code && <p className="sf-ok" style={{ fontSize: 13 }}>Código {pr.code.code} aplicado</p>}
-        {code && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
+        <div className="sf-row sf-code-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" aria-label="Código de descuento" value={f.code} onChange={set('code')} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } }} autoCapitalize="characters" autoComplete="off" /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={applyCode} disabled={!f.code.trim() || (f.code.trim().toUpperCase() === code && !quoting)}>Aplicar</button></div>
+        <div aria-live="polite">
+          {code && quoting && <p className="sf-muted sf-small">Revisando el código {code}…</p>}
+          {code && !quoting && pr.codeError && <p className="sf-err">{pr.codeError === 'Código no válido' ? `El código ${code} no es válido.` : pr.codeError} <button type="button" className="sf-linkbtn" onClick={removeCode}>Quitar</button></p>}
+          {code && !quoting && pr.code && <p className="sf-ok" style={{ fontSize: 13 }}>Código {pr.code.code} aplicado{pr.codeDiscount > 0 ? `: −${money(pr.codeDiscount, S)}` : pr.shipping === 0 && pr.ship?.price > 0 ? ': envío gratis' : ''} <button type="button" className="sf-linkbtn" onClick={removeCode}>Quitar</button></p>}
+          {code && !quoting && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
+          {quoteErr && <p className="sf-err">No pudimos calcular el total con el servidor. Revisa tu conexión. <button type="button" className="sf-linkbtn" onClick={() => setRetry(r => r + 1)}>Reintentar</button></p>}
+        </div>
         <div className="sf-sumrow"><span>Subtotal</span><span>{money(pr.subtotal, S)}</span></div>
         {pr.tierDiscount > 0 && <div className="sf-sumrow"><span>{pr.tierInfo.find(t => t.tier)?.discount.title} ({pr.tierInfo.find(t => t.tier)?.tier.pct}%)</span><span>−{money(pr.tierDiscount, S)}</span></div>}
         {pr.autoDiscount > 0 && <div className="sf-sumrow"><span>{pr.auto.title}</span><span>−{money(pr.autoDiscount, S)}</span></div>}
         {pr.codeDiscount > 0 && <div className="sf-sumrow"><span>Código {pr.code.code}</span><span>−{money(pr.codeDiscount, S)}</span></div>}
-        <div className="sf-sumrow"><span>Envío</span><span>{pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
-        <div className="sf-sumrow" style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}><span>Total</span><span>{money(pr.total, S)}</span></div>
+        <div className="sf-sumrow"><span>Envío</span><span>{quoting ? '…' : pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
+        {!quoting && !pr.ship?.free && pr.shipping > 0 && S.shipping?.freeFrom > 0 && !pr.ship?.zone?.noFree && <p className="sf-muted sf-small sf-ship-note">{pr.subtotal >= S.shipping.freeFrom ? `Con los descuentos tu compra queda en ${money(pr.subtotal - pr.discount, S)}. El envío es gratis desde ${money(S.shipping.freeFrom, S)} después de descuentos.` : `Te faltan ${money(S.shipping.freeFrom - (pr.subtotal - pr.discount), S)} para el envío gratis.`}</p>}
+        <div className="sf-sumrow" style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}><span>Total</span><span>{quoting ? 'Calculando…' : money(pr.total, S)}</span></div>
         {(S.billing?.regime || 'no_iva') === 'no_iva' ? <p className="sf-muted" style={{ fontSize: 12 }}>Precio final. No responsables de IVA.</p> : S.taxIncluded && <p className="sf-muted" style={{ fontSize: 12 }}>Incluye IVA ({S.taxRate}%)</p>}
       </div>
     </form>

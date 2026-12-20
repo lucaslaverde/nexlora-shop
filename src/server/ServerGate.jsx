@@ -26,11 +26,14 @@ export default function ServerGate() {
       <p className="ai-err">⚠️ {server.error}</p>
       <div className="row">
         <button className="btn primary" onClick={server.reload}>Intentar de nuevo</button>
-        {server.mode === 'owner' && <button className="btn" onClick={() => { setOwnerWanted(false); location.reload(); }}>Volver a la demo</button>}
+        {server.mode === 'owner' && <button className="btn" onClick={() => { setOwnerWanted(false); location.href = location.pathname; }}>Ir a la tienda</button>}
       </div>
     </Frame>
   );
 }
+
+// Registro abierto solo si nx-config.js lo permite (en la tienda publicada está cerrado).
+const signupsOpen = () => { try { return window.NX_SIGNUPS !== false; } catch { return true; } };
 
 function Login() {
   const { server } = useStore();
@@ -45,6 +48,7 @@ function Login() {
         const { error } = await c.auth.signInWithPassword(f); if (error) throw error;
         server.reload();
       } else if (mode === 'crear') {
+        if (!signupsOpen()) throw new Error('El registro de cuentas nuevas está cerrado.');
         if (f.password.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
         const { data, error } = await c.auth.signUp({ ...f, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error;
         if (data.session) server.reload(); else setMsg('Te enviamos un correo para confirmar la cuenta. Ábrelo y luego entra aquí.');
@@ -66,9 +70,9 @@ function Login() {
       </form>
       <div className="gate-links">
         {mode !== 'entrar' && <button onClick={() => { setMode('entrar'); setMsg(''); }}>Ya tengo cuenta</button>}
-        {mode !== 'crear' && <button onClick={() => { setMode('crear'); setMsg(''); }}>Crear cuenta nueva</button>}
+        {mode !== 'crear' && signupsOpen() && <button onClick={() => { setMode('crear'); setMsg(''); }}>Crear cuenta nueva</button>}
         {mode !== 'olvido' && <button onClick={() => { setMode('olvido'); setMsg(''); }}>Olvidé mi contraseña</button>}
-        <button onClick={() => { setOwnerWanted(false); location.reload(); }}>Volver a la demo</button>
+        <button onClick={() => { setOwnerWanted(false); location.href = location.pathname; }}>Ir a la tienda</button>
       </div>
     </Frame>
   );
