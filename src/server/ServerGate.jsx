@@ -4,7 +4,9 @@ import { useStore, initialState } from '../store.jsx';
 import { sb, errText, setOwnerWanted } from './client.js';
 import { Sync } from './sync.js';
 import { setCurrentShopId } from '../stores/registry.js';
-import { loadTemplate } from '../stores/templates.js';
+import { popkidsState } from '../stores/popkids.js';
+import { novaState } from '../stores/nova.js';
+import { print3dState } from '../stores/print3d.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -14,7 +16,6 @@ function Frame({ children }) {
 
 export default function ServerGate() {
   const { server } = useStore();
-  if (server.status === 'loading' && server.mode === 'public' && document.getElementById('nx-pre')) return null; // se ve la página publicada mientras carga
   if (server.status === 'loading') return <Frame><p className="muted">Conectando con tu tienda…</p><div className="gate-spin" /></Frame>;
   if (server.status === 'login') return <Login />;
   if (server.status === 'setup') return <Setup />;
@@ -25,14 +26,11 @@ export default function ServerGate() {
       <p className="ai-err">⚠️ {server.error}</p>
       <div className="row">
         <button className="btn primary" onClick={server.reload}>Intentar de nuevo</button>
-        {server.mode === 'owner' && <button className="btn" onClick={() => { setOwnerWanted(false); location.href = location.pathname; }}>Ir a la tienda</button>}
+        {server.mode === 'owner' && <button className="btn" onClick={() => { setOwnerWanted(false); location.reload(); }}>Volver a la demo</button>}
       </div>
     </Frame>
   );
 }
-
-// Registro abierto solo si nx-config.js lo permite (en la tienda publicada está cerrado).
-const signupsOpen = () => { try { return window.NX_SIGNUPS !== false; } catch { return true; } };
 
 function Login() {
   const { server } = useStore();
@@ -47,7 +45,6 @@ function Login() {
         const { error } = await c.auth.signInWithPassword(f); if (error) throw error;
         server.reload();
       } else if (mode === 'crear') {
-        if (!signupsOpen()) throw new Error('El registro de cuentas nuevas está cerrado.');
         if (f.password.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
         const { data, error } = await c.auth.signUp({ ...f, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error;
         if (data.session) server.reload(); else setMsg('Te enviamos un correo para confirmar la cuenta. Ábrelo y luego entra aquí.');
@@ -69,9 +66,9 @@ function Login() {
       </form>
       <div className="gate-links">
         {mode !== 'entrar' && <button onClick={() => { setMode('entrar'); setMsg(''); }}>Ya tengo cuenta</button>}
-        {mode !== 'crear' && signupsOpen() && <button onClick={() => { setMode('crear'); setMsg(''); }}>Crear cuenta nueva</button>}
+        {mode !== 'crear' && <button onClick={() => { setMode('crear'); setMsg(''); }}>Crear cuenta nueva</button>}
         {mode !== 'olvido' && <button onClick={() => { setMode('olvido'); setMsg(''); }}>Olvidé mi contraseña</button>}
-        <button onClick={() => { setOwnerWanted(false); location.href = location.pathname; }}>Ir a la tienda</button>
+        <button onClick={() => { setOwnerWanted(false); location.reload(); }}>Volver a la demo</button>
       </div>
     </Frame>
   );
@@ -98,9 +95,9 @@ function Setup() {
       if (slug.length < 2) throw new Error('Escribe un nombre para la tienda.');
       let st;
       if (f.start === 'demo') { st = structuredClone(state); st.settings.storeName = f.name; }
-      else if (f.start === 'popkids') { st = (await loadTemplate('popkids')).popkidsState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'nova') { st = (await loadTemplate('nova')).novaState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'print3d') { st = (await loadTemplate('print3d')).print3dState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'popkids') { st = popkidsState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'nova') { st = novaState(initialState()); st.settings.storeName = f.name; }
+      else if (f.start === 'print3d') { st = print3dState(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });

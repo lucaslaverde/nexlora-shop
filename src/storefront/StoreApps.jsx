@@ -51,12 +51,10 @@ export function Reviews({ product }) {
 // ---------- Botón de WhatsApp ----------
 export function WhatsAppFab({ path }) {
   const { state } = useStore();
-  // Sale con el WhatsApp de Configuración aunque la app no esté «instalada»; solo se oculta si el dueño la apaga.
-  const cfg = state.apps?.whatsapp || {};
-  if (cfg.installed === false) return null;
-  if (/^\/(checkout)/.test(path)) return null;
-  const phone = String(cfg.phone || state.settings.checkout?.whatsapp || '').replace(/\D/g, '');
-  if (phone.length < 10 || phone === '573000000000') return null;
+  if (!on(state, 'whatsapp')) return null;
+  const cfg = state.apps.whatsapp;
+  const phone = String(cfg.phone ?? state.settings.checkout?.whatsapp ?? '').replace(/\D/g, '');
+  if (!phone) return null;
   const slug = path.startsWith('/producto/') ? path.split('/')[2] : null;
   const p = slug && state.products.find(x => x.slug === slug);
   const text = (cfg.text ?? 'Hola, quiero información sobre {{producto}}').replace('{{producto}}', p ? p.title : 'sus productos');

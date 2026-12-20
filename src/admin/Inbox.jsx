@@ -8,7 +8,7 @@ import { pushMessage, log, render, addTag, createTask } from '../crm/engine.js';
 import { think, assistantMode } from '../assistant/brain.js';
 import { Card, Badge, PageHead, Btn, Empty } from '../ui.jsx';
 import { replyChat } from '../ai/features.js';
-import { useAiStatus } from '../ai/claude.js';
+import { hasKey } from '../ai/claude.js';
 import { useAi, AiButton } from '../ai/AiBits.jsx';
 import { window24, inboxStats, responseTimes, fmtDuration } from '../crm/metrics.js';
 import { rfmMap, RFM_GROUPS, profile, fmtDoc } from '../crm/fields.js';
@@ -105,7 +105,6 @@ export default function Inbox({ id }) {
 }
 
 function Thread({ cv }) {
-  const aiSt = useAiStatus(); const aiOn = aiSt.server || aiSt.local;
   const { state, mutate } = useStore();
   const [text, setText] = useState('');
   const [mode, setMode] = useState('responder'); // responder | nota
@@ -195,7 +194,7 @@ function Thread({ cv }) {
             <textarea className="input" rows={2} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slash.length && text.length > 1 && slash[0]) { setText(render(slash[0].text, vars)); return; } send(); } }} placeholder={mode === 'nota' ? 'Nota para el equipo (el cliente no la ve)…' : 'Escribe… («/» para respuestas rápidas, Shift+Enter para otra línea)'} aria-label={mode === 'nota' ? 'Nota interna' : 'Respuesta'} />
             <div className="ib-send">
               <Btn icon={mode === 'nota' ? StickyNote : Send} variant="primary" onClick={() => send()}>{mode === 'nota' ? 'Guardar nota' : 'Enviar'}</Btn>
-              {mode === 'responder' && (aiOn ? <AiButton busy={ai.busy} onClick={async () => { const t = await ai.run(() => replyChat(state, cv)); if (t) edit((c, st) => pushMessage(st, c, 'sugerencia', t, { ai: true })); }}>Sugerir con IA</AiButton> : <Btn icon={Sparkles} onClick={suggest}>Sugerir</Btn>)}
+              {mode === 'responder' && (hasKey() ? <AiButton busy={ai.busy} onClick={async () => { const t = await ai.run(() => replyChat(state, cv)); if (t) edit((c, st) => pushMessage(st, c, 'sugerencia', t, { ai: true })); }}>Sugerir con IA</AiButton> : <Btn icon={Sparkles} onClick={suggest}>Sugerir</Btn>)}
             </div>
           </div>
         )}

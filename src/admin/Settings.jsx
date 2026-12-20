@@ -3,7 +3,6 @@ import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileT
 import ServerSettings from '../server/ServerSettings.jsx';
 import NotifySettings from './NotifySettings.jsx';
 import WompiSettings from './WompiSettings.jsx';
-import AboutPhotos from './AboutPhotos.jsx';
 import { BillingSettings } from './Invoices.jsx';
 import { IaSettings } from '../ai/IaSettings.jsx';
 import { DEPARTAMENTOS } from '../seed2.js';
@@ -50,7 +49,6 @@ export default function SettingsPage({ tab }) {
             <Field label="Zona horaria"><select className="input" value={S.timezone} onChange={e => set('timezone', e.target.value)}>{['America/Bogota', 'America/Mexico_City', 'America/New_York', 'Europe/Madrid', 'America/Argentina/Buenos_Aires'].map(c => <option key={c}>{c}</option>)}</select></Field>
           </div>
         </Card>
-        {S.print3d && <AboutPhotos />}
         <Card title="Datos de prueba"><div className="row between"><p className="muted">Vuelve a cargar los datos de prueba de {state.settings.storeName}. Borra todo lo que hayas cambiado en esta tienda.</p><Btn icon={RotateCcw} variant="danger" onClick={() => confirm('¿Restablecer todos los datos de prueba?') && reset()}>Restablecer</Btn></div></Card>
         <Card title="Medición (Meta y Google)">
           <p className="muted sm" style={{ marginTop: 0 }}>Pega los IDs y la tienda publicada empieza a medir visitas, productos agregados al carrito y compras. Tus propias visitas desde el panel no cuentan.</p>

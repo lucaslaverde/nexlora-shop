@@ -165,42 +165,6 @@ begin
   return null;
 end $$;
 
--- ---------- Seguridad: límite de intentos con códigos de descuento ----------
--- Sin esto, alguien podría probar miles de códigos hasta dar con uno. Se anotan solo los códigos que
--- NO existen, por visitante (huella de su conexión, nunca la IP en claro): 8 fallidos en 10 minutos
--- bloquean los códigos para esa conexión durante 10 minutos. Los códigos buenos nunca cuentan.
-create table if not exists public.code_tries (
-  shop_id uuid not null references public.shops(id) on delete cascade,
-  who text not null,
-  at timestamptz not null default now()
-);
-create index if not exists code_tries_idx on public.code_tries (shop_id, who, at desc);
-alter table public.code_tries enable row level security;
-revoke all on public.code_tries from public, anon, authenticated;
-
--- IP del visitante según la cabecera que pone Supabase (la primera de x-forwarded-for).
-create or replace function public.nx_client_ip() returns text language sql stable as $$
-  select coalesce(nullif(btrim(split_part(coalesce(nullif(current_setting('request.headers', true), '')::jsonb->>'x-forwarded-for', ''), ',', 1)), ''),
-                  nullif(coalesce(nullif(current_setting('request.headers', true), '')::jsonb->>'cf-connecting-ip', ''), ''), 'sin-ip') $$;
--- Huella de la conexión por tienda (no se puede volver a la IP sin conocerla).
-create or replace function public.nx_client_key(p_shop uuid) returns text language sql stable as $$
-  select md5(public.nx_client_ip() || ':' || coalesce(p_shop::text, '')) $$;
-create or replace function public.nx_code_wait_msg() returns text language sql immutable as $$
-  select 'Probaste muchos códigos seguidos. Espera unos minutos e intenta de nuevo.'::text $$;
-create or replace function public.nx_code_blocked(p_shop uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select count(*) >= 8 from public.code_tries where shop_id = p_shop and who = public.nx_client_key(p_shop) and at > now() - interval '10 minutes' $$;
--- Anota el intento si el código no existe. Devuelve true si lo anotó.
-create or replace function public.nx_code_try(p_shop uuid, p_code text, p_price jsonb) returns boolean
-language plpgsql volatile security definer set search_path = public as $$
-begin
-  if coalesce(btrim(p_code), '') = '' or coalesce(p_price->>'codeError', '') <> 'Código no válido' then return false; end if;
-  insert into public.code_tries (shop_id, who) values (p_shop, public.nx_client_key(p_shop));
-  if random() < 0.05 then delete from public.code_tries where at < now() - interval '1 day'; end if;
-  return true;
-end $$;
-revoke execute on function public.nx_code_blocked(uuid), public.nx_code_try(uuid, text, jsonb) from public, anon, authenticated;
-
 -- ---------- Alcance y monto de una regla: traducción de lineIn() y ruleAmount() ----------
 create or replace function public.nx_line_in(d jsonb, l jsonb) returns boolean
 language sql immutable as $$
@@ -357,21 +321,15 @@ begin
 end $$;
 
 -- ---------- Público: precio en vivo (para que el checkout muestre lo mismo que se cobrará) ----------
--- Volátil porque anota los códigos que no existen (límite de intentos por visitante, ver nx_code_try).
 create or replace function public.quote_cart(p_slug text, p_items jsonb, p_opts jsonb) returns jsonb
-language plpgsql volatile security definer set search_path = public as $$
-declare s public.shops; doc jsonb; lines jsonb; pr jsonb;
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; doc jsonb; lines jsonb;
 begin
   select * into s from public.shops where slug = lower(p_slug);
   if s.id is null then raise exception 'Tienda no encontrada'; end if;
   select data into doc from public.shop_admin where shop_id = s.id;
   lines := public.nx_lines(doc, p_items);
-  if coalesce(p_opts->>'code', '') <> '' and public.nx_code_blocked(s.id) then
-    return (public.nx_price(s.id, doc, lines, p_opts - 'code') - 'code' - 'tierLines') || jsonb_build_object('codeError', public.nx_code_wait_msg());
-  end if;
-  pr := public.nx_price(s.id, doc, lines, p_opts);
-  perform public.nx_code_try(s.id, p_opts->>'code', pr);
-  return pr - 'code' - 'tierLines';
+  return public.nx_price(s.id, doc, lines, p_opts) - 'code' - 'tierLines';
 end $$;
 
 -- Convierte [{productId, variantId, qty}] en líneas con el precio REAL del panel.
@@ -431,15 +389,10 @@ begin
   select count(*) into recent from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.created_at > now() - interval '1 minute';
   if recent >= 30 then raise exception 'La tienda está recibiendo muchos pedidos. Intenta en un minuto.'; end if;
 
-  if coalesce(p_opts->>'code', '') <> '' and public.nx_code_blocked(s.id) then raise exception '%', public.nx_code_wait_msg(); end if;
   select data into doc from public.shop_admin where shop_id = s.id for share;
   lines := public.nx_lines(doc, p_items);
   pr := public.nx_price(s.id, doc, lines, jsonb_build_object('code', p_opts->>'code', 'department', p_customer->>'department', 'method', p_opts->>'method', 'contact', contact));
-  if coalesce(p_opts->>'code', '') <> '' and pr->>'codeError' is not null then
-    -- Se devuelve (no se lanza) para que el intento quede anotado: lanzar desharía la anotación.
-    if public.nx_code_try(s.id, p_opts->>'code', pr) then return jsonb_build_object('error', pr->>'codeError'); end if;
-    raise exception '%', pr->>'codeError';
-  end if;
+  if coalesce(p_opts->>'code', '') <> '' and pr->>'codeError' is not null then raise exception '%', pr->>'codeError'; end if;
   if pay = 'contraentrega' and not (pr->'cod'->>'ok')::boolean then raise exception '%', pr->'cod'->>'why'; end if;
 
   -- Stock: se bloquea la fila y se descuenta (dos clientes no pueden comprar la última unidad).
@@ -642,8 +595,6 @@ begin
   select * into s from public.shops where slug = lower(p_slug);
   if s.id is null then raise exception 'Tienda no encontrada'; end if;
   if coalesce(p_data->>'website', '') <> '' then return jsonb_build_object('radicado', 'PQR-0', 'at', now()); end if; -- trampa para robots
-  -- Otra trampa: el formulario manda cuántos milisegundos estuvo abierto. Una persona tarda más de 3 segundos.
-  if coalesce(p_data->>'ms', '') ~ '^\d+$' and (p_data->>'ms')::bigint < 3000 then return jsonb_build_object('radicado', 'PQR-0', 'at', now()); end if;
   if v_kind not in ('peticion', 'queja', 'reclamo', 'garantia', 'retracto', 'reversion', 'datos', 'felicitacion') then raise exception 'Elige el tipo de solicitud'; end if;
   if length(btrim(coalesce(p_data->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;
   if coalesce(p_data->>'email', '') !~ '^\S+@\S+\.\S+$' and length(public.nx_phone(p_data->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido para responderte'; end if;
@@ -654,19 +605,13 @@ begin
   select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '10 minutes'
     and coalesce(nullif(lower(data->>'email'), ''), public.nx_phone(data->>'phone')) = v_key;
   if n >= 3 then raise exception 'Ya recibimos tus solicitudes. Espera unos minutos.'; end if;
-  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '1 day'
-    and coalesce(nullif(lower(data->>'email'), ''), public.nx_phone(data->>'phone')) = v_key;
-  if n >= 8 then raise exception 'Ya recibimos varias solicitudes tuyas hoy. Te responderemos por el medio que dejaste.'; end if;
-  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '10 minutes'
-    and data->>'iph' = public.nx_client_key(s.id) and public.nx_client_ip() <> 'sin-ip';
-  if n >= 5 then raise exception 'Ya recibimos varias solicitudes desde esta conexión. Espera unos minutos.'; end if;
   select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '1 hour';
   if n >= 60 then raise exception 'Intenta de nuevo en unos minutos'; end if;
   rad := 'PQR-' || to_char(now() at time zone 'America/Bogota', 'YYMMDD') || '-' || (select string_agg(substr(letters, 1 + floor(random() * length(letters))::int, 1), '') from generate_series(1, 4));
   insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
     jsonb_build_object('type', 'pqr', 'radicado', rad, 'kind', v_kind, 'name', left(btrim(p_data->>'name'), 80), 'email', left(lower(btrim(coalesce(p_data->>'email', ''))), 120),
       'phone', left(coalesce(p_data->>'phone', ''), 20), 'orderNumber', left(coalesce(p_data->>'orderNumber', ''), 12), 'message', left(btrim(p_data->>'message'), 2000),
-      'wants', left(coalesce(p_data->>'wants', ''), 40), 'consent', true, 'iph', public.nx_client_key(s.id), 'at', now()));
+      'wants', left(coalesce(p_data->>'wants', ''), 40), 'consent', true, 'at', now()));
   return jsonb_build_object('radicado', rad, 'at', now());
 end $$;
 
@@ -675,7 +620,7 @@ end $$;
 -- desde el navegador, ni siquiera el dueño (solo cambiarla o borrarla). La usan los disparadores.
 create table if not exists public.shop_secrets (
   shop_id uuid not null references public.shops(id) on delete cascade,
-  name text not null check (name in ('brevo_key', 'wompi_integrity', 'wompi_events', 'anthropic_key')),
+  name text not null check (name in ('brevo_key', 'wompi_integrity', 'wompi_events')),
   value text not null,
   updated_at timestamptz not null default now(),
   primary key (shop_id, name)
@@ -687,12 +632,11 @@ create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_va
 language plpgsql volatile security definer set search_path = public as $$
 begin
   if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
-  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events', 'anthropic_key') then raise exception 'Clave no válida'; end if;
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events') then raise exception 'Clave no válida'; end if;
   if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;
   if length(p_value) > 300 then raise exception 'Clave demasiado larga'; end if;
   if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;
   if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;
-  if p_name = 'anthropic_key' and btrim(p_value) !~ '^sk-ant-[A-Za-z0-9_-]+$' then raise exception 'La clave de Claude empieza por sk-ant-'; end if;
   insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))
     on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();
   return true;
@@ -891,7 +835,7 @@ end $$;
 -- La vuelta del cliente desde Wompi (?id=…) es solo informativa: ese id lo controla quien compra,
 -- y con su propia cuenta de Wompi podría inventar un pago «aprobado» con la referencia de su pedido.
 alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;
-alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events', 'anthropic_key'));
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events'));
 
 create table if not exists public.payments (
   shop_id uuid not null references public.shops(id) on delete cascade,
@@ -1090,86 +1034,5 @@ do $$ begin
     create extension if not exists pg_cron;
     perform cron.unschedule(jobid) from cron.job where jobname = 'nx-backup-diario';
     perform cron.schedule('nx-backup-diario', '15 8 * * *', 'select public.nx_backup(14)');
-  end if;
-end $$;
-
-
--- ---------- Seguridad: quién puede crear tiendas ----------
--- 1) Lo principal se hace en Supabase: Authentication → Sign In / Providers → desactivar
---    «Allow new users to sign up». Así nadie nuevo puede crear una cuenta.
--- 2) Además, aquí: cada cuenta puede tener máximo 5 tiendas, la dirección (slug) debe ser válida y,
---    si pones correos en nx_allowed_owners, solo esas cuentas pueden crear tiendas. Ejemplo:
---      insert into public.nx_allowed_owners (email) values ('tu-correo@ejemplo.com');
-create table if not exists public.nx_allowed_owners (email text primary key);
-alter table public.nx_allowed_owners enable row level security;
-revoke all on public.nx_allowed_owners from public, anon, authenticated;
-
-create or replace function public.nx_shop_guard() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare n int; em text;
-begin
-  new.slug := lower(btrim(new.slug));
-  if new.slug !~ '^[a-z0-9][a-z0-9-]{2,39}$' then raise exception 'La dirección de la tienda debe tener de 3 a 40 letras, números o guiones'; end if;
-  if new.slug in ('admin', 'panel', 'api', 'www', 'tienda', 'demo', 'soporte', 'nexlora', 'login', 'pago', 'pagos', 'wompi') then raise exception 'Esa dirección está reservada. Elige otra.'; end if;
-  if tg_op = 'INSERT' then
-    select count(*) into n from public.shops where owner_id = new.owner_id;
-    if n >= 5 then raise exception 'Llegaste al máximo de tiendas por cuenta'; end if;
-    if exists (select 1 from public.nx_allowed_owners) then
-      select lower(email) into em from auth.users where id = new.owner_id;
-      if em is null or not exists (select 1 from public.nx_allowed_owners a where lower(a.email) = em) then
-        raise exception 'Esta cuenta no tiene permiso para crear tiendas';
-      end if;
-    end if;
-  elsif new.owner_id is distinct from old.owner_id then
-    raise exception 'El dueño de la tienda no se puede cambiar desde aquí';
-  end if;
-  return new;
-end $$;
-drop trigger if exists nx_shop_guard on public.shops;
-create trigger nx_shop_guard before insert or update on public.shops for each row execute function public.nx_shop_guard();
-revoke execute on function public.nx_shop_guard() from public, anon, authenticated;
-
-
--- ---------- IA del panel (Claude) desde el servidor ----------
--- La clave de Claude se guarda en shop_secrets ('anthropic_key') y SOLO la lee la Edge Function «ia»
--- (con la llave de servicio). El navegador del dueño nunca la vuelve a ver. Cada uso se anota aquí y
--- tiene un tope (30 por hora y 200 por día por tienda) para que una sesión robada no gaste sin límite.
-create table if not exists public.ai_usage (
-  id bigint generated always as identity primary key,
-  shop_id uuid not null references public.shops(id) on delete cascade,
-  user_id uuid,
-  at timestamptz not null default now()
-);
-create index if not exists ai_usage_shop_at on public.ai_usage (shop_id, at desc);
-alter table public.ai_usage enable row level security;
-revoke all on public.ai_usage from public, anon, authenticated;
-
--- La llama la Edge Function con la sesión del dueño: comprueba que es el dueño, que hay clave y que no pasó el tope.
-create or replace function public.ai_begin(p_shop uuid) returns jsonb
-language plpgsql volatile security definer set search_path = public as $$
-declare h int; d int;
-begin
-  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
-  if not exists (select 1 from public.shop_secrets where shop_id = p_shop and name = 'anthropic_key') then
-    return jsonb_build_object('ok', false, 'why', 'sin_clave');
-  end if;
-  select count(*) filter (where at > now() - interval '1 hour'), count(*) into h, d from public.ai_usage where shop_id = p_shop and at > now() - interval '1 day';
-  if h >= 30 then return jsonb_build_object('ok', false, 'why', 'tope_hora'); end if;
-  if d >= 200 then return jsonb_build_object('ok', false, 'why', 'tope_dia'); end if;
-  insert into public.ai_usage (shop_id, user_id) values (p_shop, auth.uid());
-  delete from public.ai_usage where at < now() - interval '30 days' and random() < 0.05;
-  return jsonb_build_object('ok', true, 'left', 30 - h - 1);
-end $$;
-revoke execute on function public.ai_begin(uuid) from public, anon;
-grant execute on function public.ai_begin(uuid) to authenticated;
-
--- Solo para la Edge Function (llave de servicio): devuelve la clave de Claude de la tienda.
-create or replace function public.ai_key(p_shop uuid) returns text
-language sql stable security definer set search_path = public as $$
-  select value from public.shop_secrets where shop_id = p_shop and name = 'anthropic_key' $$;
-revoke execute on function public.ai_key(uuid) from public, anon, authenticated;
-do $$ begin
-  if exists (select 1 from pg_roles where rolname = 'service_role') then
-    grant execute on function public.ai_key(uuid) to service_role;
   end if;
 end $$;

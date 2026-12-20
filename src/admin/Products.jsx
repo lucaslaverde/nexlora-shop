@@ -9,7 +9,7 @@ import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
 import { Toggle } from '../ui.jsx';
 import IndexFilters, { opt } from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
-import ProductMedia, { isDesignerPhoto } from './ProductMedia.jsx';
+import ProductMedia from './ProductMedia.jsx';
 import ProductMeta from './ProductMeta.jsx';
 import { Columns3 } from 'lucide-react';
 import { metaDefs, metaText, activeOffer } from '../commerce/metafields.js';
@@ -166,7 +166,7 @@ function ProductList() {
                   <React.Fragment key={p.id}>
                     <tr onClick={() => (location.hash = '#/productos/' + p.id)} className={sel.includes(p.id) ? 'sel' : ''}>
                       <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.includes(p.id)} onChange={e => setSel(e.target.checked ? [...sel, p.id] : sel.filter(x => x !== p.id))} /></td>
-                      <td><div className="prod"><img src={p.image} alt="" loading="lazy" /><div><b>{p.title}</b>{isDesignerPhoto(p.image) && <span className="badge-ref" title="Usa la foto del diseñador: sube una tuya">Foto de referencia</span>}<div className="muted sm">{p.sku}{hasVariants(p) && <> · <button className="var-toggle" onClick={e => { e.stopPropagation(); setOpen(isOpen ? open.filter(x => x !== p.id) : [...open, p.id]); }}>{isOpen ? '▾' : '▸'} {p.variants.length} variantes</button></>}</div></div></div></td>
+                      <td><div className="prod"><img src={p.image} alt="" loading="lazy" /><div><b>{p.title}</b><div className="muted sm">{p.sku}{hasVariants(p) && <> · <button className="var-toggle" onClick={e => { e.stopPropagation(); setOpen(isOpen ? open.filter(x => x !== p.id) : [...open, p.id]); }}>{isOpen ? '▾' : '▸'} {p.variants.length} variantes</button></>}</div></div></div></td>
                       {shownCols.map(c => <td key={c.key} className={(c.r ? 'r ' : '') + (c.cls || '')}>{c.td(p)}</td>)}
                     </tr>
                     {isOpen && p.variants.map(v => (

@@ -1,7 +1,6 @@
 // Avisos al celular del dueño con ntfy (app gratis, sin cuenta): cada pedido o cotización
 // que entra por la tienda publicada llega como notificación, aunque el panel esté cerrado.
 // El servidor (trigger nx_notify en Supabase) envía el aviso; aquí solo se elige el tema.
-import { orderMailPreview, sampleOrder } from '../commerce/mailPreview.js';
 import React, { useState, useEffect } from 'react';
 import { Bell, Copy, Send, Mail, KeyRound } from 'lucide-react';
 import { rpc, errText } from '../server/client.js';
@@ -119,9 +118,6 @@ function MailSettings() {
           </div>
         </>}
         {msg && <p className="muted sm">{msg}</p>}
-        <details className="mail-preview"><summary>Ver cómo llega el correo «Recibimos tu pedido» (ejemplo, no se envía)</summary>
-          <iframe title="Vista previa del correo" sandbox="" srcDoc={orderMailPreview(state.settings, sampleOrder(state))} style={{ width: '100%', height: 520, border: '1px solid var(--line, #e5e5ea)', borderRadius: 12, background: '#fff', marginTop: 8 }} />
-        </details>
       </>}
     </Card>
   );

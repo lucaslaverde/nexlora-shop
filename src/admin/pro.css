@@ -413,8 +413,3 @@ label.check { margin: 6px 0; }
 .seo-prev { display: grid; gap: 2px; padding: 12px; border-radius: 10px; background: rgba(0,0,0,.03); margin-bottom: 10px; font-family: Arial, sans-serif; }
 .seo-prev .seo-url { font-size: 12px; color: #4d5156; } .seo-prev b { color: #1a0dab; font-weight: 400; font-size: 18px; } .seo-prev span:last-child { font-size: 13px; color: #4d5156; }
 @media (max-width: 1100px) { .blog-grid, .blog-edit.dividido { grid-template-columns: 1fr; } }
-.pm-ref { left: auto; right: 8px; background: rgba(180,83,9,.85); }
-.pm-designer { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: #fff7ed; color: #7c2d12; font-size: 13.5px; line-height: 1.5; display: grid; gap: 8px; }
-.badge-ref { margin-left: 8px; font-size: 11px; font-weight: 600; color: #b45309; background: #fff7ed; border-radius: 20px; padding: 1px 8px; white-space: nowrap; }
-.mail-preview summary { cursor: pointer; font-weight: 600; margin-top: 10px; }
-.pm-del { position: absolute; right: 6px; top: 6px; border: 0; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }

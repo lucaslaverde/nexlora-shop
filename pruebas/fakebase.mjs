@@ -8,11 +8,11 @@ import { randomUUID } from 'node:crypto';
 const ROOT = process.argv[2]; const PORT = +(process.argv[3] || 54321);
 const db = new PGlite();
 await db.exec(`
-  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create role anon nologin; create role authenticated nologin;
   create schema auth; create table auth.users (id uuid primary key, email text unique, password text);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
-  grant usage on schema public to anon, authenticated, service_role;
+  grant usage on schema public to anon, authenticated;
 `);
 await db.exec(readFileSync(ROOT + '/supabase/schema.sql', 'utf8'));
 
@@ -24,11 +24,9 @@ const userObj = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', e
 
 let queue = Promise.resolve();
 const serial = fn => (queue = queue.then(fn, fn));
-// Llave de servicio de prueba (como SUPABASE_SERVICE_ROLE_KEY): las funciones del servidor la usan.
-const SERVICE_KEY = process.env.FAKE_SERVICE_KEY || 'fake-service-key';
-async function asRole(sub, fn, svc = false) {
+async function asRole(sub, fn) {
   return serial(async () => {
-    await db.exec(`begin; select set_config('request.jwt.claim.sub', '${svc ? '' : sub || ''}', true); set local role ${svc ? 'service_role' : sub ? 'authenticated' : 'anon'};`);
+    await db.exec(`begin; select set_config('request.jwt.claim.sub', '${sub || ''}', true); set local role ${sub ? 'authenticated' : 'anon'};`);
     try { const r = await fn(); await db.exec('commit'); return r; } catch (e) { await db.exec('rollback'); throw e; }
   });
 }
@@ -78,12 +76,12 @@ async function rest(method, table, params, body, sub, headers) {
   });
 }
 
-async function rpcCall(fn, body, sub, svc = false) {
+async function rpcCall(fn, body, sub) {
   const { rows: defs } = await db.query(`select p.proargnames from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn]);
   if (!defs.length) throw Object.assign(new Error(`Could not find the function public.${fn} in the schema cache`), { status: 404 });
   const names = defs[0].proargnames || [];
   const args = names.map(n => { const v = body[n]; return v !== null && typeof v === 'object' ? JSON.stringify(v) : v ?? null; });
-  return asRole(sub, async () => (await db.query(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`, args)).rows[0].r, svc);
+  return asRole(sub, async () => (await db.query(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`, args)).rows[0].r);
 }
 
 const send = (res, status, data, extra = {}) => {
@@ -94,7 +92,7 @@ export const stats = { rpc: {}, rest: 0 };
 createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204);
   const url = new URL(req.url, 'http://x'); let raw = ''; for await (const ch of req) raw += ch;
-  let body = {}; try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
+  const body = raw ? JSON.parse(raw) : {};
   const sub = claims((req.headers.authorization || '').replace(/^Bearer /, ''))?.sub || null;
   try {
     // ---- auth ----
@@ -114,15 +112,7 @@ createServer(async (req, res) => {
     if (url.pathname === '/auth/v1/logout') return send(res, 204);
     // ---- rpc ----
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
-    if (m) { stats.rpc[m[1]] = (stats.rpc[m[1]] || 0) + 1; return send(res, 200, await rpcCall(m[1], body, sub, req.headers.apikey === SERVICE_KEY)); }
-    // ---- Edge Functions: se pasan a la función local (FN_IA=http://127.0.0.1:8000, etc.) ----
-    const fnm = url.pathname.match(/^\/functions\/v1\/(\w+)$/);
-    if (fnm) {
-      const target = process.env['FN_' + fnm[1].toUpperCase()];
-      if (!target) return send(res, 404, { message: 'función no disponible en la prueba' });
-      const r = await fetch(target, { method: req.method, headers: { 'content-type': req.headers['content-type'] || 'application/json', authorization: req.headers.authorization || '' }, body: req.method === 'GET' ? undefined : raw });
-      return send(res, r.status, await r.json().catch(() => ({})));
-    }
+    if (m) { stats.rpc[m[1]] = (stats.rpc[m[1]] || 0) + 1; return send(res, 200, await rpcCall(m[1], body, sub)); }
     // ---- tablas ----
     const t = url.pathname.match(/^\/rest\/v1\/(\w+)$/);
     if (t) {

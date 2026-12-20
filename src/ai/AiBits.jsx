@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Sparkles, Loader2 } from 'lucide-react';
-import { useAiStatus } from './claude.js';
+import { hasKey } from './claude.js';
 
 // Ejecuta una tarea de IA con estado de carga y error legible.
 export function useAi() {
@@ -18,8 +18,7 @@ export function AiButton({ busy, children, ...p }) {
 }
 
 export function AiGate({ children, compact }) {
-  const ai = useAiStatus();
-  if (ai.server || ai.local) return children;
+  if (hasKey()) return children;
   return (
     <div className={'ai-gate' + (compact ? ' compact' : '')}>
       <Sparkles size={16} />

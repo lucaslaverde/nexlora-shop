@@ -3,7 +3,6 @@ import { FormBody } from '../storefront/FormView.jsx';
 import { Quote3D } from '../storefront/Quote3D.jsx';
 import { useStore, money } from '../store.jsx';
 import { CodeFrame, scanCode } from '../community/code.jsx';
-import { contactInfo } from '../commerce/storeFixes.js';
 import { productTier, liveTierDiscounts, priceRange, totalStock, hasVariants } from '../commerce/pricing.js';
 import { GamePlayer } from '../games/GameHost.jsx';
 import { inCollection } from '../commerce/collections.js';
@@ -82,11 +81,11 @@ function Announcement({ s }) {
   const { state } = useStore();
   const { editing } = useContext(EditCtx);
   const shop = useContext(ShopCtx);
-  // Misma cuenta que el carrito y el cobro: subtotal después de descuentos (incluido el código del checkout).
-  const fs = shop.freeShip;
+  const free = state.settings.shipping?.freeFrom;
+  const sub = (shop.lines || []).reduce((a, l) => a + l.p.price * l.qty, 0);
   // Cuando el carrito ya califica para envío gratis, la barra lo celebra (como en Devier).
-  if (!editing && s.dynamic !== false && fs?.qualifies) return <div className="sf-announce on" role="status"><span>{s.freeText || '¡Felicidades! Tu pedido califica para envío gratis 🚚'}</span></div>;
-  if (!editing && s.dynamic !== false && fs && fs.base > 0) return <div className="sf-announce" role="status"><span>Te faltan {money(fs.missing, state.settings)} para el envío gratis</span></div>;
+  if (!editing && s.dynamic !== false && free && sub >= free) return <div className="sf-announce on"><span>{s.freeText || '¡Felicidades! Tu pedido califica para envío gratis 🚚'}</span></div>;
+  if (!editing && s.dynamic !== false && free && sub > 0) return <div className="sf-announce"><span>Te faltan {money(free - sub, state.settings)} para el envío gratis</span></div>;
   return <div className="sf-announce"><T k="text" /></div>;
 }
 
@@ -156,9 +155,6 @@ function Hero({ s }) {
   );
 }
 
-// Plural en español: color → colores, talla → tallas, presentación → presentaciones, tamaño → tamaños.
-const plural = w => (/[aeiouáéíóú]$/.test(w) ? w + 's' : /s$/.test(w) ? w : w.replace(/([áéíóú])(\w*)$/, (_, v, r) => 'aeiou'['áéíóú'.indexOf(v)] + r) + 'es');
-
 export function ProductCard({ p }) {
   const { state } = useStore();
   const shop = useContext(ShopCtx);
@@ -197,8 +193,8 @@ export function ProductCard({ p }) {
         <div className="sf-price">{from}{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>
       )}
       {cname && colors.length > 0 && <div className="sf-card-sw" role="group" aria-label="Colores">{colors.slice(0, 7).map(c => <button key={c} className={(c === (color || colors[0]) ? 'on' : '') + (colorOut(c) ? ' out' : '')} onMouseEnter={() => setColor(c)} onClick={() => setColor(c)} title={c} aria-label={c}><img src={sized(swatchImage(p, c), 120)} alt="" loading="lazy" /></button>)}{colors.length > 7 && <a href={href}>+{colors.length - 7}</a>}</div>}
-      {hasVariants(p) && !cname && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : plural(o.name.toLowerCase())}`).join(' · ')}</div>}
-      {stock > 0 && stock < 10 && !state.settings.print3d && <div className="sf-stock-hint">¡Quedan {stock}!</div>}
+      {hasVariants(p) && !cname && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : o.name.toLowerCase().replace(/([aeiouáéíóú])$/, "$1s").replace(/([^aeiouáéíóús])$/, "$1es").replace(/ñoes$/, "ños")}`).join(' · ')}</div>}
+      {stock > 0 && stock < 10 && <div className="sf-stock-hint">¡Quedan {stock}!</div>}
       {hasVariants(p)
         ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? 'Agotado' : 'Elegir opciones'}</a>
         : <button className="sf-btn sm" disabled={stock <= 0} onClick={() => shop.add(p)}>{stock <= 0 ? 'Agotado' : 'Agregar'}</button>}
@@ -365,13 +361,6 @@ export function legalVars(S) {
   const parts = [L.name, L.doc && `${L.docType || 'CC'} ${L.doc}`, place && place + ', Colombia', L.email, wa && 'WhatsApp +' + wa];
   return { responsable: L.name ? parts.filter(Boolean).join(' · ') : '', correo: L.email || '', whatsapp: wa ? '+' + wa : '' };
 }
-// En los textos legales el punto del responsable nunca desaparece: si faltan los datos en
-// Configuración → Políticas, se nombra la tienda y el canal para escribirle (el panel avisa que faltan).
-export function legalTextVars(S) {
-  const v = legalVars(S);
-  if (!v.responsable) v.responsable = `${S.storeName}. Puedes contactarnos por la página «PQR» de esta tienda`;
-  return v;
-}
 // Una línea con una variable vacía no se muestra (nunca «[número]» a la vista del cliente).
 export const fillVars = (text, vars) => String(text || '').split('\n')
   .filter(line => [...line.matchAll(/\{\{(\w+)\}\}/g)].every(m => vars[m[1]]))
@@ -383,7 +372,7 @@ function RichText({ s }) {
   return (
     <div className={'sf-wrap sf-narrow ' + (s.align === 'centro' ? 'center' : '')}>
       <T k="title" as="h2" className="sf-h2" />
-      {editing || !/\{\{\w+\}\}/.test(s.text || '') ? <T k="text" as="p" className="sf-lead sf-rich" /> : <p className="sf-lead sf-rich">{fillVars(s.text, legalTextVars(state.settings))}</p>}
+      {editing || !/\{\{\w+\}\}/.test(s.text || '') ? <T k="text" as="p" className="sf-lead sf-rich" /> : <p className="sf-lead sf-rich">{fillVars(s.text, legalVars(state.settings))}</p>}
     </div>
   );
 }
@@ -421,21 +410,8 @@ function footerLink(state, item) {
   if (col) return [item, '#/tienda/coleccion/' + col.id];
   if (k === 'mis pedidos' || k === 'rastrear pedido') return [item, '#/tienda/cuenta'];
   if (k === 'pqr' || k.startsWith('peticiones') || k.startsWith('quejas')) return [item, '#/tienda/pqr'];
-  // Contacto: la página con WhatsApp y correo de Configuración; sin ninguno de los dos, el enlace no se muestra.
-  if (k === 'contacto' || k === 'contactanos') return [item, contactInfo(state.settings, state.apps).any ? '#/tienda/contacto' : HIDE];
-  if ((k === 'quienes somos' || k === 'nosotros' || k === 'sobre nosotros') && state.settings.print3d) return [item, '#/tienda/nosotros'];
+  if (k === 'contacto') { const wa = String(state.apps?.whatsapp?.phone ?? state.settings.checkout?.whatsapp ?? '').replace(/\D/g, ''); return [item, wa ? 'https://wa.me/' + wa : '#/tienda']; }
   return [item, null];
-}
-const HIDE = 'hide';
-const footLinks = (state, links) => (links || '').split(',').map(x => x.trim()).filter(Boolean).map(x => footerLink(state, x)).filter(([, h]) => h !== HIDE)
-  .map(([label, href], j) => (href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>));
-
-// WhatsApp y correo de la tienda en el pie (de Configuración); sin datos, no se muestra nada.
-function FootContact() {
-  const { state } = useStore();
-  const c = contactInfo(state.settings, state.apps);
-  if (!c.any) return null;
-  return <p className="sf-muted sf-foot-contact">{c.wa && <a href={`https://wa.me/${c.wa}`} target="_blank" rel="noopener noreferrer">WhatsApp +{c.wa}</a>}{c.wa && c.email && ' · '}{c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}</p>;
 }
 
 function Footer({ s }) {
@@ -444,12 +420,12 @@ function Footer({ s }) {
   if (s.layout === 'prestige') return (
     <footer className="sf-footer pz-footer">
       <div className="sf-wrap pz-footer-in">
-        <div><h2 className="sf-foot-h">{s.newsletterTitle || 'Suscríbete a nuestro boletín'}</h2>
+        <div><h4>{s.newsletterTitle || 'Suscríbete a nuestro boletín'}</h4>
           {sent ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : <form className="pz-foot-news" onSubmit={e => { e.preventDefault(); setSent(true); }}><input type="email" required placeholder="Correo electrónico" aria-label="Correo electrónico" /><button className="sf-btn">Suscribirse</button></form>}</div>
         {(s.columns || []).map((c, i) => (
-          <div key={i}><T path={['columns', i, 'title']} as="h2" className="sf-foot-h" /><p className="pz-foot-links">{footLinks(state, c.links)}</p></div>
+          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="pz-foot-links">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).map((x, j) => { const [label, href] = footerLink(state, x); return href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>; })}</p></div>
         ))}
-        {s.help ? <div><h2 className="sf-foot-h">{s.helpTitle || '¿Necesitas ayuda?'}</h2><p className="pz-foot-links pz-pre">{s.help}</p></div> : contactInfo(state.settings, state.apps).any && <div><h2 className="sf-foot-h">{s.helpTitle || '¿Necesitas ayuda?'}</h2><FootContact /></div>}
+        {s.help && <div><h4>{s.helpTitle || '¿Necesitas ayuda?'}</h4><p className="pz-foot-links pz-pre">{s.help}</p></div>}
       </div>
       <div className="sf-wrap pz-foot-bot">
         {s.instagram && <a href={s.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg></a>}
@@ -460,9 +436,9 @@ function Footer({ s }) {
   return (
     <footer className="sf-footer">
       <div className="sf-wrap sf-footer-in">
-        <div><b className="sf-logo">{state.settings.logoImage && <img className="sf-logo-img" src={state.settings.logoImage} alt="" />}{state.settings.storeName}</b><T k="text" as="p" className="sf-muted" /><FootContact /></div>
+        <div><b className="sf-logo">{state.settings.logoImage && <img className="sf-logo-img" src={state.settings.logoImage} alt="" />}{state.settings.storeName}</b><T k="text" as="p" className="sf-muted" /></div>
         {(s.columns || []).map((c, i) => (
-          <div key={i}><T path={['columns', i, 'title']} as="h2" className="sf-foot-h" /><p className="sf-muted sf-foot-links">{footLinks(state, c.links)}</p></div>
+          <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="sf-muted sf-foot-links">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).map((x, j) => { const [label, href] = footerLink(state, x); return href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>; })}</p></div>
         ))}
       </div>
       <div className="sf-wrap sf-copy">© {new Date().getFullYear()} {state.settings.storeName}

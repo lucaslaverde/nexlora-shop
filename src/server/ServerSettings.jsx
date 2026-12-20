@@ -39,7 +39,7 @@ export default function ServerSettings() {
             <p className="muted sm">Los pedidos, juegos y reseñas de ese enlace llegan aquí solos (se revisa cada 15 segundos).</p>
             <div className="row">
               <Btn icon={LogOut} onClick={async () => { await (await sb()).auth.signOut(); location.reload(); }}>Cerrar sesión</Btn>
-              <Btn onClick={() => { setOwnerWanted(false); location.href = location.pathname + '?demo'; }}>Usar el modo demo en este navegador</Btn>
+              <Btn onClick={() => { setOwnerWanted(false); location.reload(); }}>Usar el modo demo en este navegador</Btn>
             </div>
           </>
         ) : (

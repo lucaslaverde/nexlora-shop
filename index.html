@@ -2,11 +2,9 @@
 <html lang="es" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <!-- Carpeta de la app: así las fichas con dirección normal (/producto/…) encuentran los archivos. -->
-    <base href="%NX_BASE%" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Seguridad: qué puede cargar la página (la política completa la pone vite.config.js al publicar). -->
-    <meta http-equiv="Content-Security-Policy" content="%NX_CSP%" />
+    <!-- Seguridad básica: sin plugins (object/embed), sin cambiar la base de los enlaces, formularios solo a este sitio y todo por HTTPS. -->
+    <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>Nexlora Shop</title>
     <link rel="icon" type="image/svg+xml" href="brand/nexlora-shop-icon.svg" />
@@ -14,11 +12,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#1b1640" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Solo Inter de entrada; las demás fuentes del tema se cargan cuando un tema las usa. -->
-    <link id="nx-font" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" /></noscript>
-    <style>.nx-static{max-width:760px;margin:40px auto;padding:0 18px;font:16px/1.55 system-ui,sans-serif;color:#222}.nx-static img{max-width:100%;height:auto;border-radius:12px}</style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;700&family=Space+Grotesk:wght@500;700&family=DM+Serif+Display&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="root"></div>

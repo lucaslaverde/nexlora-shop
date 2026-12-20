@@ -19,24 +19,15 @@ export function getConfig() {
 export function saveConfig(c) {
   try { if (c) localStorage.setItem('nx-server', JSON.stringify(c)); else localStorage.removeItem('nx-server'); } catch { /* */ }
 }
-// Tienda que abre la dirección principal (sin ?tienda=): la define nx-config.js (NX_DEFAULT_STORE).
-// Así quien entra a la página ve la tienda y nunca el panel ni la demo.
-export const defaultSlug = () => { try { return String(window.NX_DEFAULT_STORE || '').toLowerCase(); } catch { return ''; } };
+export const publicSlug = () => (params.get('tienda') || '').toLowerCase();
 export const ownerWanted = () => { try { return localStorage.getItem('nx-owner') === '1'; } catch { return false; } };
 export const setOwnerWanted = v => { try { localStorage.setItem('nx-owner', v ? '1' : '0'); } catch { /* */ } };
-// ?panel abre el inicio de sesión del dueño (se recuerda en este navegador); ?demo, la demo.
-const wantsPanel = params.has('panel') || params.has('admin');
-const wantsDemo = params.has('demo');
-if (wantsPanel) setOwnerWanted(true);
-export const publicSlug = () => (params.get('tienda') || (!wantsPanel && !wantsDemo && !ownerWanted() ? defaultSlug() : '')).toLowerCase();
 
 export function initialMode() {
   const c = getConfig();
   if (!c) return 'demo';
-  if (params.get('tienda')) return 'public';
-  if (wantsPanel || ownerWanted()) return 'owner';
-  if (wantsDemo) return 'demo';
-  return defaultSlug() ? 'public' : 'demo';
+  if (publicSlug()) return 'public';
+  return ownerWanted() ? 'owner' : 'demo';
 }
 
 let client = null;
@@ -62,8 +53,6 @@ export function errText(e) {
 
 // Llamada a una función pública (RPC) que devuelve el error con texto claro.
 export async function rpc(name, args) {
-  // Tienda pública: llamada directa (sin descargar la librería de Supabase), así la tienda abre más rápido.
-  if (initialMode() === 'public') return rpcFetch(name, args);
   const c = await sb();
   const { data, error } = await c.rpc(name, args);
   if (error) throw new Error(errText(error));
@@ -75,18 +64,5 @@ export function publicLink(slug) {
   const base = location.origin + location.pathname;
   const inConfigFile = (() => { try { return !!window.NX_SERVER?.url && window.NX_SERVER.url === getConfig()?.url; } catch { return false; } })();
   const ref = c?.url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] || c?.url;
-  if (inConfigFile && slug === defaultSlug()) return base;
   return `${base}?tienda=${slug}${inConfigFile ? '' : `&srv=${encodeURIComponent(ref)}&k=${encodeURIComponent(c?.key || '')}`}#/tienda`;
-}
-
-async function rpcFetch(name, args) {
-  const c = getConfig();
-  let r;
-  try {
-    r = await fetch(`${c.url.replace(/\/$/, '')}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: c.key, 'Content-Type': 'application/json', ...(c.key.startsWith('eyJ') ? { Authorization: 'Bearer ' + c.key } : {}) }, body: JSON.stringify(args || {}) });
-  } catch (e) { throw new Error(errText(e)); }
-  const text = await r.text();
-  let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!r.ok) throw new Error(errText({ message: data?.message || data?.error || ('Error ' + r.status) }));
-  return data;
 }
