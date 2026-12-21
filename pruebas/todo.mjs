@@ -1,0 +1,38 @@
+// Corre todas las pruebas a la vez (cada una en su proceso y las de servidor en su propio puerto).
+// Requiere npx vite preview --port 4317. Uso: node pruebas/todo.mjs [nombres separados por coma]
+import { spawn, execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '');
+const TMP = tmpdir().replace(/\\/g, '/');
+const T = f => ROOT + '/pruebas/' + f;
+const viejo = TMP + '/nx-esquema-viejo.sql';
+writeFileSync(viejo, execFileSync('git', ['show', 'origin/main:supabase/schema.sql'], { cwd: ROOT, maxBuffer: 1e8 }));
+
+const ALL = {
+  logica: [['logica.mjs']], compra: [['compra.mjs']], panel: [['panel.mjs']], popkids: [['popkids.mjs', TMP]],
+  drop: [['e2e-drop.mjs', 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]],
+  migracion: [['migtest.mjs', ROOT, viejo]], servidor: [['e2e5.mjs'], 54321], pago: [['e2ewompi.mjs'], 54331], auditor: [['auditar.mjs', TMP + '/nx-auditoria.json']],
+};
+const want = process.argv[2]?.split(',') || Object.keys(ALL);
+const node = (args, env) => spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env } });
+const t0 = Date.now();
+const run = async name => {
+  const [[file, ...args], port] = ALL[name];
+  let fake;
+  if (port) { fake = node([T('fakebase.mjs'), ROOT, String(port)]); await new Promise(r => setTimeout(r, 6000)); }
+  const p = node([T(file), ...args], port ? { PUERTO: String(port) } : {});
+  let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
+  const limit = setTimeout(() => p.kill(), 110000);
+  const code = await new Promise(r => p.on('close', r)); clearTimeout(limit); fake?.kill();
+  const fails = out.split('\n').filter(l => /FAIL|✗|se cortó|Error:/.test(l)).slice(0, 8);
+  console.log(`${code === 0 ? 'BIEN' : 'MAL '} ${name.padEnd(10)} ${String((out.match(/^ *(OK|✓|ok)\b/gm) || []).length).padStart(3)} comprobaciones · ${Math.round((Date.now() - t0) / 1000)} s`);
+  if (code !== 0) console.log(fails.length ? fails.map(l => '     ' + l.slice(0, 200)).join('\n') : out.slice(-600));
+  if (name === 'auditor') console.log(out);
+  return code === 0;
+};
+// Dos oleadas: el auditor usa muchos hilos y, a la vez que las demás, las hacía fallar por lentitud.
+const res = [...await Promise.all(want.filter(x => x !== 'auditor').map(run)), ...(want.includes('auditor') ? [await run('auditor')] : [])];
+console.log(`\n${res.filter(Boolean).length} de ${res.length} suites bien · ${Math.round((Date.now() - t0) / 1000)} s`);
+process.exit(res.every(Boolean) ? 0 : 1);

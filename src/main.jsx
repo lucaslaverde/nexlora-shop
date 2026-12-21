@@ -2,7 +2,15 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { StoreProvider } from './store.jsx';
 import App from './App.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
+import { initialMode } from './server/client.js';
+import { currentStore } from './stores/registry.js';
+import { loadTemplate } from './stores/templates.js';
 import { startLiquid } from './liquid.js';
+// Mismo orden de siempre: primero los estilos de los componentes, luego los generales.
+import './sections/prestige.css';
+import './admin/discounts.css';
+import './admin/dropship.css';
 import './styles.css';
 import './storefront/storefront.css';
 import './storefront/phase3.css';
@@ -17,6 +25,6 @@ import './storefront/theme.css';
 
 startLiquid();
 
-createRoot(document.getElementById('root')).render(
-  <StoreProvider><App /></StoreProvider>
-);
+const root = createRoot(document.getElementById('root'));
+const start = () => root.render(<ErrorBoundary><StoreProvider><App /></StoreProvider></ErrorBoundary>);
+if (initialMode() === 'demo') loadTemplate(currentStore().template).then(start, start); else start();

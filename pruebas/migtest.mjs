@@ -1,7 +1,7 @@
 // Prueba la migración del 20-dic: base vieja + datos -> migración -> igual al esquema nuevo, datos intactos -> deshacer.
 // Uso: node pruebas/migtest.mjs <carpeta del repo> <schema.sql de antes (git show origin/main:supabase/schema.sql)>
 import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import { readFileSync as leer } from 'node:fs'; const readFileSync = (...a) => String(leer(...a)).replace(/\r\n/g, '\n'); // en Windows git pone CRLF y las funciones no comparan igual
 const [ROOT, MAIN] = process.argv.slice(2);
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
 const boot = async () => {

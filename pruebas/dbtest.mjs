@@ -216,5 +216,18 @@ const ownBk = await as(A, () => q('select count(*) from shop_backups')).then(() 
 const anonRun = await as('anon', () => q('select public.nx_backup(14)')).then(() => 'corrió', e => 'bloqueado');
 ok(anonBk === 'bloqueado' && ownBk === 'bloqueado' && anonRun === 'bloqueado', 'ni visitantes ni dueños pueden leer los respaldos ni correr la copia');
 
+// ---------- 7) Aviso al celular por la página de contacto (pg_net simulado) ----------
+await q('create schema if not exists net'); await q('create table net.salida (body jsonb)'); await q('grant usage on schema net to public');
+await q(`create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql security definer as $$ insert into net.salida values (body) returning 1::bigint $$`);
+await q('create trigger nx_notify after insert on public.records for each row execute function public.nx_notify()');
+await q(`update shop_admin set data = jsonb_set(data, '{settings,notify}', '{"enabled":true,"ntfyTopic":"tema-de-prueba-1234567"}') where shop_id = $1`, [sid]);
+const slugC = (await q('select slug from shops where id = $1', [sid])).rows[0].slug;
+const inbox = d => as('anon', () => q('select public.submit_inbox($1, $2, $3)', [slugC, 'contacto', JSON.stringify(d)]));
+await inbox({ name: 'Ana Gómez', phone: '3104445566', message: 'Hola, ¿hacen envíos? Mi número es 310 444 5566', source: 'Página de contacto' });
+await inbox({ email: 'x@y.co', message: 'Se suscribió', source: 'Boletín' });
+const sal = (await q('select body from net.salida')).rows.map(r => r.body);
+ok(sal.length === 1 && /Mensaje de Ana$/.test(sal[0].title) && /envíos/.test(sal[0].message), 'el mensaje de contacto avisa al celular del dueño (el boletín no)');
+ok(!/310|5566|Gómez/.test(JSON.stringify(sal)), 'el aviso no lleva apellido ni celular');
+
 console.log(`\n${fails ? fails + ' FALLAS' : 'BASE DE DATOS OK'}`);
 process.exit(fails ? 1 : 0);

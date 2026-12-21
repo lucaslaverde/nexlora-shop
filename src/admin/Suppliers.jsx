@@ -8,7 +8,7 @@ import { Truck, Plus, MessageCircle, Mail, Phone, Clock, PackageCheck, Trash2, P
 import { useStore, money, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { hasVariants, totalStock, variantLabel } from '../commerce/pricing.js';
-import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Empty } from '../ui.jsx';
+import { useDirty, Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Empty } from '../ui.jsx';
 import IndexFilters from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
 import { logStock } from './Inventory.jsx';
@@ -37,8 +37,8 @@ export function poMessage(state, po) {
 
 export default function Suppliers({ sub, id }) {
   if (sub === 'dropshipping') return <Dropshipping tab={id} />;
-  if (sub === 'ordenes' && id) return <PurchaseOrder id={id} />;
-  if (sub && sub !== 'ordenes' && sub !== 'reponer') return <SupplierDetail id={sub} />;
+  if (sub === 'ordenes' && id) return <PurchaseOrder key={id} id={id} />;
+  if (sub && sub !== 'ordenes' && sub !== 'reponer') return <SupplierDetail key={sub} id={sub} />;
   const tab = sub || 'proveedores';
   return (
     <div className="page">
@@ -172,7 +172,7 @@ function PoList() {
             <thead><tr><th>Orden</th><th>Proveedor</th><th>Estado</th><th>Creada</th><th>Llegada esperada</th><th>Recibido</th><th className="r">Total</th></tr></thead>
             <tbody>{list.map(p => { const s = sup(p.supplierId); const u = p.items.reduce((a, i) => a + i.qty, 0); const r = p.items.reduce((a, i) => a + (i.received || 0), 0); return (
               <tr key={p.id} onClick={() => (location.hash = '#/proveedores/ordenes/' + p.id)}>
-                <td><b>OC-{p.number}</b></td>
+                <td><a className="row-link" href={'#/proveedores/ordenes/' + p.id} onClick={e => e.stopPropagation()}><b>OC-{p.number}</b></a></td>
                 <td>{s ? <span className="sup-pill"><i style={{ background: s.color }} />{short(s.name)}</span> : '—'}</td>
                 <td><Badge tone={PO_STATUS[p.status]?.[1]}>{PO_STATUS[p.status]?.[0]}</Badge></td>
                 <td className="muted">{fmtDate(p.createdAt)}</td>
@@ -198,9 +198,10 @@ function SupplierDetail({ id }) {
   const [f, setF] = useState(() => (existing ? structuredClone(existing) : { ...BLANK, id: uid('sup') }));
   const [saved, setSaved] = useState(false);
   const newPo = useNewPo();
+  const mark = useDirty(f);
   if (!isNew && !existing) return <div className="page"><Empty title="Proveedor no encontrado" action={<LinkBtn href="#/proveedores">Volver</LinkBtn>} /></div>;
   const set = (k, v) => { setF({ ...f, [k]: v }); setSaved(false); };
-  const save = () => { mutate(st => { st.suppliers ||= []; const i = st.suppliers.findIndex(x => x.id === f.id); const c = { ...f, leadDays: +f.leadDays || 0, minOrder: +f.minOrder || 0 }; if (i >= 0) st.suppliers[i] = c; else st.suppliers.push(c); }); setSaved(true); if (isNew) location.hash = '#/proveedores/' + f.id; };
+  const save = () => { mark(); mutate(st => { st.suppliers ||= []; const i = st.suppliers.findIndex(x => x.id === f.id); const c = { ...f, leadDays: +f.leadDays || 0, minOrder: +f.minOrder || 0 }; if (i >= 0) st.suppliers[i] = c; else st.suppliers.push(c); }); setSaved(true); if (isNew) location.hash = '#/proveedores/' + f.id; };
   const remove = () => { if (!confirm('¿Eliminar este proveedor? Sus productos quedan sin proveedor.')) return; mutate(st => { st.suppliers = st.suppliers.filter(x => x.id !== f.id); st.products.forEach(p => { if (p.supplierId === f.id) delete p.supplierId; }); }); location.hash = '#/proveedores'; };
   const prods = state.products.filter(p => p.supplierId === f.id);
   const pos = (state.purchaseOrders || []).filter(p => p.supplierId === f.id);

@@ -23,8 +23,13 @@ export function swatchImage(p, color) {
   return v?.image || (p.images || []).find(i => i.color === color)?.src || '';
 }
 
-// Las fotos del CDN de Shopify aceptan ?width= para bajar una versión liviana.
+// Las fotos del CDN de Shopify (?width=) y de Unsplash (?w=) se pueden pedir en una versión liviana.
+const UNSPLASH = /^https:\/\/images\.unsplash\.com\//;
+export function srcSet(src, widths) {
+  return src && (UNSPLASH.test(src) || /cdn\.shopify\.com|\/cdn\/shop\//.test(src)) ? widths.map(w => `${sized(src, w)} ${w}w`).join(', ') : undefined;
+}
 export function sized(src, w) {
+  if (src && UNSPLASH.test(src)) { const u = new URL(src); u.searchParams.set('w', w); if (!u.searchParams.has('auto')) u.searchParams.set('auto', 'format'); const h = +u.searchParams.get('h'), w0 = +new URL(src).searchParams.get('w'); if (h && w0) u.searchParams.set('h', Math.round(h * w / w0)); return u.href; }
   if (!src || !/cdn\.shopify\.com|\/cdn\/shop\//.test(src)) return src;
   return src.replace(/([?&])width=\d+/, '').replace(/[?&]$/, '') + (src.includes('?') ? '&' : '?') + 'width=' + w;
 }

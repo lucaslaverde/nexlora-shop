@@ -1,4 +1,5 @@
 import { FieldInput } from '../editor/Editor.jsx';
+import { passHash } from '../storefront/tools.js';
 import React, { useState } from 'react';
 import { Paintbrush, Plus, Copy, Trash2, Eye, Check, Code2 } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
@@ -83,6 +84,22 @@ function Pages() {
   );
 }
 
+function PasswordCard() {
+  const { state, mutate } = useStore(); const S = state.settings;
+  const [v, setV] = useState('');
+  const save = async () => { const h = await passHash(v); mutate(st => { st.settings.passwordHash = h; st.settings.password = true; }); setV(''); };
+  return (
+    <Card title="Protección con contraseña">
+      <div className="row between"><p className="muted">Mientras esté activa, los visitantes ven «Muy pronto abrimos» y solo entra quien tenga la contraseña.</p><Toggle label="Protección con contraseña" checked={!!S.password} onChange={x => mutate(st => { st.settings.password = x; })} /></div>
+      {S.password && <>
+        {!S.passwordHash && <p className="ai-err">Falta elegir la contraseña: por ahora nadie puede entrar a la tienda.</p>}
+        <div className="row"><input className="input" style={{ maxWidth: 260 }} type="text" value={v} onChange={e => setV(e.target.value)} placeholder={S.passwordHash ? 'Escribe una nueva para cambiarla' : 'Contraseña para visitantes'} aria-label="Contraseña de la tienda" /><Btn disabled={v.trim().length < 4} onClick={save}>{S.passwordHash ? 'Cambiar' : 'Guardar'}</Btn></div>
+        <Field label="Mensaje para los visitantes"><input className="input" value={S.passwordText || ''} onChange={e => mutate(st => { st.settings.passwordText = e.target.value; })} placeholder="Muy pronto abrimos…" /></Field>
+      </>}
+    </Card>
+  );
+}
+
 function Prefs() {
   const { state, mutate } = useStore();
   const home = state.pages.find(p => p.kind === 'inicio');
@@ -92,7 +109,7 @@ function Prefs() {
         <Field label="Título de la página de inicio"><input className="input" value={home.seo.title} onChange={e => mutate(st => { st.pages.find(p => p.kind === 'inicio').seo.title = e.target.value; })} /></Field>
         <Field label="Descripción"><textarea className="input" rows={3} value={home.seo.description} onChange={e => mutate(st => { st.pages.find(p => p.kind === 'inicio').seo.description = e.target.value; })} /></Field>
       </Card>
-      <Card title="Protección con contraseña"><div className="row between"><p className="muted">Mientras esté activa, solo quien tenga la contraseña ve la tienda. Útil antes de lanzar.</p><Toggle checked={state.settings.password} onChange={v => mutate(st => { st.settings.password = v; })} /></div></Card>
+      <PasswordCard />
       <div className="grid-2">
         <Card title="Píxeles y analítica"><p className="muted sm" style={{ marginTop: 0 }}>Meta Pixel y Google Analytics 4 ya funcionan en la tienda publicada: visitas, carritos y compras. TikTok Pixel todavía no.</p><LinkBtn href="#/configuracion/general">Configurar en General</LinkBtn></Card>
         <Card title="Imagen para redes sociales"><p className="muted sm" style={{ marginTop: 0 }}>La que sale al compartir tu tienda por WhatsApp, Facebook o X. Ideal 1200 × 630 px.</p><FieldInput f={{ type: 'image' }} value={state.settings.socialImage || ''} onChange={v => mutate(st => { st.settings.socialImage = v; })} /></Card>

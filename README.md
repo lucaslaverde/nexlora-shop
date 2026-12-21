@@ -84,6 +84,8 @@ Qué hace el servidor:
 - **Al panel llegan solos** (cada 15 s) los pedidos, los leads de los juegos, las reseñas y los carritos abandonados, y entran al CRM con las mismas reglas de la demo.
 - Dos pestañas no se pisan: si otra guardó antes, el panel avisa en lugar de sobrescribir.
 
+Todas las pruebas de una vez: `npx vite build`, `npx vite preview --port 4317` y `node pruebas/todo.mjs` (11 suites, menos de 2 minutos; acepta nombres: `node pruebas/todo.mjs compra,panel`). `auditar.mjs` recorre las 5 tiendas en computador y celular.
+
 Pruebas (`pruebas/`): `dbtest.mjs` corre el esquema real en Postgres (PGlite): 40 comprobaciones de precios, permisos, stock, códigos, juegos y anti-abuso. `fakebase.mjs` imita Supabase en local y `e2e5.mjs` prueba el flujo completo en Chrome: crear cuenta y tienda, un cliente compra desde el enlace y el pedido llega al panel.
 
 ## Lo que queda listo para conectar (próximamente)

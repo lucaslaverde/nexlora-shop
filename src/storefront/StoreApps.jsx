@@ -133,7 +133,7 @@ export function FavoritesPage({ Card }) {
   const { state } = useStore();
   const fav = useFavorites();
   const list = fav.ids.map(id => state.products.find(p => p.id === id && p.status === 'activo')).filter(Boolean);
-  if (!appOn(state, 'wishlist')) return <p className="sf-muted" style={{ padding: '60px 0' }}>Esta tienda no tiene lista de favoritos.</p>;
+  if (!appOn(state, 'wishlist')) return <div className="sf-empty"><h1 className="sf-h2">Favoritos</h1><p className="sf-muted">Esta tienda no tiene lista de favoritos.</p><a className="sf-btn" href="#/tienda/coleccion/todo">Ver productos</a></div>;
   return <div style={{ padding: '40px 0 80px' }}>
     <h1 className="sf-h2">Mis favoritos</h1>
     {list.length ? <div className="sf-grid" style={{ '--cols': 4 }}>{list.map(p => <Card key={p.id} p={p} />)}</div> : <p className="sf-muted">Toca el corazón ♡ de un producto para guardarlo aquí. Se guarda en este dispositivo.</p>}

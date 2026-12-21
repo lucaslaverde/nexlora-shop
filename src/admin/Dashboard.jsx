@@ -90,14 +90,14 @@ export default function Dashboard() {
   ];
   const todos = [
     [(state.pqrs || []).filter(q => q.status === 'radicada' || q.status === 'tramite').length, 'PQR por responder (plazo legal)', '#/pqr', '#d70015'],
-    [toConfirm.length, 'contra entrega por confirmar', '#/pedidos?f=por-confirmar', '#ff9500'],
-    [toShip.length, 'pedidos por preparar', '#/pedidos?f=sin-preparar', '#007aff'],
-    [toPay.length, 'pagos pendientes', '#/pedidos?f=sin-pagar', '#ff3b30'],
+    [toConfirm.length, 'contra entrega por confirmar', '#/pedidos?f=por-confirmar', '#a85500'],
+    [toShip.length, 'pedidos por preparar', '#/pedidos?f=sin-preparar', '#0066d6'],
+    [toPay.length, 'pagos pendientes', '#/pedidos?f=sin-pagar', '#d92d20'],
     [tasks.length, 'tareas abiertas', '#/pipelines/tareas', '#5856d6'],
-    [toApprove, 'chats esperan a un asesor', '#/conversaciones', '#34c759'],
-    [lowStock.length, settings.print3d ? 'piezas agotadas' : 'productos con poco stock', '#/proveedores/reponer', '#ff9f0a'],
-    [incoming.length, 'órdenes de compra en camino', '#/proveedores/ordenes', '#a2845e'],
-    [reviews, 'reseñas por aprobar', '#/apps', '#af52de'],
+    [toApprove, 'chats esperan a un asesor', '#/conversaciones', '#1b7a35'],
+    [lowStock.length, settings.print3d ? 'piezas agotadas' : 'productos con poco stock', '#/proveedores/reponer', '#a85500'],
+    [incoming.length, 'órdenes de compra en camino', '#/proveedores/ordenes', '#7d6241'],
+    [reviews, 'reseñas por aprobar', '#/apps', '#9438c4'],
     ...(readyToNotify(state) ? [[readyToNotify(state), 'clientes esperan un producto que ya volvió', '#/productos', '#30b0c7']] : []),
   ];
   const S = settings;
@@ -136,7 +136,7 @@ export default function Dashboard() {
           <table className="table"><tbody>
             {[...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6).map(o => (
               <tr key={o.id} onClick={() => (location.hash = '#/pedidos/' + o.id)}>
-                <td><b>#{o.number}</b><div className="muted sm">{fmtDate(o.createdAt)}</div></td>
+                <td><a className="row-link" href={'#/pedidos/' + o.id} onClick={e => e.stopPropagation()}><b>#{o.number}</b></a><div className="muted sm">{fmtDate(o.createdAt)}</div></td>
                 <td><div className="thumbs">{o.items.slice(0, 3).map((i, k) => <img key={k} src={i.image} alt="" />)}</div></td>
                 <td>{state.customers.find(c => c.id === o.customerId)?.name}</td>
                 <td><Badge tone={statusTone(o.payment)}>{o.payment}</Badge></td>

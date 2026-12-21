@@ -1,5 +1,63 @@
 # Cambios de Nexlora Shop
 
+## 21 de diciembre de 2026 · 50 rondas de mejora (publicado)
+
+Cada punto es un problema encontrado, corregido y comprobado. En Supabase ya se aplicaron la migración del 20 de diciembre y el aviso de contacto (copia de seguridad previa hecha).
+
+1. Boletín: los correos entran al CRM (antes decía «¡Gracias!» y los botaba) en los 3 formularios.
+2. Políticas, contacto, nosotros y «no encontrada» existen aunque el dueño no las cree.
+3. La contraseña de la tienda ahora sí se comprueba (antes entraba cualquiera).
+4. No se puede agregar más de lo que hay en inventario.
+5. Cada tienda tiene su propio carrito.
+6. Carrito usable con teclado y lector de pantalla.
+7. Quitar con «Deshacer»; las líneas agotadas se ajustan solas.
+8. Enlace para recuperar el carrito en otro teléfono.
+9. El checkout recuerda lo escrito y los datos de la compra anterior.
+10. Revisión de celular y correo, con sugerencia si el correo está mal escrito.
+11. Departamento obligatorio y lista de ciudades.
+12. Resumen del pedido plegable en el celular.
+13. El iPhone ya no hace zoom al tocar un campo de la tienda.
+14. Fechas de entrega sin domingos ni festivos, en hora de Colombia.
+15. Costo y fecha de envío en la ficha del producto.
+16. Los filtros quedan en el enlace y se pueden compartir.
+17. Al volver atrás se conserva la posición.
+18. Buscador que aguanta tildes y errores de escritura.
+19. Catálogo por partes con «Ver más».
+20. Migas de navegación.
+21. Datos para Google y para compartir en redes.
+22. Botón de compartir producto.
+23. Galería con deslizar y ampliar.
+24. Página de gracias con resumen y pasos siguientes.
+25. El cliente ya no descarga el panel: ~537 a ~185 KB comprimidos.
+26. Silueta mientras carga.
+27. Un error en una pantalla no tumba todo; una pestaña vieja se recarga sola.
+28. «Restablecer» ya no puede borrar una tienda real.
+29. Copia de seguridad: descargar y restaurar.
+30. Aviso cuando el navegador no logra guardar.
+31. Contraste automático según los colores del tema.
+32. Movimiento reducido y foco visible.
+33. El carrito lateral se cierra al cambiar de página (tapaba el checkout).
+34. Precio tachado torcido: dos partes compartían el mismo nombre de estilo.
+35. Marcar filtros con el teclado no pierde el foco.
+36. «Desde» mayor que «hasta» en el precio se corrige solo.
+37. Barra «Volver al panel» pequeña en el celular.
+38. Preguntas frecuentes accesibles.
+39. Cuenta regresiva: hora de Colombia; vencida o sin fecha no se muestra.
+40. Videos: YouTube solo carga al tocarlo, sin cookies; acepta Shorts.
+41. Fotos de portada y tarjetas en el tamaño justo.
+42. Buscador del panel (Ctrl+K): sin tildes, SKU, celular, módulos; también en el celular.
+43. **Grave:** al saltar de un producto a otro el formulario mostraba el anterior; igual en colecciones, proveedores, clientes y pedidos.
+44. Pregunta antes de salir con cambios sin guardar (productos, colecciones, proveedores).
+45. Las filas principales son enlaces: teclado y «abrir en otra pestaña».
+46. Dos pestañas de la tienda comparten carrito sin pisarse.
+47. **Grave:** en el celular el panel solo usaba dos tercios de la pantalla.
+48. Buscador de listas, tablas y menús ordenados en el celular.
+49. Nombres en casillas, íconos y botones para lectores de pantalla.
+50. El cotizador 3D ya no sale en tiendas que no imprimen.
+
+Pruebas nuevas: `auditar`, `compra`, `panel`, `logica` y `todo` (corre las 11 suites).
+Aviso al celular del dueño cuando alguien escribe por la página de contacto (`supabase/migraciones/2026-12-21-aviso-contacto.sql`), sin apellido ni teléfono.
+
 ## 21 de diciembre de 2026, noche (rama de trabajo, no publicado)
 
 - Editor de la tienda: el panel izquierdo ya no corta los estilos, colores ni nombres; buscador dentro del editor (secciones, bloques y ajustes del tema).

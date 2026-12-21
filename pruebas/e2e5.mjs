@@ -1,8 +1,8 @@
 import puppeteer from 'puppeteer-core';
 // Fase 5 de punta a punta: dueño crea cuenta y tienda → cliente compra desde el enlace → el pedido llega al panel.
 const BASE = process.argv[2] || 'http://localhost:4317/';
-const SRV = 'http://localhost:54321'; const SQL = 'http://localhost:54322';
-const OUT = new URL('.', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
+const PT = +(process.env.PUERTO || 54321); const SRV = 'http://localhost:' + PT; const SQL = 'http://localhost:' + (PT + 1);
+const OUT = new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database } from 'lucide-react';
+import React, { useState } from 'react';
+import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database, Download, Upload } from 'lucide-react';
 import ServerSettings from '../server/ServerSettings.jsx';
 import NotifySettings from './NotifySettings.jsx';
 import WompiSettings from './WompiSettings.jsx';
@@ -29,8 +29,40 @@ export const TABS = [
 ];
 
 
+// Copia de seguridad en un archivo (todo: productos, pedidos, clientes, diseño). Restaurar y restablecer, solo en la demo:
+// con la tienda real conectada escribirían encima de los pedidos del servidor.
+function BackupCard() {
+  const { state, setState, reset, server } = useStore(); const demo = server.mode === 'demo';
+  const [msg, setMsg] = useState('');
+  const save = () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'nexlora-shop', at: new Date().toISOString(), store: state.settings.storeName, state })], { type: 'application/json' }));
+    a.download = `copia-${state.settings.storeName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setMsg('Copia descargada. Tiene datos de tus clientes: guárdala en un lugar privado.');
+  };
+  const restore = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    try {
+      const d = JSON.parse(await file.text()); const st = d.app === 'nexlora-shop' && d.state;
+      if (!st?.settings?.storeName || !Array.isArray(st.products) || !Array.isArray(st.orders) || !Array.isArray(st.pages)) throw new Error();
+      if (!confirm(`¿Cambiar lo que hay en esta tienda por la copia de «${d.store}» del ${new Date(d.at).toLocaleDateString('es-CO')}? Tiene ${st.products.length} productos y ${st.orders.length} pedidos.`)) return;
+      setState(prev => ({ ...prev, ...st })); setMsg('Copia restaurada.');
+    } catch { setMsg('Ese archivo no es una copia de Nexlora Shop.'); }
+  };
+  return (
+    <Card title="Copia de seguridad">
+      <p className="muted sm" style={{ marginTop: 0 }}>{demo ? 'Esta tienda vive en este navegador: si borras los datos del navegador, se pierde. Descarga una copia de vez en cuando.' : 'El servidor guarda una copia diaria de los últimos 14 días. Aquí puedes bajar otra para ti.'}</p>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <Btn icon={Download} onClick={save}>Descargar copia</Btn>
+        {demo && <label className="btn"><Upload size={16} />Restaurar una copia<input type="file" accept="application/json,.json" hidden onChange={restore} /></label>}
+        {demo && <Btn icon={RotateCcw} variant="danger" onClick={() => confirm(`¿Volver a los datos de prueba de ${state.settings.storeName}? Se borra todo lo que hayas cambiado en esta tienda.`) && reset()}>Volver a los datos de prueba</Btn>}
+      </div>
+      {msg && <p className="sm" role="status">{msg}</p>}
+    </Card>
+  );
+}
+
 export default function SettingsPage({ tab }) {
-  const { state, mutate, reset } = useStore();
+  const { state, mutate } = useStore();
   const S = state.settings;
   const set = (k, v) => mutate(st => { st.settings[k] = v; });
   let body;
@@ -45,7 +77,7 @@ export default function SettingsPage({ tab }) {
             <Field label="Zona horaria"><select className="input" value={S.timezone} onChange={e => set('timezone', e.target.value)}>{['America/Bogota', 'America/Mexico_City', 'America/New_York', 'Europe/Madrid', 'America/Argentina/Buenos_Aires'].map(c => <option key={c}>{c}</option>)}</select></Field>
           </div>
         </Card>
-        <Card title="Datos de prueba"><div className="row between"><p className="muted">Vuelve a cargar los datos de prueba de {state.settings.storeName}. Borra todo lo que hayas cambiado en esta tienda.</p><Btn icon={RotateCcw} variant="danger" onClick={() => confirm('¿Restablecer todos los datos de prueba?') && reset()}>Restablecer</Btn></div></Card>
+        <BackupCard />
         <Card title="Medición (Meta y Google)">
           <p className="muted sm" style={{ marginTop: 0 }}>Pega los IDs y la tienda publicada empieza a medir visitas, productos agregados al carrito y compras. Tus propias visitas desde el panel no cuentan.</p>
           <div className="grid-2">

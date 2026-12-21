@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles } from 'lucide-react';
 
 export const Card = ({ title, actions, children, pad = true, className = '' }) => (
@@ -22,8 +22,15 @@ export const Field = ({ label, hint, children }) => (
   <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
 );
 
-export const Toggle = ({ checked, onChange, disabled }) => (
-  <button type="button" className={'toggle' + (checked ? ' on' : '')} disabled={disabled} onClick={() => onChange(!checked)} aria-pressed={checked}><i /></button>
+// Si no se pasa `label`, el interruptor toma el texto que tiene al lado (para lectores de pantalla).
+const nameToggle = el => {
+  if (!el || el.getAttribute('aria-label')) return;
+  const box = el.closest('.row, .field, td, tr, .card-h') || el.parentElement;
+  const t = (box?.querySelector('b, h3, h4, strong, span:not(:empty), p')?.textContent || box?.textContent || el.closest('.card')?.querySelector('h3')?.textContent || '').trim().slice(0, 80);
+  el.setAttribute('aria-label', t || 'Activar o desactivar');
+};
+export const Toggle = ({ checked, onChange, disabled, label }) => (
+  <button type="button" className={'toggle' + (checked ? ' on' : '')} disabled={disabled} onClick={() => onChange(!checked)} role="switch" aria-checked={!!checked} aria-label={label} ref={nameToggle}><i /></button>
 );
 
 export const PageHead = ({ title, subtitle, actions, back }) => (
@@ -126,4 +133,27 @@ export function Combo({ value, options = [], onChange, placeholder = 'Buscar o a
       {P.open && <PickerMenu {...P} />}
     </div>
   );
+}
+
+// Avisa antes de perder cambios sin guardar: al cerrar la pestaña y al tocar un enlace del panel.
+export function useUnsaved(dirty) {
+  useEffect(() => {
+    if (!dirty) return;
+    const leave = e => { e.preventDefault(); e.returnValue = ''; };
+    const link = e => {
+      const a = e.target.closest?.('a[href^="#"]');
+      if (!a || a.target === '_blank' || e.ctrlKey || e.metaKey || a.getAttribute('href') === location.hash) return;
+      if (!confirm('Tienes cambios sin guardar. ¿Salir y perderlos?')) { e.preventDefault(); e.stopPropagation(); }
+    };
+    addEventListener('beforeunload', leave); document.addEventListener('click', link, true);
+    return () => { removeEventListener('beforeunload', leave); document.removeEventListener('click', link, true); };
+  }, [dirty]);
+}
+// Compara lo que hay en el formulario con lo último guardado. mark() se llama al guardar.
+export function useDirty(value) {
+  const now = JSON.stringify(value);
+  const base = useRef(now);
+  const dirty = now !== base.current;
+  useUnsaved(dirty);
+  return () => { base.current = now; };
 }

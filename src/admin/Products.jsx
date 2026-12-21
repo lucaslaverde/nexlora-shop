@@ -6,7 +6,7 @@ import { writeProduct } from '../ai/features.js';
 import VariantsEditor from './Variants.jsx';
 import { hasVariants, totalStock, priceRange, variantLabel } from '../commerce/pricing.js';
 import { useAi, AiButton, AiGate, AiError } from '../ai/AiBits.jsx';
-import { Toggle } from '../ui.jsx';
+import { useDirty, Toggle } from '../ui.jsx';
 import IndexFilters, { opt } from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
 import ProductMedia from './ProductMedia.jsx';
@@ -28,8 +28,8 @@ const slugify = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').re
 export default function Products({ sub, id }) {
   const [imp, setImp] = useState(false);
   if (sub === 'masivo') return <BulkEditor />;
-  if (sub === 'colecciones' && id) return <CollectionEdit id={id} />;
-  if (sub && !['colecciones', 'inventario', 'tarjetas'].includes(sub)) return <ProductEdit id={sub} />;
+  if (sub === 'colecciones' && id) return <CollectionEdit key={id} id={id} />;
+  if (sub && !['colecciones', 'inventario', 'tarjetas'].includes(sub)) return <ProductEdit key={sub} id={sub} />;
   const tab = sub || 'todos';
   return (
     <div className="page">
@@ -159,14 +159,14 @@ function ProductList() {
           </div>
           {list.length ? (
             <div className="table-wrap"><table className="table ix-table">
-              <thead><tr><th style={{ width: 32 }}><input type="checkbox" checked={sel.length > 0 && list.every(p => sel.includes(p.id))} onChange={e => setSel(e.target.checked ? list.map(p => p.id) : [])} /></th><th>Producto</th>{shownCols.map(c => <th key={c.key} className={c.r ? 'r' : ''}>{c.label}</th>)}</tr></thead>
+              <thead><tr><th style={{ width: 32 }}><input type="checkbox" aria-label="Seleccionar todos" checked={sel.length > 0 && list.every(p => sel.includes(p.id))} onChange={e => setSel(e.target.checked ? list.map(p => p.id) : [])} /></th><th>Producto</th>{shownCols.map(c => <th key={c.key} className={c.r ? 'r' : ''}>{c.label}</th>)}</tr></thead>
               <tbody>{list.map(p => {
                 const isOpen = open.includes(p.id);
                 return (
                   <React.Fragment key={p.id}>
                     <tr onClick={() => (location.hash = '#/productos/' + p.id)} className={sel.includes(p.id) ? 'sel' : ''}>
-                      <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.includes(p.id)} onChange={e => setSel(e.target.checked ? [...sel, p.id] : sel.filter(x => x !== p.id))} /></td>
-                      <td><div className="prod"><img src={p.image} alt="" loading="lazy" /><div><b>{p.title}</b><div className="muted sm">{p.sku}{hasVariants(p) && <> · <button className="var-toggle" onClick={e => { e.stopPropagation(); setOpen(isOpen ? open.filter(x => x !== p.id) : [...open, p.id]); }}>{isOpen ? '▾' : '▸'} {p.variants.length} variantes</button></>}</div></div></div></td>
+                      <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={'Seleccionar ' + p.title} checked={sel.includes(p.id)} onChange={e => setSel(e.target.checked ? [...sel, p.id] : sel.filter(x => x !== p.id))} /></td>
+                      <td><div className="prod"><img src={p.image} alt="" loading="lazy" /><div><a className="row-link" href={'#/productos/' + p.id} onClick={e => e.stopPropagation()}><b>{p.title}</b></a><div className="muted sm">{p.sku}{hasVariants(p) && <> · <button className="var-toggle" aria-expanded={isOpen} onClick={e => { e.stopPropagation(); setOpen(isOpen ? open.filter(x => x !== p.id) : [...open, p.id]); }}>{isOpen ? '▾' : '▸'} {p.variants.length} variantes</button></>}</div></div></div></td>
                       {shownCols.map(c => <td key={c.key} className={(c.r ? 'r ' : '') + (c.cls || '')}>{c.td(p)}</td>)}
                     </tr>
                     {isOpen && p.variants.map(v => (
@@ -192,13 +192,14 @@ function ProductEdit({ id }) {
   const [p, setP] = useState(() => existing ? structuredClone(existing) : { id: uid('p'), title: '', slug: '', price: 0, compareAt: null, cost: 0, sku: '', stock: 0, status: 'borrador', collection: state.collections[0]?.id || '', tags: [], image: '', description: '', vendor: state.settings.storeName, seoTitle: '', seoDesc: '' });
   const [saved, setSaved] = useState(false);
   const ai = useAi();
+  const mark = useDirty(p);
   if (!isNew && !existing) return <div className="page"><Empty title="Producto no encontrado" /></div>;
   const set = (k, v) => { setP({ ...p, [k]: v }); setSaved(false); };
   const save = () => {
     const clean = { ...p, slug: p.slug || slugify(p.title), price: Number(p.price) || 0, compareAt: p.compareAt ? Number(p.compareAt) : null, cost: Number(p.cost) || 0, stock: Number(p.stock) || 0 };
     if (hasVariants(clean)) { clean.price = Math.min(...clean.variants.map(v => Number(v.price) || 0)); clean.stock = totalStock(clean); }
     mutate(st => { const i = st.products.findIndex(x => x.id === clean.id); if (i >= 0) st.products[i] = clean; else st.products.unshift(clean); });
-    setSaved(true);
+    mark(); setSaved(true);
     if (isNew) location.hash = '#/productos/' + clean.id;
   };
   const remove = () => { if (confirm('¿Eliminar este producto?')) { mutate(st => { st.products = st.products.filter(x => x.id !== p.id); }); location.hash = '#/productos'; } };
@@ -259,7 +260,7 @@ function ProductEdit({ id }) {
         </div>
         <div className="stack">
           {!isNew && <WaitList productIds={[p.id]} title="Esperan que vuelva" compact />}
-          <Card title="Estado"><select className="input" value={p.status} onChange={e => set('status', e.target.value)}><option value="activo">Activo</option><option value="borrador">Borrador</option><option value="archivado">Archivado</option></select></Card>
+          <Card title="Estado"><select className="input" aria-label="Estado del producto" value={p.status} onChange={e => set('status', e.target.value)}><option value="activo">Activo</option><option value="borrador">Borrador</option><option value="archivado">Archivado</option></select></Card>
           <Card title="Plantilla de la página">
             <select className="input" value={p.template || 'default'} onChange={e => set('template', e.target.value === 'default' ? undefined : e.target.value)} aria-label="Plantilla">{(state.productTemplates?.length ? state.productTemplates : [{ id: 'default', name: 'Predeterminada' }]).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
             <a className="link sm" href="#/tienda-online/plantillas">Editar plantillas →</a>

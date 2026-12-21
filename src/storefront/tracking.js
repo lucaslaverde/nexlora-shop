@@ -32,6 +32,9 @@ export function track(event, data = {}) {
     if (event === 'page') {
       if (cfg.pixel) window.fbq('track', 'PageView');
       if (cfg.ga) window.gtag('event', 'page_view', { page_title: document.title, page_location: location.href });
+    } else if (event === 'view') {
+      if (cfg.pixel) window.fbq('track', 'ViewContent', { content_ids: [data.id], content_name: data.title, content_type: 'product', value: data.value, currency: 'COP' });
+      if (cfg.ga) window.gtag('event', 'view_item', { currency: 'COP', value: data.value, items: [{ item_id: data.id, item_name: data.title, price: data.value }] });
     } else if (event === 'add') {
       if (cfg.pixel) window.fbq('track', 'AddToCart', { content_ids: [data.id], content_name: data.title, value: data.value, currency: 'COP' });
       if (cfg.ga) window.gtag('event', 'add_to_cart', { currency: 'COP', value: data.value, items: [{ item_id: data.id, item_name: data.title, price: data.value, quantity: data.qty || 1 }] });

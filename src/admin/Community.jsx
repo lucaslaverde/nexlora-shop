@@ -53,7 +53,7 @@ function Explore() {
   };
   return (
     <div className="stack">
-      <div className="row"><span className="muted">Instalar en la página:</span><select className="input" style={{ width: 220 }} value={target} onChange={e => setTarget(e.target.value)}>{state.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
+      <div className="row"><span className="muted">Instalar en la página:</span><select className="input" aria-label="Página donde se instala" style={{ width: 220 }} value={target} onChange={e => setTarget(e.target.value)}>{state.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
       {list.length ? <div className="comm-grid">{list.map(c => (
         <Card key={c.id}>
           <div className="comm-prev"><CodeFrame code={c} theme={state.theme} height={c.height} /></div>

@@ -15,7 +15,7 @@
 .sf-pyr-notes span { border: 1px solid rgba(127,127,127,.35); border-radius: 99px; padding: 4px 12px; font-size: 14px; }
 .sf-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; counter-reset: s; }
 .sf-steps li { position: relative; padding: 24px; background: var(--sf-surface); border-radius: var(--sf-radius); }
-.sf-step-n { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--sf-primary); color: #fff; font-weight: 700; margin-bottom: 8px; }
+.sf-step-n { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--sf-primary); color: var(--sf-fab-ink, #fff); font-weight: 700; margin-bottom: 8px; }
 .sf-store { display: grid; grid-template-columns: minmax(260px, 42%) 1fr; overflow: hidden; border-radius: var(--sf-radius); background: #171615; color: #f7f3ed; }
 .sf-store-img { width: 100%; height: 100%; min-height: 340px; object-fit: cover; }
 .sf-store-txt { padding: clamp(24px, 5cqi, 56px); display: grid; align-content: center; gap: 10px; }

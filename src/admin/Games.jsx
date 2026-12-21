@@ -10,7 +10,7 @@ const TRIGGER_NAMES = { tiempo: 'A los X segundos', salida: 'Cuando va a salir',
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
 export default function Games({ id }) {
-  if (id) return <GameEditor id={id} />;
+  if (id) return <GameEditor key={id} id={id} />;
   return <GameList />;
 }
 

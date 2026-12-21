@@ -3,7 +3,7 @@
 // lo ancho con foto de PC y de celular, «Comprar el look», video o foto con texto e íconos de línea.
 import React, { useContext, useState } from 'react';
 import { useStore, money } from '../store.jsx';
-import { T, ShopCtx, EditCtx, ProductCard } from './registry.jsx';
+import { T, ShopCtx, EditCtx, ProductCard, NewsForm } from './registry.jsx';
 import { sized } from '../commerce/colorMedia.js';
 import './prestige.css';
 
@@ -221,11 +221,10 @@ function FeatureGrid({ s }) {
 }
 // Boletín en recuadro gris.
 function NewsletterBox() {
-  const [done, setDone] = useState(false);
   return (
     <div className="sf-wrap pz-nb">
       <T k="title" as="h2" className="pz-tb-t" /><T k="text" as="p" className="pz-tb-p" />
-      {done ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : <form onSubmit={e => { e.preventDefault(); setDone(true); }}><input type="email" required placeholder="Correo electrónico" aria-label="Correo electrónico" /><button className="sf-btn">Suscribirse</button></form>}
+      <NewsForm className="" />
     </div>
   );
 }

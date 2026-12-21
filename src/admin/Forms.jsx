@@ -14,8 +14,8 @@ const pct = n => (Math.round(n * 10) / 10).toLocaleString('es-CO') + ' %';
 const shopLink = id => location.href.split('#')[0] + '#/tienda/f/' + id;
 
 export default function Forms({ id, sub }) {
-  if (id && sub === 'respuestas') return <Responses id={id} />;
-  if (id) return <FormEditor id={id} />;
+  if (id && sub === 'respuestas') return <Responses key={id} id={id} />;
+  if (id) return <FormEditor key={id} id={id} />;
   return <FormList />;
 }
 

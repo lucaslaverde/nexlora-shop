@@ -29,14 +29,14 @@ function Menus() {
       <p className="muted sm">Este menú aparece en el encabezado de la tienda.</p>
       {menu.items.map((m, i) => (
         <div key={i} className="menu-row">
-          <input className="input" value={m.label} onChange={e => edit(it => { it[i].label = e.target.value; })} />
-          <select className="input" value={m.link} onChange={e => edit(it => { it[i].link = e.target.value; })}>
+          <input className="input" aria-label={`Texto del enlace ${i + 1}`} value={m.label} onChange={e => edit(it => { it[i].label = e.target.value; })} />
+          <select className="input" aria-label={`Destino de «${m.label}»`} value={m.link} onChange={e => edit(it => { it[i].link = e.target.value; })}>
             {!links.find(l => l.link === m.link) && <option value={m.link}>{m.link}</option>}
             {links.map(l => <option key={l.link} value={l.link}>{l.label}</option>)}
           </select>
-          <button className="icon-btn" disabled={i === 0} onClick={() => edit(it => { [it[i - 1], it[i]] = [it[i], it[i - 1]]; })}><ArrowUp size={16} /></button>
-          <button className="icon-btn" disabled={i === menu.items.length - 1} onClick={() => edit(it => { [it[i + 1], it[i]] = [it[i], it[i + 1]]; })}><ArrowDown size={16} /></button>
-          <button className="icon-btn" onClick={() => edit(it => { it.splice(i, 1); })}><Trash2 size={16} /></button>
+          <button className="icon-btn" title="Subir" disabled={i === 0} onClick={() => edit(it => { [it[i - 1], it[i]] = [it[i], it[i - 1]]; })}><ArrowUp size={16} /></button>
+          <button className="icon-btn" title="Bajar" disabled={i === menu.items.length - 1} onClick={() => edit(it => { [it[i + 1], it[i]] = [it[i], it[i + 1]]; })}><ArrowDown size={16} /></button>
+          <button className="icon-btn" title="Quitar" onClick={() => edit(it => { it.splice(i, 1); })}><Trash2 size={16} /></button>
         </div>
       ))}
     </Card>

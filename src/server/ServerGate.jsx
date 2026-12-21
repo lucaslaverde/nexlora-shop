@@ -4,10 +4,7 @@ import { useStore, initialState } from '../store.jsx';
 import { sb, errText, setOwnerWanted } from './client.js';
 import { Sync } from './sync.js';
 import { setCurrentShopId } from '../stores/registry.js';
-import { popkidsState } from '../stores/popkids.js';
-import { novaState } from '../stores/nova.js';
-import { print3dState } from '../stores/print3d.js';
-import { marketState } from '../stores/market.js';
+import { loadTemplate } from '../stores/templates.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -17,6 +14,9 @@ function Frame({ children }) {
 
 export default function ServerGate() {
   const { server } = useStore();
+  // Cliente de la tienda: silueta de la página en vez de un mensaje técnico.
+  if (server.status === 'loading' && server.mode === 'public') return <div className="nx-skel" role="status" aria-label="Cargando la tienda"><div className="b" /><div className="h" /><div className="g">{[1, 2, 3, 4].map(i => <div key={i} />)}</div></div>;
+  if (server.status !== 'notfound' && server.mode === 'public') return <Frame><h2>La tienda no responde</h2><p className="muted">Revisa tu conexión a internet e intenta de nuevo. Tu carrito sigue guardado.</p><button className="btn primary" onClick={server.reload}>Intentar de nuevo</button></Frame>;
   if (server.status === 'loading') return <Frame><p className="muted">Conectando con tu tienda…</p><div className="gate-spin" /></Frame>;
   if (server.status === 'login') return <Login />;
   if (server.status === 'setup') return <Setup />;
@@ -86,7 +86,7 @@ export function blankState(name) {
 }
 
 function Setup() {
-  const { server, state } = useStore();
+  const { server } = useStore();
   const [f, setF] = useState({ name: '', slug: '', start: 'vacia' });
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const submit = async e => {
@@ -95,11 +95,8 @@ function Setup() {
       const slug = slugify(f.slug || f.name);
       if (slug.length < 2) throw new Error('Escribe un nombre para la tienda.');
       let st;
-      if (f.start === 'demo') { st = structuredClone(state); st.settings.storeName = f.name; }
-      else if (f.start === 'popkids') { st = popkidsState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'nova') { st = novaState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'print3d') { st = print3dState(initialState()); st.settings.storeName = f.name; }
-      else if (f.start === 'market') { st = marketState(initialState()); st.settings.storeName = f.name; }
+      if (f.start === 'demo') { st = initialState(); st.settings.storeName = f.name; }
+      else if (['popkids', 'nova', 'print3d', 'market'].includes(f.start)) { st = (await loadTemplate(f.start)).make(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });

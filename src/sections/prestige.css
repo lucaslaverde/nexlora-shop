@@ -1,5 +1,5 @@
 /* Secciones estilo Prestige (ver prestige.jsx). */
-.pz-eyebrow { margin: 0 0 14px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--sf-accent, #10bf00); }
+.pz-eyebrow { margin: 0 0 14px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--sf-accent, #10bf00) 55%, var(--sf-text, #111)); }
 .pz-h { margin: 0 0 18px; font-weight: 400; text-transform: uppercase; letter-spacing: .16em; line-height: 1.35; font-size: clamp(22px, 2.2vw, 34px); }
 .pz-p { margin: 0 0 16px; line-height: 1.7; font-size: 14px; }
 .pz-pre { white-space: pre-line; }

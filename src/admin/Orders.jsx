@@ -15,9 +15,9 @@ import { InvoiceList } from './Invoices.jsx';
 export default function Orders({ id, sub }) {
   if (id === 'nuevo') return <DraftOrder />;
   if (id === 'imprimir') return <PrintOrders />;
-  if (id === 'borradores' && sub) return <DraftOrder id={sub} />;
+  if (id === 'borradores' && sub) return <DraftOrder key={sub} id={sub} />;
   if (id === 'borradores' || id === 'abandonados' || id === 'comprobantes') return <OrderList view={id} />;
-  if (id) return <OrderDetail id={id} />;
+  if (id) return <OrderDetail key={id} id={id} />;
   return <OrderList view="pedidos" />;
 }
 
@@ -122,7 +122,7 @@ function OrderList({ view }) {
                   return (
                     <tr key={o.id} className={sel.includes(o.id) ? 'sel' : ''} onClick={() => (location.hash = '#/pedidos/' + o.id)}>
                       <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={'Seleccionar pedido ' + o.number} checked={sel.includes(o.id)} onChange={e => setSel(e.target.checked ? [...sel, o.id] : sel.filter(x => x !== o.id))} /></td>
-                      <td className="nowrap"><b>#{o.number}</b>{(o.tags || []).length > 0 && <span className="tag-dot" title={o.tags.join(', ')}>★</span>}</td>
+                      <td className="nowrap"><a className="row-link" href={'#/pedidos/' + o.id} onClick={e => e.stopPropagation()}><b>#{o.number}</b></a>{(o.tags || []).length > 0 && <span className="tag-dot" title={o.tags.join(', ')}>★</span>}</td>
                       <td className="muted nowrap">{fmtDate(o.createdAt)}</td>
                       <td><div>{cust(o.customerId)?.name || '—'}</div><div className="muted sm">{o.city || cust(o.customerId)?.city}</div></td>
                       <td><div className="thumbs">{o.items.slice(0, 3).map((i, k) => <img key={k} src={i.image || prod(i.productId)?.image} alt="" title={i.title} loading="lazy" />)}<span className="muted sm">{units(o)} {units(o) === 1 ? 'artículo' : 'artículos'}</span></div></td>

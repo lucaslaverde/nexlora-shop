@@ -10,7 +10,7 @@ import { phoneOk, emailOk } from '../crm/fields.js';
 
 const COLORS = ['Me da igual', 'Blanco', 'Negro', 'Gris', 'Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Rosa', 'Morado', 'Dorado seda', 'Cobre seda', 'Varios colores'];
 
-export function Quote3D({ title, text }) {
+export function Quote3D({ title, text, as: H = 'h2' }) {
   const { state, mutate, server } = useStore();
   const [q, setQ] = useState({ idea: '', link: '', height: 10, shape: 'normal', material: 'PLA', color: 'Me da igual', infill: 'normal', qty: 1, speed: 'normal' });
   const [c, setC] = useState({ name: '', phone: '', email: '', city: '' });
@@ -56,7 +56,7 @@ export function Quote3D({ title, text }) {
 
   return (
     <div className="sf-wrap q3-sec">
-      {title && <h2 className="sf-h2 center">{title}</h2>}
+      {title && <H className="sf-h2 center">{title}</H>}
       {text && <p className="sf-muted center q3-lead">{text}</p>}
       <form className="q3" onSubmit={submit} noValidate>
         <div className="q3-form">

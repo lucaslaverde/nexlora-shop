@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Wand2, Hand, ExternalLink } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { uid } from '../seed.js';
-import { Card, PageHead, Btn, Badge, Empty, Combo } from '../ui.jsx';
+import { useDirty, Card, PageHead, Btn, Badge, Empty, Combo } from '../ui.jsx';
 import { RULE_FIELDS, OPS, isAuto, productsIn, inCollection } from '../commerce/collections.js';
 
 const slugify = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -18,7 +18,7 @@ export function CollectionList() {
         <thead><tr><th>Colección</th><th>Tipo</th><th>Productos</th><th>Condiciones</th></tr></thead>
         <tbody>{state.collections.map(c => { const ps = productsIn(state, c.id); const img = c.image || ps[0]?.image; return (
           <tr key={c.id} onClick={() => (location.hash = '#/productos/colecciones/' + c.id)}>
-            <td><div className="prod">{img ? <img src={img} alt="" loading="lazy" /> : <span className="imp-noimg" />}<div><b>{c.title}</b><div className="muted sm">/{c.id}</div></div></div></td>
+            <td><div className="prod">{img ? <img src={img} alt="" loading="lazy" /> : <span className="imp-noimg" />}<div><a className="row-link" href={'#/productos/colecciones/' + c.id} onClick={e => e.stopPropagation()}><b>{c.title}</b></a><div className="muted sm">/{c.id}</div></div></div></td>
             <td>{isAuto(c) ? <Badge tone="purple">automática</Badge> : <Badge>manual</Badge>}</td>
             <td>{ps.length}</td>
             <td className="muted sm">{isAuto(c) ? c.rules.map(r => `${RULE_FIELDS.find(f => f.id === r.field)?.label} ${OPS[r.op]}${r.field === 'sale' ? '' : ' ' + r.value}`).join(c.match === 'any' ? ' o ' : ' y ') : '—'}</td>
@@ -37,6 +37,7 @@ export function CollectionEdit({ id }) {
   const [manual, setManual] = useState(() => state.products.filter(p => orig && !isAuto(orig) && inCollection(state, p, orig.id)).map(p => p.id));
   const [q, setQ] = useState('');
   const [saved, setSaved] = useState(false);
+  const mark = useDirty([c, manual]);
   if (!isNew && !orig) return <div className="page"><Empty title="Colección no encontrada" /></div>;
   const auto = isAuto(c) || c.auto;
   const set = patch => { setC({ ...c, ...patch }); setSaved(false); };
@@ -57,7 +58,7 @@ export function CollectionEdit({ id }) {
         p.collections = [...extra];
       }
     });
-    setSaved(true);
+    mark(); setSaved(true);
     if (isNew) location.hash = '#/productos/colecciones/' + cid;
   };
   const remove = () => {

@@ -23,8 +23,8 @@ export default function Customers({ id, sub }) {
   const stats = c => { const os = state.orders.filter(o => o.customerId === c.id); const paid = os.filter(o => o.payment === 'pagado'); const last = os.map(o => o.createdAt).sort().pop(); return { n: os.length, spent: paid.reduce((s, o) => s + o.total, 0), os, last }; };
   if (id === 'segmentos') return <Segments />;
   if (id === 'nuevo') return <CustomerForm />;
-  if (id && sub === 'editar') return <CustomerForm id={id} />;
-  if (id) return <ContactDetail id={id} stats={stats} />;
+  if (id && sub === 'editar') return <CustomerForm key={id} id={id} />;
+  if (id) return <ContactDetail key={id} id={id} stats={stats} />;
   const S = state.settings;
   const st = Object.fromEntries(state.customers.map(c => [c.id, stats(c)]));
   const rfm = rfmMap(state);
@@ -121,7 +121,7 @@ export default function Customers({ id, sub }) {
                   <tbody>{list.map(c => { const s = st[c.id]; const L = LIFE[life(c)]; return (
                     <tr key={c.id} className={sel.includes(c.id) ? 'sel' : ''} onClick={() => (location.hash = '#/clientes/' + c.id)}>
                       <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={'Seleccionar ' + c.name} checked={sel.includes(c.id)} onChange={e => setSel(e.target.checked ? [...sel, c.id] : sel.filter(x => x !== c.id))} /></td>
-                      <td><div className="prod"><span className="avatar">{ini(c.name)}</span><div><b>{c.name}</b><div className="muted sm nowrap">{c.phone || c.email || c.handle}</div></div></div></td>
+                      <td><div className="prod"><span className="avatar">{ini(c.name)}</span><div><a className="row-link" href={'#/clientes/' + c.id} onClick={e => e.stopPropagation()}><b>{c.name}</b></a><div className="muted sm nowrap">{c.phone || c.email || c.handle}</div></div></div></td>
                       <td><Badge tone={L[1]}>{L[0]}</Badge></td>
                       <td>{rfm[c.id] ? <span className="rfm-pill" style={{ '--c': RFM_GROUPS[rfm[c.id].group].color }}>{RFM_GROUPS[rfm[c.id].group].label}</span> : <span className="muted">—</span>}</td>
                       <td><ProfileBar c={c} /></td>

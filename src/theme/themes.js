@@ -53,6 +53,15 @@ export function mix(a, b, w) { const x = hex(a), y = hex(b); if (!x || !y) retur
 const lum = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 export const isDark = c => { const x = hex(c); return x ? lum(x) < 0.4 : false; };
 export const readable = c => (isDark(c) ? '#ffffff' : '#111111');
+export const contrast = (a, b) => { const x = hex(a), y = hex(b); if (!x || !y) return 21; const [l1, l2] = [lum(x), lum(y)].sort((m, n) => n - m); return (l1 + 0.05) / (l2 + 0.05); };
+// Para letra pequeña: blanco o negro, el que más se lea.
+export const readableSmall = c => (contrast(c, '#ffffff') >= 4.5 || contrast(c, '#ffffff') >= contrast(c, '#111111') ? '#ffffff' : '#111111');
+// Acerca un color al del texto solo lo necesario para que se lea (4,5:1) sobre todos los fondos dados.
+export function legible(color, toward, bgs, min = 4.6) {
+  let c = color;
+  for (let w = 0; w <= 1; w += 0.05) { c = mix(color, toward, w); if (bgs.every(b => contrast(c, b) >= min)) return c; }
+  return c;
+}
 
 // ---------- Variables y atributos para la raíz .sf ----------
 export function themeVars(t0) {
@@ -60,15 +69,15 @@ export function themeVars(t0) {
   const btnRadius = { recto: '0px', pastilla: '999px', tema: Math.min(t.radius, 18) + 'px' }[t.buttonShape] || Math.min(t.radius, 18) + 'px';
   const v = {
     '--sf-primary': t.primary, '--sf-accent': t.accent, '--sf-bg': t.background, '--sf-surface': t.surface,
-    '--sf-text': t.text, '--sf-muted': t.muted, '--sf-radius': t.radius + 'px', '--sf-width': t.width + 'px',
+    '--sf-text': t.text, '--sf-muted': legible(t.muted, t.text, [t.background, t.surface]), '--sf-ink': legible(t.primary, t.text, [t.background, t.surface]), '--sf-radius': t.radius + 'px', '--sf-width': t.width + 'px',
     '--sf-hfont': `'${t.headingFont}', serif`, '--sf-bfont': `'${t.bodyFont}', system-ui, sans-serif`,
-    '--sf-on-primary': readable(t.primary), '--sf-btn-radius': btnRadius,
+    '--sf-on-primary': readable(t.primary), '--sf-fab-ink': readableSmall(t.primary), '--sf-on-accent': readableSmall(t.accent || '#e0452b'), '--sf-btn-radius': btnRadius,
     '--sf-hweight': t.headingWeight, '--sf-hscale': t.headingScale, '--sf-bsize': t.bodySize + 'px', '--sf-track': t.letterSpacing + 'em',
     '--sf-ratio': { cuadrado: '1 / 1', vertical: '4 / 5', horizontal: '4 / 3', alto: '2 / 3' }[t.imageRatio] || '1 / 1',
     '--sf-fit': t.imageFit === 'contener' ? 'contain' : 'cover',
     '--sf-space': { compacto: 0.7, normal: 1, amplio: 1.35 }[t.density] || 1,
-    '--sf-badge': t.badgeColor || t.primary, '--sf-on-badge': readable(t.badgeColor || t.primary),
-    '--sf-logo-h': (Number(t.logoSize) || 34) + 'px', '--sf-price': t.priceColor || t.primary,
+    '--sf-badge': t.badgeColor || t.primary, '--sf-on-badge': readableSmall(t.badgeColor || t.primary),
+    '--sf-logo-h': (Number(t.logoSize) || 34) + 'px', '--sf-price': t.priceColor || legible(t.primary, t.text, [t.background, t.surface]),
   };
   t.schemes.forEach((s, i) => { v[`--sch${i + 1}-bg`] = s.bg; v[`--sch${i + 1}-text`] = s.text; v[`--sch${i + 1}-surface`] = s.surface; v[`--sch${i + 1}-primary`] = s.primary; v[`--sch${i + 1}-on`] = readable(s.primary); });
   return v;

@@ -14,6 +14,7 @@ import { WOMPI_METHOD } from '../commerce/wompi.js';
 import { uid } from '../seed.js';
 import { submitQuote } from '../crm/quotes.js';
 import { submitForm } from '../crm/forms.js';
+import { contactMessage, CONTACT_SOURCE } from '../crm/contact.js';
 import { currentShopId, setCurrentShopId } from '../stores/registry.js';
 
 const stockKey = (p, v) => p + (v ? '::' + v : '');
@@ -261,6 +262,8 @@ export function ingest(st, { orders, inbox, stock }) {
     } else if (it.type === 'contacto' && it.formId) {
       const f = (st.forms || []).find(x => x.id === it.formId);
       if (f && it.data && typeof it.data === 'object') submitForm(st, f.id, it.data, { page: String(it.page || '').slice(0, 120), untrusted: true });
+    } else if (it.type === 'contacto' && it.source === CONTACT_SOURCE) {
+      contactMessage(st, it, { untrusted: true });
     } else if (it.type === 'contacto') {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, source: it.source || 'Tienda online', marketing: !!it.marketing, untrusted: true });
       // Solo la etiqueta «espera-<producto>» del botón «Avísame», y de un producto que exista.

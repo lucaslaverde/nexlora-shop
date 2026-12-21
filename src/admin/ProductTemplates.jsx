@@ -98,7 +98,7 @@ export default function ProductTemplates() {
           <select className="input" style={{ width: 220 }} value={pid || ''} onChange={e => setPid(e.target.value)} aria-label="Producto de ejemplo">{prods.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
           <div className="ios-seg"><button className={device === 'desktop' ? 'on' : ''} onClick={() => setDevice('desktop')} aria-label="Escritorio"><Monitor size={15} /></button><button className={device === 'mobile' ? 'on' : ''} onClick={() => setDevice('mobile')} aria-label="Celular"><Smartphone size={15} /></button></div>
         </div>}>
-          <div className={'pt-stage ' + device}>
+          <div className={'pt-stage ' + device} inert="">
             <ShopCtx.Provider value={fakeShop}>
               <div className={'sf' + (t.glass ? ' sf-glass' : '')} style={themeVars(t)} {...themeAttrs(t)}>
                 <div className="sf-wrap">{pid ? <ProductPage key={pid + tpl.id} productId={pid} add={() => {}} template={tpl} /> : <p className="muted">Agrega un producto para ver la vista previa.</p>}</div>

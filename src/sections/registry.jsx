@@ -12,12 +12,13 @@ import { PRESTIGE_SECTIONS } from './prestige.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
-import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized } from '../commerce/colorMedia.js';
+import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized, srcSet } from '../commerce/colorMedia.js';
 export const EditCtx = createContext({ editing: false, onEdit: () => {} });
 // ShopCtx: carrito de la tienda. En el editor es una versión simulada.
 export const ShopCtx = createContext({ add: () => {}, count: 0, open: () => {} });
 
 import { activeOffer } from '../commerce/metafields.js';
+import { subscribe } from '../storefront/tools.js';
 const SecCtx = createContext(null);
 export const useSectionId = () => useContext(SecCtx)?.id;
 
@@ -71,9 +72,9 @@ export function Btn({ k, linkKey, variant }) {
   return <a className={'sf-btn ' + (variant || '')} href={sec.settings[linkKey] || '#'}><T k={k} placeholder="Botón" /></a>;
 }
 
-export function Img({ src, alt, className }) {
+export function Img({ src, alt, className, widths, sizes }) {
   if (!src) return <div className={'sf-img-ph ' + (className || '')}>Imagen</div>;
-  return <img className={className} src={src} alt={alt || ''} loading="lazy" />;
+  return <img className={className} src={src} srcSet={widths && srcSet(src, widths)} sizes={widths && sizes} alt={alt || ''} loading="lazy" decoding="async" />;
 }
 
 // ---------- Secciones ----------
@@ -145,7 +146,7 @@ function Hero({ s }) {
   const h = { bajo: '46vh', medio: '62vh', alto: '82vh' }[s.height] || '62vh';
   return (
     <div className={'sf-hero align-' + s.align} style={{ minHeight: `min(${h}, 760px)` }}>
-      {s.image && <img className="sf-hero-bg" src={s.image} alt="" />}
+      {s.image && <img className="sf-hero-bg" src={sized(s.image, 1800)} srcSet={srcSet(s.image, [800, 1200, 1800])} sizes="100vw" alt="" fetchpriority="high" />}
       <div className="sf-hero-ov" style={{ opacity: (s.overlay ?? 40) / 100 }} />
       <div className="sf-wrap sf-hero-in">
         <T k="eyebrow" as="p" className="sf-eyebrow" />
@@ -178,7 +179,7 @@ export function ProductCard({ p }) {
   return (
     <div className="sf-card">
       <a href={href} className="sf-card-img">
-        <Img src={sized(cname ? shown[0]?.src : p.image, 700)} alt={p.title} />
+        <Img src={sized(cname ? shown[0]?.src : p.image, 700)} widths={[320, 480, 700]} sizes="(max-width: 760px) 46vw, 300px" alt={p.title} />
         {shown[1]?.src && <img className="sf-card-alt" src={sized(shown[1].src, 700)} alt="" loading="lazy" />}
         {tier && <span className="sf-badge">Hasta -{tier.best}%</span>}
         {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
@@ -276,31 +277,48 @@ function Testimonials({ s }) {
 
 function Faq({ s }) {
   const [open, setOpen] = useState(0);
+  const id = React.useId();
   return (
     <div className="sf-wrap sf-narrow">
       <T k="title" as="h2" className="sf-h2 center" />
       {(s.items || []).map((it, i) => (
         <div key={i} className={'sf-faq' + (open === i ? ' open' : '')}>
-          <button onClick={() => setOpen(open === i ? -1 : i)}><T path={['items', i, 'q']} /><span>{open === i ? '−' : '+'}</span></button>
-          {open === i && <T path={['items', i, 'a']} as="p" className="sf-muted" />}
+          <button aria-expanded={open === i} aria-controls={`${id}-${i}`} onClick={() => setOpen(open === i ? -1 : i)}><T path={['items', i, 'q']} /><span aria-hidden="true">{open === i ? '−' : '+'}</span></button>
+          <div id={`${id}-${i}`} hidden={open !== i}><T path={['items', i, 'a']} as="p" className="sf-muted" /></div>
         </div>
       ))}
     </div>
   );
 }
 
+// Boletín: el correo entra al CRM con permiso de publicidad (antes decía «¡Gracias!» y lo botaba).
+export function NewsForm({ className = 'sf-news', source = 'Boletín', children }) {
+  const { mutate, server } = useStore();
+  const { editing } = useContext(EditCtx);
+  const [st, setSt] = useState('');
+  const send = async e => {
+    e.preventDefault(); if (editing || st === 'busy') return;
+    const fd = new FormData(e.currentTarget);
+    if (fd.get('web')) return setSt('ok'); // casilla trampa: solo la llenan los robots
+    setSt('busy');
+    try { await subscribe({ email: fd.get('email'), source, server, mutate }); setSt('ok'); } catch (x) { setSt(x.message || 'No se pudo enviar. Intenta de nuevo.'); }
+  };
+  if (st === 'ok') return <p className="sf-ok" role="status">¡Gracias! Quedaste en la lista.</p>;
+  return (
+    <form className={className} onSubmit={send}>
+      <input type="email" name="email" required placeholder="tu@correo.com" aria-label="Correo electrónico" autoComplete="email" />
+      <input name="web" tabIndex={-1} autoComplete="off" aria-hidden="true" className="sf-trap" />
+      <button className="sf-btn" disabled={st === 'busy'}>{children || 'Suscribirse'}</button>
+      <small className="sf-news-note">{st && st !== 'busy' ? <span className="sf-err" role="alert">{st}</span> : <>Al suscribirte aceptas recibir novedades y la <a href="#/tienda/p/privacidad">política de datos</a>.</>}</small>
+    </form>
+  );
+}
 function Newsletter() {
-  const [done, setDone] = useState(false);
   return (
     <div className="sf-wrap sf-narrow center">
       <T k="title" as="h2" className="sf-h2" />
       <T k="text" as="p" className="sf-muted" />
-      {done ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : (
-        <form className="sf-news" onSubmit={e => { e.preventDefault(); setDone(true); }}>
-          <input type="email" required placeholder="tu@correo.com" />
-          <button className="sf-btn"><T k="button" /></button>
-        </form>
-      )}
+      <NewsForm><T k="button" /></NewsForm>
     </div>
   );
 }
@@ -333,10 +351,17 @@ function Gallery({ s }) {
   );
 }
 
+// La hora que escribe el dueño es hora de Colombia, esté donde esté el visitante.
+const coTime = d => new Date(/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(d || '') ? d + '-05:00' : /^\d{4}-\d\d-\d\d$/.test(d || '') ? d + 'T23:59:59-05:00' : d || NaN).getTime();
 function Countdown({ s }) {
+  const { editing } = useContext(EditCtx);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  const diff = Math.max(0, new Date(s.date).getTime() - now);
+  const end = coTime(s.date);
+  // Oferta vencida (o sin fecha): en la tienda la sección desaparece en vez de quedarse en 00:00:00.
+  const over = !(end > now);
+  if (over && !editing) return null;
+  const diff = over ? 0 : end - now;
   const parts = [[Math.floor(diff / 864e5), 'días'], [Math.floor(diff / 36e5) % 24, 'horas'], [Math.floor(diff / 6e4) % 60, 'min'], [Math.floor(diff / 1e3) % 60, 'seg']];
   return (
     <div className="sf-wrap center">
@@ -344,6 +369,7 @@ function Countdown({ s }) {
       <T k="text" as="p" className="sf-muted" />
       <div className="sf-count">{parts.map(([v, l]) => <div key={l}><b>{String(v).padStart(2, '0')}</b><span>{l}</span></div>)}</div>
       <Btn k="button" linkKey="link" />
+      {over && <p className="sf-muted sm">{Number.isFinite(end) ? 'Esta cuenta ya terminó: los clientes no ven la sección.' : 'Elige la fecha final: sin ella los clientes no ven la sección.'}</p>}
     </div>
   );
 }
@@ -381,12 +407,19 @@ function RichText({ s }) {
   );
 }
 
+// El reproductor de YouTube pesa ~1 MB y deja cookies: se carga solo si el cliente toca «reproducir».
 function Video({ s }) {
-  const id = (s.url || '').match(/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/)?.[1];
+  const { editing } = useContext(EditCtx);
+  const [on, setOn] = useState(false);
+  const url = s.url || '';
+  const id = url.match(/(?:[?&]v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/)?.[1];
+  if (!id && !editing) return null;
   return (
     <div className="sf-wrap">
       <T k="title" as="h2" className="sf-h2 center" />
-      <div className="sf-video">{id ? <iframe src={`https://www.youtube.com/embed/${id}`} title="Video" allowFullScreen /> : <div className="sf-img-ph">Pega un enlace de YouTube en el panel derecho</div>}</div>
+      <div className={'sf-video' + (/shorts\//.test(url) ? ' vert' : '')}>{!id ? <div className="sf-img-ph">Pega un enlace de YouTube en el panel derecho</div>
+        : on ? <iframe src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`} title={s.title || 'Video'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+        : <button type="button" className="sf-vplay" onClick={() => setOn(true)} aria-label={'Reproducir: ' + (s.title || 'video')}><img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" /><span aria-hidden="true">▶</span></button>}</div>
     </div>
   );
 }
@@ -413,19 +446,24 @@ function footerLink(state, item) {
   const col = state.collections.find(c => plain(c.title) === k || plain(c.title).startsWith(k) || c.id === k);
   if (col) return [item, '#/tienda/coleccion/' + col.id];
   if (k === 'mis pedidos' || k === 'rastrear pedido') return [item, '#/tienda/cuenta'];
+  if (/^(terminos|condiciones)/.test(k)) return [item, '#/tienda/p/terminos'];
+  if (/^(privacidad|politica de (datos|privacidad)|datos personales)/.test(k)) return [item, '#/tienda/p/privacidad'];
+  if (/^(envios|devoluciones|cambios|garantia)/.test(k)) return [item, '#/tienda/p/envios-y-devoluciones'];
+  if (/^(nosotros|sobre nosotros|quienes somos)/.test(k)) return [item, '#/tienda/p/nosotros'];
+  if (/^(contacto|contactanos)/.test(k)) return [item, '#/tienda/p/contacto'];
+  if (k === 'blog') return [item, '#/tienda/blog'];
   if (k === 'pqr' || k.startsWith('peticiones') || k.startsWith('quejas')) return [item, '#/tienda/pqr'];
-  if (k === 'contacto') { const wa = String(state.apps?.whatsapp?.phone ?? state.settings.checkout?.whatsapp ?? '').replace(/\D/g, ''); return [item, wa ? 'https://wa.me/' + wa : '#/tienda']; }
+  if (k === 'contacto') { const wa = String(state.apps?.whatsapp?.phone ?? state.settings.checkout?.whatsapp ?? '').replace(/\D/g, ''); return [item, wa ? 'https://wa.me/' + wa : '#/tienda/p/contacto']; }
   return [item, null];
 }
 
 function Footer({ s }) {
   const { state } = useStore();
-  const [sent, setSent] = useState(false);
   if (s.layout === 'prestige') return (
     <footer className="sf-footer pz-footer">
       <div className="sf-wrap pz-footer-in">
         <div><h4>{s.newsletterTitle || 'Suscríbete a nuestro boletín'}</h4>
-          {sent ? <p className="sf-ok">¡Gracias! Te escribiremos pronto.</p> : <form className="pz-foot-news" onSubmit={e => { e.preventDefault(); setSent(true); }}><input type="email" required placeholder="Correo electrónico" aria-label="Correo electrónico" /><button className="sf-btn">Suscribirse</button></form>}</div>
+          <NewsForm className="pz-foot-news" source="Boletín (pie de página)" /></div>
         {(s.columns || []).map((c, i) => (
           <div key={i}><T path={['columns', i, 'title']} as="h4" /><p className="pz-foot-links">{(c.links || '').split(',').map(x => x.trim()).filter(Boolean).map((x, j) => { const [label, href] = footerLink(state, x); return href ? <a key={j} href={href}>{label}</a> : <span key={j}>{label}</span>; })}</p></div>
         ))}

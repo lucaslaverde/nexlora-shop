@@ -3,10 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import { initialMode, publicSlug, rpc, errText } from './server/client.js';
 import { Sync, ingest, publicState, inventoryOf } from './server/sync.js';
 import { currentStore, storageKey } from './stores/registry.js';
-import { popkidsState, POPKIDS_VERSION } from './stores/popkids.js';
-import { novaState } from './stores/nova.js';
-import { print3dState } from './stores/print3d.js';
-import { marketState } from './stores/market.js';
+import { template as readyTemplate } from './stores/templates.js';
 import { SAMPLE_POSTS } from './blog.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
@@ -27,10 +24,8 @@ export function templateState(template, name) {
 }
 function templateState0(template, name) {
   const base = initialState();
-  if (template === 'popkids') return popkidsState(base);
-  if (template === 'nova') return novaState(base);
-  if (template === 'print3d') return print3dState(base);
-  if (template === 'market') return marketState(base);
+  // main.jsx baja la plantilla antes de dibujar el panel.
+  if (readyTemplate(template)) return readyTemplate(template).make(base);
   if (template === 'vacia') {
     for (const k of ['products', 'orders', 'customers', 'events', 'conversations', 'deals', 'tasks', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) base[k] = [];
     base.discounts = []; base.suppliers = []; base.purchaseOrders = []; base.games = base.games.map(g => ({ ...g, active: false }));
@@ -87,7 +82,7 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     // POP KIDS pasó de tienda de ejemplo a la copia de la tienda real: el ejemplo viejo se reemplaza.
-    if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== POPKIDS_VERSION) {
+    if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== readyTemplate('popkids').version) {
       const old = JSON.parse(raw);
       // Desde la versión 2 se respeta lo que el dueño editó: solo se cambia la página Quiénes somos.
       if (old._template === 'popkids-real-2') {
@@ -95,7 +90,7 @@ function load() {
         const qs = fresh.pages.find(p => p.slug === 'quienes-somos');
         old.pages = (old.pages || []).map(p => (p.slug === 'quienes-somos' && qs ? qs : p));
         if (old.theme?.name === fresh.theme.name) old.theme.customCss = fresh.theme.customCss;
-        old._template = POPKIDS_VERSION;
+        old._template = readyTemplate('popkids').version;
         localStorage.setItem(KEY, JSON.stringify(old));
       } else return templateState('popkids', STORE.name);
     }
@@ -160,7 +155,9 @@ export function StoreProvider({ children }) {
   const sync = useRef(null);
   useEffect(() => {
     if (MODE !== 'demo' || EMBED) return;
-    const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('No se pudo guardar en este navegador:', e?.message); } }, 250);
+    const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); setSrv(x => (x.localError ? { ...x, localError: '' } : x)); }
+      // Antes fallaba en silencio: el dueño seguía trabajando y al recargar perdía todo.
+      catch (e) { console.warn('No se pudo guardar en este navegador:', e?.message); setSrv(x => ({ ...x, localError: /quota/i.test(e?.name + e?.message) ? 'El espacio de este navegador se llenó (casi siempre por fotos subidas). Lo último que hiciste no se está guardando.' : 'Este navegador no está dejando guardar. Lo último que hiciste se perdería al recargar.' })); } }, 250);
     return () => clearTimeout(t);
   }, [state]);
 
@@ -242,7 +239,8 @@ export function StoreProvider({ children }) {
 
   // mutate(fn): recibe una copia del estado y la modifica directamente.
   const mutate = useCallback(fn => setState(prev => { const next = structuredClone(prev); fn(next); return next; }), []);
-  const reset = useCallback(() => setState(STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name)), []);
+  // Solo en modo demo: con la tienda real conectada, «restablecer» borraría los pedidos del servidor.
+  const reset = useCallback(() => MODE === 'demo' && setState(STORE.template === 'aurora' ? initialState() : templateState(STORE.template, STORE.name)), []);
   // Cada 30 s: avanza las automatizaciones cuyas esperas ya vencieron.
   useEffect(() => {
     const t = setInterval(() => setState(prev => {

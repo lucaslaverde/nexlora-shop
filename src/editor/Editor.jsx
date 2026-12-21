@@ -140,7 +140,7 @@ export default function Editor({ pageId }) {
       <header className="ed-top">
         <div className="row">
           <a className="icon-btn" href="#/tienda-online/paginas" title="Salir al panel"><ArrowLeft size={18} /></a>
-          <select className="input ed-page-sel" value={pageId} onChange={e => { if (e.target.value === '__new') setLeft('nueva'); else if (e.target.value === '__producto') location.hash = '#/tienda-online/plantillas'; else if (e.target.value === '__coleccion') location.hash = '#/productos/colecciones'; else location.hash = '#/editor/' + e.target.value; }}>
+          <select aria-label="Página que estás editando" className="input ed-page-sel" value={pageId} onChange={e => { if (e.target.value === '__new') setLeft('nueva'); else if (e.target.value === '__producto') location.hash = '#/tienda-online/plantillas'; else if (e.target.value === '__coleccion') location.hash = '#/productos/colecciones'; else location.hash = '#/editor/' + e.target.value; }}>
             <optgroup label="Páginas">{state.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>
             <optgroup label="Plantillas"><option value="__producto">Producto (plantilla)</option><option value="__coleccion">Colecciones</option></optgroup>
             <option value="__new">+ Nueva página…</option>
@@ -154,7 +154,7 @@ export default function Editor({ pageId }) {
         <div className="row">
           <button className="icon-btn" onClick={undo} disabled={!past.current.length} title="Deshacer (Ctrl+Z)"><Undo2 size={18} /></button>
           <button className="icon-btn" onClick={redo} disabled={!future.current.length} title="Rehacer (Ctrl+Shift+Z)"><Redo2 size={18} /></button>
-          <a className="btn" href={'#/vista-previa' + (page.kind === 'inicio' ? '' : '/p/' + page.slug)} target="_blank" rel="noreferrer"><Eye size={16} /><span className="hide-sm">Vista previa</span></a>
+          <a className="btn" href={'#/vista-previa' + (page.kind === 'inicio' ? '' : '/p/' + page.slug)} target="_blank" rel="noreferrer" title="Vista previa"><Eye size={16} /><span className="hide-sm">Vista previa</span></a>
           <div className="sched-wrap">
             <button className="icon-btn" title="Programar publicación" onClick={() => setScheduling(!scheduling)}><Clock size={18} /></button>
             {scheduling && <SchedulePop onSave={schedule} close={() => setScheduling(false)} />}
@@ -316,7 +316,7 @@ function AddSection({ onPick, close }) {
   return (
     <div className="modal-bg" onClick={close}>
       <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-h"><h3>Agregar sección</h3><button className="icon-btn" onClick={close}><X size={18} /></button></div>
+        <div className="modal-h"><h3>Agregar sección</h3><button className="icon-btn" title="Cerrar" onClick={close}><X size={18} /></button></div>
         <div className="search in-modal"><Search size={16} /><input autoFocus placeholder="Buscar secciones…" value={q} onChange={e => setQ(e.target.value)} /></div>
         <div className="chips">{cats.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>
         <div className="sec-lib">{list.map(([k, d]) => (
@@ -376,7 +376,7 @@ export function FieldInput({ f, value, onChange }) {
     }
     case 'image': {
       const imgs = [...new Set([...state.files.map(x => x.url), ...state.products.map(p => p.image)])].slice(0, 8);
-      return <div className="img-field">{value ? <img src={value} alt="" /> : <div className="img-ph">Sin imagen</div>}<UploadImage onDone={onChange} /><input className="input" value={value || ''} placeholder="URL de la imagen" onChange={e => onChange(e.target.value)} /><div className="img-pick">{imgs.map(u => <button key={u} onClick={() => onChange(u)}><img src={u} alt="" /></button>)}</div></div>;
+      return <div className="img-field">{value ? <img src={value} alt="" /> : <div className="img-ph">Sin imagen</div>}<UploadImage onDone={onChange} /><input className="input" value={value || ''} placeholder="URL de la imagen" onChange={e => onChange(e.target.value)} /><div className="img-pick">{imgs.map((u, i) => <button type="button" key={u} aria-label={`Usar la foto ${i + 1}`} onClick={() => onChange(u)}><img src={u} alt="" /></button>)}</div></div>;
     }
     case 'code': return <textarea className="input code" rows={8} spellCheck={false} value={value || ''} onChange={e => onChange(e.target.value)} />;
     case 'form': return <><select className="input" value={value || ''} onChange={e => onChange(e.target.value)}>{(state.forms || []).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><a className="link sm" href="#/apps/formularios" target="_blank" rel="noreferrer">Editar formularios →</a></>;
@@ -396,7 +396,7 @@ export function ItemsField({ f, items = [], onChange, focus }) {
         <div key={i} className={'item' + (open === i ? ' open' : '') + (it?.hidden ? ' off' : '')}>
           <div className="item-h" onClick={() => setOpen(open === i ? -1 : i)}>
             <span>{it[f.sub[0].key]?.toString().slice(0, 28) || `Elemento ${i + 1}`}</span>
-            <span className="row" onClick={e => e.stopPropagation()}><OffBtn off={it?.hidden} label="bloque" onClick={() => set(i, 'hidden', !it?.hidden)} /><button onClick={() => mv(i, -1)}><ChevronUp size={14} /></button><button onClick={() => mv(i, 1)}><ChevronDown size={14} /></button><button onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={14} /></button></span>
+            <span className="row" onClick={e => e.stopPropagation()}><OffBtn off={it?.hidden} label="bloque" onClick={() => set(i, 'hidden', !it?.hidden)} /><button title="Subir" onClick={() => mv(i, -1)}><ChevronUp size={14} /></button><button title="Bajar" onClick={() => mv(i, 1)}><ChevronDown size={14} /></button><button title="Quitar" onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={14} /></button></span>
           </div>
           {open === i && <div className="item-b">{f.sub.map(sf => <label key={sf.key} className={'field' + ((it._off || []).includes(sf.key) ? ' is-off' : '')}><span>{sf.label}{canHide(sf) && <OffBtn off={(it._off || []).includes(sf.key)} label={sf.label} onClick={() => set(i, '_off', toggleIn(it._off, sf.key))} />}</span><FieldInput f={sf.fromItems ? { ...sf, options: [...new Set(items.map(x => x[sf.key]).filter(Boolean))] } : sf} value={it[sf.key]} onChange={v => set(i, sf.key, v)} /></label>)}</div>}
         </div>
@@ -415,7 +415,7 @@ function Inspector({ s, variant, setVariant, onChange, setSection, ops, close, f
   const com = s.type === 'community' ? (state.community || []).find(c => c.id === s.settings.codeId) : null;
   return (
     <div className="insp">
-      <div className="insp-h"><div><span className="muted sm">Sección{s.ab?.enabled ? ` · editando variante ${variant.toUpperCase()}` : ''}</span><h3>{def.name}</h3></div><button className="icon-btn" onClick={close}><X size={18} /></button></div>
+      <div className="insp-h"><div><span className="muted sm">Sección{s.ab?.enabled ? ` · editando variante ${variant.toUpperCase()}` : ''}</span><h3>{def.name}</h3></div><button className="icon-btn" title="Cerrar" onClick={close}><X size={18} /></button></div>
       <div className="seg three">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'ab' && s.ab?.enabled && ' ●'}</button>)}</div>
       <div className="insp-b">
         {tab !== 'ab' && s.ab?.enabled && (

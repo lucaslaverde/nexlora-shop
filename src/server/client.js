@@ -52,7 +52,20 @@ export function errText(e) {
 }
 
 // Llamada a una función pública (RPC) que devuelve el error con texto claro.
+async function publicRpc(name, args) {
+  const c = getConfig(); if (!c) throw new Error('La tienda no está conectada.');
+  const stop = new AbortController(); const t = setTimeout(() => stop.abort(), 20000);
+  let r;
+  try { r = await fetch(`${c.url}/rest/v1/rpc/${name}`, { method: 'POST', signal: stop.signal, headers: { apikey: c.key, 'Content-Type': 'application/json', ...(c.key.startsWith('eyJ') ? { Authorization: 'Bearer ' + c.key } : {}) }, body: JSON.stringify(args || {}) }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'La tienda está tardando demasiado. Intenta de nuevo.' : 'Sin conexión. Revisa tu internet e intenta de nuevo.'); }
+  finally { clearTimeout(t); }
+  const text = await r.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch { /* */ }
+  if (!r.ok) throw new Error(errText(data?.message ? data : { message: 'El servidor respondió ' + r.status }));
+  return data;
+}
 export async function rpc(name, args) {
+  // La tienda pública llama directo por HTTP: no necesita bajar la librería de Supabase (233 KB).
+  if (publicSlug()) return publicRpc(name, args);
   const c = await sb();
   const { data, error } = await c.rpc(name, args);
   if (error) throw new Error(errText(error));

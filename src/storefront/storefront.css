@@ -35,7 +35,7 @@
 .sf-nav a:hover { color: var(--sf-primary); }
 .sf-burger { display: none; background: none; border: 0; font-size: 22px; color: inherit; cursor: pointer; }
 .sf-cart-btn { margin-left: auto; background: none; border: 1px solid rgba(127,127,127,.35); color: inherit; border-radius: 999px; padding: 8px 14px; cursor: pointer; font-family: inherit; font-size: 14px; }
-.sf-cart-btn b { background: var(--sf-primary); color: #fff; border-radius: 99px; padding: 1px 8px; margin-left: 4px; font-size: 12px; }
+.sf-cart-btn b { background: var(--sf-primary); color: var(--sf-fab-ink, #fff); border-radius: 99px; padding: 1px 8px; margin-left: 4px; font-size: 12px; }
 
 .sf-hero { position: relative; display: flex; align-items: center; color: #fff; overflow: hidden; background: var(--sf-primary); }
 .sf .sf-hero-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
@@ -153,7 +153,7 @@
 .sf-framed { position: relative; }
 .sf-frame-cover { position: absolute; inset: 0; cursor: pointer; }
 .sf-codeframe { background: transparent; }
-.sf .sf-btn.sf-wa { background: #25d366; border-color: #25d366; color: #0b2e17; }
+.sf .sf-btn.sf-wa { background: #25d366 !important; border-color: #25d366; color: #0b2e17 !important; }
 .sf-trust { font-size: 13px; color: var(--sf-muted); text-align: center; margin: 4px 0 0; }
 
 /* Agotado: cuándo vuelve + «Avísame» */
