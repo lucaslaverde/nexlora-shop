@@ -58,6 +58,8 @@ Cada punto es un problema encontrado, corregido y comprobado. En Supabase ya se 
 Pruebas nuevas: `auditar`, `compra`, `panel`, `logica` y `todo` (corre las 11 suites).
 Aviso al celular del dueño cuando alguien escribe por la página de contacto (`supabase/migraciones/2026-12-21-aviso-contacto.sql`), sin apellido ni teléfono.
 
+**Arreglo de seguridad del mismo día:** los datos que recuerda el checkout quedan separados por servidor y tienda (un enlace a otra tienda podía leerlos y enviarlos), no se envían sin que el cliente toque el formulario, la contraseña de la tienda se guarda con sal y cálculo lento, y el aviso de contacto ya no lleva el texto del cliente. Prueba nueva: `pruebas/privacidad.mjs`.
+
 ## 21 de diciembre de 2026, noche (rama de trabajo, no publicado)
 
 - Editor de la tienda: el panel izquierdo ya no corta los estilos, colores ni nombres; buscador dentro del editor (secciones, bloques y ajustes del tema).

@@ -226,8 +226,8 @@ const inbox = d => as('anon', () => q('select public.submit_inbox($1, $2, $3)', 
 await inbox({ name: 'Ana Gómez', phone: '3104445566', message: 'Hola, ¿hacen envíos? Mi número es 310 444 5566', source: 'Página de contacto' });
 await inbox({ email: 'x@y.co', message: 'Se suscribió', source: 'Boletín' });
 const sal = (await q('select body from net.salida')).rows.map(r => r.body);
-ok(sal.length === 1 && /Mensaje de Ana$/.test(sal[0].title) && /envíos/.test(sal[0].message), 'el mensaje de contacto avisa al celular del dueño (el boletín no)');
-ok(!/310|5566|Gómez/.test(JSON.stringify(sal)), 'el aviso no lleva apellido ni celular');
+ok(sal.length === 1 && /Mensaje de Ana$/.test(sal[0].title) && /panel/.test(sal[0].message), 'el mensaje de contacto avisa al celular del dueño (el boletín no)');
+ok(!/310|5566|Gómez|envíos/.test(JSON.stringify(sal)), 'el aviso no lleva apellido, celular ni el texto del cliente');
 
 console.log(`\n${fails ? fails + ' FALLAS' : 'BASE DE DATOS OK'}`);
 process.exit(fails ? 1 : 0);

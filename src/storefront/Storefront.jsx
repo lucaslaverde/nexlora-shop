@@ -26,7 +26,7 @@ import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
 import { inCollection } from '../commerce/collections.js';
-import { cartKey, readCart, writeCart, cartFromLink, cartLink, mailHint, phoneError, useDialog, useScrollMemory, passHash } from './tools.js';
+import { cartKey, readCart, writeCart, cartFromLink, cartLink, mailHint, phoneError, useDialog, useScrollMemory, passMatches, mineKey } from './tools.js';
 import { searchProducts } from '../commerce/search.js';
 import { deliveryRange, minutesToCutoff, shipDay, savedDept, saveDept } from '../commerce/delivery.js';
 import { CIUDADES, deptOfCity } from '../commerce/ciudades.js';
@@ -175,7 +175,7 @@ function PasswordPage() {
   const go = async e => {
     e.preventDefault();
     // Antes cualquier texto abría la tienda. Es una cortina para antes de lanzar, no una caja fuerte.
-    if (S.passwordHash && (await passHash(v)) !== S.passwordHash) return setErr('Esa no es la contraseña.');
+    if (S.passwordHash && !(await passMatches(v, S.passwordHash))) return setErr('Esa no es la contraseña.');
     if (!S.passwordHash) return setErr('La tienda abre muy pronto.');
     try { sessionStorage.setItem('nx-pass', S.passwordHash); } catch { /* */ }
     location.reload();
@@ -792,13 +792,15 @@ function Checkout({ lines, setCart, onDone }) {
   const [busy, setBusy] = useState(false); const [sendErr, setSendErr] = useState('');
   // Si ganó un código en un juego, ya viene puesto.
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
-  const [saved0] = useState(() => { for (const [s, k] of [[() => sessionStorage, DRAFT], [() => localStorage, ME]]) { try { const v = JSON.parse(s().getItem(k)); if (v) return v; } catch { /* */ } } return {}; });
+  const [saved0] = useState(() => { for (const [s, k] of [[() => sessionStorage, DRAFT], [() => localStorage, ME]]) { try { const v = JSON.parse(s().getItem(mineKey(k))); if (v) return v; } catch { /* */ } } return {}; });
   const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: savedDept(), city: '', address: '', method: 'envio', code: won, pay: pub && wompiOn(S) ? 'wompi' : 'contraentrega', notes: '', remember: !!saved0.remember, ...pickKeys(saved0, KEEP) });
+  // Borra lo que guardó la versión anterior, que no separaba por tienda.
+  useEffect(() => { try { sessionStorage.removeItem(DRAFT); localStorage.removeItem(ME); } catch { /* */ } }, []);
   const [touched, setTouched] = useState({});
   const blur = k => () => setTouched(t => ({ ...t, [k]: true }));
   // Si recarga o vuelve atrás no pierde lo escrito (dura lo que la pestaña). «Recordar» lo guarda en el equipo, sin documento.
-  useEffect(() => { try { sessionStorage.setItem(DRAFT, JSON.stringify(pickKeys(f, KEEP))); } catch { /* */ } }, [f]);
-  const keepData = () => { try { sessionStorage.removeItem(DRAFT); if (f.remember) localStorage.setItem(ME, JSON.stringify({ ...pickKeys(f, KEEP), notes: undefined, remember: true })); else localStorage.removeItem(ME); } catch { /* */ } };
+  useEffect(() => { try { sessionStorage.setItem(mineKey(DRAFT), JSON.stringify(pickKeys(f, KEEP))); } catch { /* */ } }, [f]);
+  const keepData = () => { try { sessionStorage.removeItem(mineKey(DRAFT)); if (f.remember) localStorage.setItem(mineKey(ME), JSON.stringify({ ...pickKeys(f, KEEP), notes: undefined, remember: true })); else localStorage.removeItem(mineKey(ME)); } catch { /* */ } };
   const phoneErr = phoneError(f.phone);
   const hint = mailHint(f.email);
   const problems = cartProblems(lines);
@@ -845,7 +847,9 @@ function Checkout({ lines, setCart, onDone }) {
   // crear dos contactos de la misma persona (uno con correo y otro con celular).
   const emailOk = /^\S+@\S+\.\S+$/.test(f.email);
   const phoneOk = f.phone.replace(/\D/g, '').length >= 10;
-  const ready = emailOk && (phoneOk || !ck.requirePhone);
+  // Los datos que se rellenan solos no se envían hasta que el cliente toque el formulario.
+  const moved = Object.keys(touched).length > 0 || ['name', 'email', 'phone'].some(k => f[k] !== (saved0[k] || ''));
+  const ready = moved && emailOk && (phoneOk || !ck.requirePhone);
   useEffect(() => {
     if (started.current || !ready) return;
     const t = setTimeout(() => {

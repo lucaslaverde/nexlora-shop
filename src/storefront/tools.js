@@ -1,6 +1,6 @@
 // Utilidades de la tienda: carrito por tienda, enlace para recuperar el carrito, correos y ventanas accesibles.
 import { useEffect, useRef } from 'react';
-import { publicSlug, initialMode, rpc } from '../server/client.js';
+import { publicSlug, initialMode, getConfig, rpc } from '../server/client.js';
 import { currentStore, currentShopId } from '../stores/registry.js';
 import { ensureContact, log } from '../crm/engine.js';
 
@@ -11,6 +11,9 @@ export function cartKey() {
   const id = m === 'public' ? 'pub-' + publicSlug() : m === 'owner' ? 'srv-' + (currentShopId() || '') : currentStore().id;
   return id === 'aurora' ? CART : CART + ':' + id;
 }
+// Datos personales que se recuerdan en el checkout: separados por servidor Y por tienda. Todas las tiendas
+// comparten dominio: sin esto, un enlace a otra tienda leería el nombre, celular y dirección del cliente.
+export const mineKey = k => [k, initialMode() === 'demo' ? 'demo' : getConfig()?.url || '', cartKey()].join('|');
 const cleanCart = l => (Array.isArray(l) ? l : []).filter(i => i && typeof i.productId === 'string' && i.qty > 0).slice(0, 60).map(i => ({ productId: i.productId, variantId: i.variantId || undefined, qty: Math.min(999, Math.floor(i.qty)) }));
 export function readCart() {
   try { const own = localStorage.getItem(cartKey()); return cleanCart(JSON.parse(own ?? localStorage.getItem(CART))); } catch { return []; }
@@ -104,7 +107,11 @@ export function useScrollMemory(path) {
 }
 
 // Contraseña de «Próximamente»: se guarda solo la huella, nunca el texto.
-export async function passHash(text) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('nx-tienda:' + String(text).trim()));
-  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+// La huella viaja con la tienda publicada, por eso lleva sal al azar y un cálculo lento (PBKDF2).
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+export async function passHash(text, salt = hex(crypto.getRandomValues(new Uint8Array(16)))) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(text).trim()), 'PBKDF2', false, ['deriveBits']);
+  return salt + ':' + hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 310000 }, key, 256));
 }
+export const passMatches = async (text, saved) => (await passHash(text, String(saved).split(':')[0])) === saved;

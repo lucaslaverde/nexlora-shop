@@ -66,7 +66,7 @@ await correr({
     const s = await p.estado(); const o = s.orders[s.orders.length - 1]; check(s.orders.length === n0 + 1 && o.department === 'Risaralda', 'el pedido quedó en el panel');
     check(/Gracias por tu compra/.test(t) && t.includes(x.title) && /Te escribimos por WhatsApp para confirmar/.test(t), 'la página de gracias muestra el pedido y qué sigue');
     check(s.products.find(q => q.id === x.id).stock === x.stock - 1, 'descontó el stock');
-    const me = await p.evaluate(() => JSON.parse(localStorage.getItem('nx-mis-datos'))); check(me?.city === 'Pereira' && !me.docNumber, 'recuerda los datos si el cliente quiere, sin el documento');
+    const me = await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('nx-mis-datos|'))))); check(me?.city === 'Pereira' && !me.docNumber, 'recuerda los datos si el cliente quiere, sin el documento');
   },
   'Catálogo': async ({ abrir, check, sleep }) => {
     const p = await abrir({ store: 'print3d' }); await p.ir('/tienda/coleccion/todo');

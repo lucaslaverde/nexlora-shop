@@ -13,7 +13,7 @@ const setVal = (p, sel, v) => p.evaluate((s, val) => { const el = typeof s === '
 const typeIn = (p, label, v) => p.evaluate((l, val) => { const lab = [...document.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(l)); const el = lab?.querySelector('input') || lab?.parentElement?.querySelector('input'); if (!el) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, val); el.dispatchEvent(new Event('input', { bubbles: true })); return true; }, label, v);
 const byPh = (p, ph, v) => setVal(p, `input[placeholder^="${ph}"]`, v);
 const click = (p, sel, t) => p.evaluate((s, x) => { const el = [...document.querySelectorAll(s)].find(q => q.textContent.trim().includes(x)); if (!el) return false; el.click(); return true; }, sel, t);
-const body = p => p.evaluate(() => document.body.innerText);
+const body = p => p.evaluate(() => document.body.innerText).catch(() => '');
 const waitText = async (p, t, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await body(p)).includes(t)) return true; await sleep(300); } return false; };
 
 // ---------- 1) Dueño: conectar, crear cuenta, crear tienda ----------

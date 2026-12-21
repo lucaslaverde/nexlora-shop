@@ -8,10 +8,11 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\\/g, '/').r
 const TMP = tmpdir().replace(/\\/g, '/');
 const T = f => ROOT + '/pruebas/' + f;
 const viejo = TMP + '/nx-esquema-viejo.sql';
-writeFileSync(viejo, execFileSync('git', ['show', 'origin/main:supabase/schema.sql'], { cwd: ROOT, maxBuffer: 1e8 }));
+// Esquema de antes de las migraciones de diciembre (fijo: main ya las incluye).
+writeFileSync(viejo, execFileSync('git', ['show', '073db0b:supabase/schema.sql'], { cwd: ROOT, maxBuffer: 1e8 }));
 
 const ALL = {
-  logica: [['logica.mjs']], compra: [['compra.mjs']], panel: [['panel.mjs']], popkids: [['popkids.mjs', TMP]],
+  logica: [['logica.mjs']], compra: [['compra.mjs']], privacidad: [['privacidad.mjs']], panel: [['panel.mjs']], popkids: [['popkids.mjs', TMP]],
   drop: [['e2e-drop.mjs', 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]],
   migracion: [['migtest.mjs', ROOT, viejo]], servidor: [['e2e5.mjs'], 54321], pago: [['e2ewompi.mjs'], 54331], auditor: [['auditar.mjs', TMP + '/nx-auditoria.json']],
 };

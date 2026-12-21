@@ -90,7 +90,7 @@ function PasswordCard() {
   const save = async () => { const h = await passHash(v); mutate(st => { st.settings.passwordHash = h; st.settings.password = true; }); setV(''); };
   return (
     <Card title="Protección con contraseña">
-      <div className="row between"><p className="muted">Mientras esté activa, los visitantes ven «Muy pronto abrimos» y solo entra quien tenga la contraseña.</p><Toggle label="Protección con contraseña" checked={!!S.password} onChange={x => mutate(st => { st.settings.password = x; })} /></div>
+      <div className="row between"><p className="muted">Mientras esté activa, los visitantes ven «Muy pronto abrimos» y solo entra quien tenga la contraseña. Es una cortina, no una caja fuerte: alguien con conocimientos técnicos podría ver el catálogo. No uses una contraseña que ya tengas en otro sitio.</p><Toggle label="Protección con contraseña" checked={!!S.password} onChange={x => mutate(st => { st.settings.password = x; })} /></div>
       {S.password && <>
         {!S.passwordHash && <p className="ai-err">Falta elegir la contraseña: por ahora nadie puede entrar a la tienda.</p>}
         <div className="row"><input className="input" style={{ maxWidth: 260 }} type="text" value={v} onChange={e => setV(e.target.value)} placeholder={S.passwordHash ? 'Escribe una nueva para cambiarla' : 'Contraseña para visitantes'} aria-label="Contraseña de la tienda" /><Btn disabled={v.trim().length < 4} onClick={save}>{S.passwordHash ? 'Cambiar' : 'Guardar'}</Btn></div>
