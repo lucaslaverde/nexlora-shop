@@ -820,8 +820,8 @@ begin\r
     title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d->>'source' = 'Página de contacto' then\r
     title := '✉️ Mensaje de ' || coalesce(left(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 40), 'un cliente');\r
-    -- Los números largos (celulares, documentos) se tapan: el aviso solo lleva datos mínimos.\r
-    msg := left(regexp_replace(coalesce(d->>'message', ''), '[0-9][0-9 .-]{5,}[0-9]', '•••', 'g'), 160) || E'\\nRespóndelo desde el panel.'; tags := '["envelope"]';\r
+    -- El texto del cliente no sale a ntfy: puede traer correos, direcciones o documentos.\r
+    msg := 'Léelo y respóndelo desde el panel.'; tags := '["envelope"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'pqr' then\r
     title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Un cliente') || case when coalesce(d->>'orderNumber', '') <> '' then ' · pedido #' || (d->>'orderNumber') else '' end || E'\\n' || left(coalesce(d->>'message', ''), 160) || E'\\nTienes 15 días hábiles para responder.'; tags := '["warning"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'pago' then\r
