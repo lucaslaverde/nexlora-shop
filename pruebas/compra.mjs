@@ -21,7 +21,7 @@ await correr({
     const p = await abrir(); await p.ir('/tienda-online/preferencias');
     await p.clic('button[role=switch][aria-label="Protección con contraseña"]'); await p.escribir('input[aria-label="Contraseña de la tienda"]', 'cafe2026'); await p.clic('button', 'Guardar'); await sleep(700);
     await p.ir('/tienda'); check(/Muy pronto abrimos/.test(await p.texto()), 'la tienda queda tapada');
-    await p.escribir('.sf-pass input', 'cualquiera'); await p.clic('.sf-pass button'); check(/no es la contraseña/.test(await p.texto()), 'una contraseña falsa NO entra');
+    await p.escribir('.sf-pass input', 'cualquiera'); await p.clic('.sf-pass button'); await p.waitForSelector('.sf-pass .sf-err', { timeout: 8000 }).catch(() => {}); check(/no es la contraseña/.test(await p.texto()) && !(await p.$('.sf-header')), 'una contraseña falsa NO entra');
     await p.escribir('.sf-pass input', 'cafe2026'); await p.clic('.sf-pass button'); await p.waitForSelector('.sf-header', { timeout: 6000 }).catch(() => {}); check(!!(await p.$('.sf-header')), 'la correcta sí entra');
   },
   'Carrito': async ({ abrir, check, sleep }) => {

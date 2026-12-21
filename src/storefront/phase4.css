@@ -27,14 +27,14 @@
 .sf-stars-row { font-size: 15px; display: flex; align-items: center; gap: 4px; margin: 2px 0 10px; }
 .sf-stars-row.small { font-size: 12.5px; margin: 0; }
 .sf-stars-on { color: #9a6400; letter-spacing: 1px; }
-.sf-stars-off { color: rgba(127,127,127,.35); letter-spacing: 1px; }
+.sf-stars-off { color: #8a8a8a; letter-spacing: 1px; }
 .sf-reviews { padding: 8px 0 64px; max-width: 760px; }
 .sf-review { padding: 16px 0; border-bottom: 1px solid rgba(127,127,127,.2); }
 .sf-review p { margin: 6px 0; }
 .sf-review-form { display: grid; gap: 10px; margin-top: 18px; max-width: 520px; }
 .sf-review-form input, .sf-review-form textarea { padding: 12px 14px; border-radius: var(--sf-radius); border: 1px solid rgba(127,127,127,.4); background: var(--sf-surface); color: inherit; font: inherit; }
 .sf-star-pick { display: flex; gap: 2px; }
-.sf-star-pick button { background: none; border: 0; font-size: 28px; color: rgba(127,127,127,.35); cursor: pointer; padding: 0 2px; }
+.sf-star-pick button { background: none; border: 0; font-size: 28px; color: #8a8a8a; cursor: pointer; padding: 0 2px; }
 .sf-star-pick button.on { color: #9a6400; }
 
 /* Botón de WhatsApp: abajo a la derecha, por encima de la barra de vista previa. */
