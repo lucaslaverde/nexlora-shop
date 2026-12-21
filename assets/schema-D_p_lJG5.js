@@ -1,0 +1,1082 @@
+const e=`-- =====================================================================================\r
+-- Nexlora Shop · base de datos (Supabase / Postgres 15+)\r
+-- Cómo usarlo: Supabase → SQL Editor → pegar TODO este archivo → Run. Se puede correr\r
+-- varias veces: no borra datos.\r
+--\r
+-- Seguridad (resumen):\r
+--  · Cada tienda tiene un dueño (auth.users). Solo el dueño lee o cambia sus datos (RLS).\r
+--  · El público NO lee tablas: usa funciones (RPC) con reglas estrictas.\r
+--  · Los precios, descuentos, envío y stock de un pedido los calcula el SERVIDOR con la\r
+--    misma lógica de src/commerce/pricing.js. Lo que mande el navegador no cuenta.\r
+--  · Los códigos de descuento nunca se publican; el servidor los valida.\r
+--  · Límites anti-abuso: pedidos por celular, pedidos por minuto, reseñas y premios por hora.\r
+-- =====================================================================================\r
+\r
+\r
+-- ---------- Tablas ----------\r
+create table if not exists public.shops (\r
+  id uuid primary key default gen_random_uuid(),\r
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,\r
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,40}$'),\r
+  name text not null check (length(name) between 1 and 80),\r
+  order_seq int not null default 1000,\r
+  created_at timestamptz not null default now()\r
+);\r
+\r
+-- Todo lo del panel (productos, descuentos, CRM, páginas…) en un documento por tienda.\r
+-- \`version\` evita que dos pestañas se pisen: se guarda solo si nadie guardó antes.\r
+create table if not exists public.shop_admin (\r
+  shop_id uuid primary key references public.shops(id) on delete cascade,\r
+  data jsonb not null,\r
+  version int not null default 1,\r
+  updated_at timestamptz not null default now()\r
+);\r
+\r
+-- Lo que ve el público (sin costos, sin clientes, sin códigos). Lo genera el panel al guardar.\r
+create table if not exists public.shop_public (\r
+  shop_id uuid primary key references public.shops(id) on delete cascade,\r
+  data jsonb not null,\r
+  updated_at timestamptz not null default now()\r
+);\r
+\r
+-- Inventario: la verdad del stock (los pedidos lo descuentan aquí, sin carreras).\r
+create table if not exists public.inventory (\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  product_id text not null,\r
+  variant_id text not null default '',\r
+  stock int not null check (stock >= 0),\r
+  primary key (shop_id, product_id, variant_id)\r
+);\r
+\r
+-- Códigos emitidos por el servidor (premios de juegos) y usos de cualquier código.\r
+create table if not exists public.codes (\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  code text not null,\r
+  data jsonb,              -- null = el código vive en el documento del panel; aquí solo se cuentan usos\r
+  uses int not null default 0,\r
+  created_at timestamptz not null default now(),\r
+  primary key (shop_id, code)\r
+);\r
+\r
+-- Pedidos (uno por fila) y bandeja de entrada (leads, reseñas, carritos) para el panel.\r
+create table if not exists public.records (\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  kind text not null check (kind in ('orders', 'inbox')),\r
+  id text not null,\r
+  data jsonb not null,\r
+  created_at timestamptz not null default now(),\r
+  updated_at timestamptz not null default now(),\r
+  primary key (shop_id, kind, id)\r
+);\r
+create index if not exists records_recent on public.records (shop_id, kind, created_at desc);\r
+\r
+-- ---------- Permisos ----------\r
+alter table public.shops enable row level security;\r
+alter table public.shop_admin enable row level security;\r
+alter table public.shop_public enable row level security;\r
+alter table public.inventory enable row level security;\r
+alter table public.codes enable row level security;\r
+alter table public.records enable row level security;\r
+\r
+create or replace function public.nx_is_owner(p_shop uuid) returns boolean\r
+language sql stable security definer set search_path = public as $$\r
+  select exists (select 1 from public.shops where id = p_shop and owner_id = auth.uid());\r
+$$;\r
+\r
+drop policy if exists shops_owner on public.shops;\r
+create policy shops_owner on public.shops for all to authenticated\r
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());\r
+drop policy if exists admin_owner on public.shop_admin;\r
+create policy admin_owner on public.shop_admin for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));\r
+drop policy if exists public_owner on public.shop_public;\r
+create policy public_owner on public.shop_public for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));\r
+drop policy if exists inventory_owner on public.inventory;\r
+create policy inventory_owner on public.inventory for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));\r
+drop policy if exists codes_owner on public.codes;\r
+create policy codes_owner on public.codes for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));\r
+drop policy if exists records_owner on public.records;\r
+create policy records_owner on public.records for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));\r
+\r
+-- El público no toca tablas directamente.\r
+revoke all on public.shops, public.shop_admin, public.shop_public, public.inventory, public.codes, public.records from anon;\r
+grant select, insert, update, delete on public.shops, public.shop_admin, public.shop_public, public.inventory, public.codes, public.records to authenticated;\r
+\r
+-- ---------- Utilidades ----------\r
+create or replace function public.nx_live(d jsonb, at timestamptz) returns boolean\r
+language sql immutable as $$\r
+  select coalesce((d->>'active')::boolean, false)\r
+     and (nullif(d->>'startsAt', '') is null or (d->>'startsAt')::timestamptz <= at)\r
+     and (nullif(d->>'endsAt', '') is null or (d->>'endsAt')::timestamptz >= at);\r
+$$;\r
+\r
+create or replace function public.nx_money(n numeric) returns text\r
+language sql immutable as $$ select '$' || replace(to_char(round(n), 'FM999,999,999,990'), ',', '.'); $$;\r
+\r
+-- Celular: últimos 10 dígitos. Correo: en minúscula.\r
+create or replace function public.nx_phone(t text) returns text\r
+language sql immutable as $$ select right(regexp_replace(coalesce(t, ''), '\\D', '', 'g'), 10); $$;\r
+\r
+create or replace function public.nx_same_person(a jsonb, b jsonb) returns boolean\r
+language sql immutable as $$\r
+  select (length(public.nx_phone(a->>'phone')) >= 7 and public.nx_phone(a->>'phone') = public.nx_phone(b->>'phone'))\r
+      or (coalesce(a->>'email', '') <> '' and lower(btrim(a->>'email')) = lower(btrim(b->>'email')));\r
+$$;\r
+\r
+-- Busca un código: primero en el panel, luego en los emitidos por el servidor; suma los usos del servidor.\r
+create or replace function public.nx_find_code(p_shop uuid, doc jsonb, p_code text) returns jsonb\r
+language plpgsql stable set search_path = public as $$\r
+declare k text := upper(btrim(coalesce(p_code, ''))); d jsonb; u int;\r
+begin\r
+  if k = '' then return null; end if;\r
+  select value into d from jsonb_array_elements(coalesce(doc->'discounts', '[]')) where upper(coalesce(value->>'code', '')) = k limit 1;\r
+  if d is null and p_shop is not null then select c.data into d from public.codes c where c.shop_id = p_shop and c.code = k and c.data is not null; end if;\r
+  if d is null then return null; end if;\r
+  if p_shop is not null then\r
+    select c.uses into u from public.codes c where c.shop_id = p_shop and c.code = k;\r
+    d := d || jsonb_build_object('uses', greatest(coalesce((d->>'uses')::int, 0), coalesce(u, 0)));\r
+  end if;\r
+  return d;\r
+end $$;\r
+\r
+-- Mismas reglas que validateCode() de pricing.js, y más estricto con los códigos personales.\r
+create or replace function public.nx_code_error(doc jsonb, d jsonb, subtotal numeric, contact jsonb) returns text\r
+language plpgsql stable as $$\r
+declare cc jsonb;\r
+begin\r
+  if d is null then return 'Código no válido'; end if;\r
+  if not coalesce((d->>'active')::boolean, false) then return 'Este código ya no está activo'; end if;\r
+  if nullif(d->>'endsAt', '') is not null and (d->>'endsAt')::timestamptz < now() then return 'Este código ya venció'; end if;\r
+  if nullif(d->>'startsAt', '') is not null and (d->>'startsAt')::timestamptz > now() then return 'Este código todavía no empieza'; end if;\r
+  if subtotal < coalesce(nullif(d->>'minSubtotal', '')::numeric, 0) then return 'Mínimo de compra ' || public.nx_money((d->>'minSubtotal')::numeric); end if;\r
+  if coalesce(nullif(d->>'limit', '')::int, 0) > 0 and coalesce((d->>'uses')::int, 0) >= (d->>'limit')::int then return 'Este código ya se usó'; end if;\r
+  if contact is not null then\r
+    if coalesce(d->>'contactKey', '') <> '' then\r
+      if not public.nx_same_person(jsonb_build_object('phone', d->>'contactKey', 'email', d->>'contactKey'), contact) then return 'Este código es personal de otra persona'; end if;\r
+    elsif coalesce(d->>'contactId', '') <> '' then\r
+      select value into cc from jsonb_array_elements(coalesce(doc->'customers', '[]')) where value->>'id' = d->>'contactId' limit 1;\r
+      if cc is not null and not public.nx_same_person(cc, contact) then return 'Este código es personal de otra persona'; end if;\r
+    end if;\r
+  end if;\r
+  return null;\r
+end $$;\r
+\r
+-- ---------- Alcance y monto de una regla: traducción de lineIn() y ruleAmount() ----------\r
+create or replace function public.nx_line_in(d jsonb, l jsonb) returns boolean\r
+language sql immutable as $$\r
+  select case coalesce(d->>'scope', 'todo')\r
+    when 'productos' then coalesce(d->'targets', '[]') ? coalesce(l->>'productId', '')\r
+    when 'colecciones' then coalesce(d->'targets', '[]') ? coalesce(l->>'collection', '')\r
+      or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(l->'collections') = 'array' then l->'collections' else '[]' end) c where coalesce(d->'targets', '[]') ? c)\r
+    else true end;\r
+$$;\r
+\r
+create or replace function public.nx_rule(d jsonb, lines jsonb, tier_lines jsonb, noncomb boolean) returns jsonb\r
+language plpgsql immutable as $$\r
+declare base numeric := 0; units int := 0; amt numeric := 0; need int; buy_n int; get_n int; free_n int;\r
+begin\r
+  select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int - coalesce((tier_lines->>(value->>'key'))::numeric, 0)), 0), coalesce(sum((value->>'qty')::int), 0)\r
+    into base, units from jsonb_array_elements(lines)\r
+    where public.nx_line_in(d, value) and not (noncomb and coalesce((tier_lines->>(value->>'key'))::numeric, 0) <> 0);\r
+  buy_n := coalesce(nullif(nullif(d->>'buyQty', ''), '0')::int, 1); get_n := coalesce(nullif(nullif(d->>'getQty', ''), '0')::int, 1);\r
+  need := greatest(coalesce(nullif(d->>'minQty', '')::int, 0), case when d->>'type' = 'bxgy' then buy_n + get_n else 0 end);\r
+  if units < need then return jsonb_build_object('amount', 0, 'units', units, 'need', need, 'base', base); end if;\r
+  if d->>'type' = 'porcentaje' then amt := round(base * (d->>'value')::numeric / 100);\r
+  elsif d->>'type' = 'fijo' then amt := least(base, (d->>'value')::numeric);\r
+  elsif d->>'type' = 'bxgy' then\r
+    free_n := (units / (buy_n + get_n)) * get_n;\r
+    select coalesce(sum(pr), 0) into amt from (\r
+      select (value->>'price')::numeric pr from jsonb_array_elements(lines) l, generate_series(1, (value->>'qty')::int)\r
+      where public.nx_line_in(d, value) and not (noncomb and coalesce((tier_lines->>(value->>'key'))::numeric, 0) <> 0)\r
+      order by 1 limit free_n) x;\r
+    amt := least(base, round(amt * coalesce(nullif(d->>'value', '')::numeric, 100) / 100));\r
+  end if;\r
+  return jsonb_build_object('amount', amt, 'units', units, 'need', need, 'base', base);\r
+end $$;\r
+\r
+-- ---------- Precio del carrito: traducción fiel de priceCart() ----------\r
+-- lines: [{ key, price, collection, qty }]   opts: { code, department, method, contact }\r
+-- ---------- Clases y combinaciones (gemelo de dClass() y combines() en pricing.js) ----------\r
+-- Sin \`combinesWith\` el descuento se combina con todo, como antes.\r
+create or replace function public.nx_class(d jsonb) returns text\r
+language sql immutable as $$\r
+  select case when d->>'type' = 'envio' then 'envio'\r
+    when d->>'type' in ('escalonado', 'bxgy') or coalesce(d->>'scope', 'todo') <> 'todo' then 'producto' else 'pedido' end;\r
+$$;\r
+create or replace function public.nx_combines(a jsonb, b jsonb) returns boolean\r
+language sql immutable as $$\r
+  select a is null or b is null or jsonb_typeof(a) <> 'object' or jsonb_typeof(b) <> 'object' or (\r
+    (jsonb_typeof(a->'combinesWith') is distinct from 'object' or coalesce((a->'combinesWith'->>public.nx_class(b))::boolean, false))\r
+    and (jsonb_typeof(b->'combinesWith') is distinct from 'object' or coalesce((b->'combinesWith'->>public.nx_class(a))::boolean, false)));\r
+$$;\r
+\r
+create or replace function public.nx_price(p_shop uuid, doc jsonb, lines jsonb, opts jsonb) returns jsonb\r
+language plpgsql stable set search_path = public as $$\r
+declare\r
+  subtotal numeric := 0; tier_disc numeric := 0; tier_lines jsonb := '{}'; any_noncomb boolean := false;\r
+  d jsonb; l jsonb; t jsonb; units int; off numeric; cur numeric;\r
+  code jsonb; code_err text; code_disc numeric := 0; free_ship boolean := false; base numeric; code_note text := '';\r
+  auto jsonb; auto_disc numeric := 0; rr jsonb; miss int;\r
+  sh jsonb; zone jsonb; r jsonb; ship numeric := 0; after numeric; total numeric;\r
+  c jsonb; cod_ok boolean := true; cod_why text; dep text := coalesce(opts->>'department', '');\r
+  auto_ship jsonb; cod_fee numeric := 0;\r
+begin\r
+  select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0) into subtotal from jsonb_array_elements(lines);\r
+  -- 1) Escalonado: cuenta juntas las unidades de todas las colecciones del descuento.\r
+  for d in select value from jsonb_array_elements(coalesce(doc->'discounts', '[]')) where value->>'type' = 'escalonado' and public.nx_live(value, now()) loop\r
+    select coalesce(sum((value->>'qty')::int), 0) into units from jsonb_array_elements(lines) where coalesce(d->'collections', '[]') ? (value->>'collection');\r
+    if units = 0 then continue; end if;\r
+    t := null;\r
+    select value into t from jsonb_array_elements(coalesce(d->'tiers', '[]')) where (value->>'qty')::int <= units order by (value->>'qty')::int desc limit 1;\r
+    if t is null then continue; end if;\r
+    if not coalesce((d->>'combinable')::boolean, false) then any_noncomb := true; end if;\r
+    for l in select value from jsonb_array_elements(lines) where coalesce(d->'collections', '[]') ? (value->>'collection') loop\r
+      off := round((l->>'price')::numeric * (l->>'qty')::int * (t->>'pct')::numeric / 100);\r
+      cur := coalesce((tier_lines->>(l->>'key'))::numeric, 0);\r
+      if off > cur then tier_disc := tier_disc + off - cur; tier_lines := tier_lines || jsonb_build_object(l->>'key', off); end if;\r
+    end loop;\r
+  end loop;\r
+  -- 2) Promoción automática: la que más descuenta (igual que priceCart).\r
+  for d in select value from jsonb_array_elements(coalesce(doc->'discounts', '[]'))\r
+      where coalesce((value->>'auto')::boolean, false) and value->>'type' in ('porcentaje', 'fijo', 'bxgy') and public.nx_live(value, now()) loop\r
+    if subtotal < coalesce(nullif(d->>'minSubtotal', '')::numeric, 0) then continue; end if;\r
+    if coalesce(nullif(d->>'limit', '')::int, 0) > 0 and greatest(coalesce((d->>'uses')::int, 0),\r
+         coalesce((select c.uses from public.codes c where c.shop_id = p_shop and c.code = 'AUTO:' || (d->>'id')), 0)) >= (d->>'limit')::int then continue; end if;\r
+    rr := public.nx_rule(d, lines, tier_lines, any_noncomb);\r
+    if (rr->>'amount')::numeric > auto_disc then auto_disc := (rr->>'amount')::numeric; auto := d; end if;\r
+  end loop;\r
+  -- 3) Código (si el escalonado no es combinable, el código solo cubre las líneas sin escalonado).\r
+  if coalesce(opts->>'code', '') <> '' then\r
+    code := public.nx_find_code(p_shop, doc, opts->>'code');\r
+    code_err := public.nx_code_error(doc, code, subtotal, opts->'contact');\r
+    if code_err is null and coalesce((code->>'once')::boolean, false) and p_shop is not null and opts->'contact' is not null\r
+       and exists (select 1 from public.records o where o.shop_id = p_shop and o.kind = 'orders' and upper(coalesce(o.data->>'code', '')) = upper(code->>'code')\r
+                   and coalesce(o.data->>'payment', '') <> 'cancelado' and public.nx_same_person(o.data->'customer', opts->'contact')) then\r
+      code_err := 'Ya usaste este código';\r
+    end if;\r
+    if code_err is null then\r
+      rr := public.nx_rule(code, lines, tier_lines, any_noncomb);\r
+      if (rr->>'units')::int < (rr->>'need')::int then\r
+        miss := (rr->>'need')::int - (rr->>'units')::int;\r
+        code_err := 'Te faltan ' || miss || ' producto' || case when miss = 1 then '' else 's' end || ' para usar este código';\r
+      end if;\r
+    end if;\r
+    -- Combinaciones: si el código y la promoción automática no se suman, queda la que más ahorra.\r
+    if code_err is null and auto is not null and not public.nx_combines(auto, code) then\r
+      if code->>'type' <> 'envio' and (rr->>'amount')::numeric > auto_disc then auto := null; auto_disc := 0;\r
+      else code_err := 'Este código no se combina con «' || coalesce(auto->>'title', '') || '», que ya está aplicada.'; end if;\r
+    end if;\r
+    if code_err is null then\r
+      if any_noncomb and coalesce(code->>'scope', 'todo') = 'todo' then\r
+        select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0) into base from jsonb_array_elements(lines) where coalesce((tier_lines->>(value->>'key'))::numeric, 0) = 0;\r
+        if base < subtotal - tier_disc then code_note := 'El código no se suma a los productos que ya tienen descuento escalonado.'; end if;\r
+      end if;\r
+      if code->>'type' = 'envio' then free_ship := true;\r
+      else code_disc := least((rr->>'amount')::numeric, subtotal - tier_disc - auto_disc); end if;\r
+      if code->>'type' <> 'envio' and code_disc = 0 then\r
+        code_note := case when (rr->>'units')::int = 0 and coalesce(code->>'scope', 'todo') <> 'todo' then 'Este código no aplica a los productos del carrito.' else 'Este código no aplica a productos que ya tienen descuento.' end;\r
+      end if;\r
+    else code := null; end if;\r
+  end if;\r
+  -- 4a) Envío gratis automático (monto mínimo y, si se eligen, solo ciertos departamentos).\r
+  if not free_ship and coalesce(opts->>'method', 'envio') <> 'recoger' then\r
+    select value into auto_ship from jsonb_array_elements(coalesce(doc->'discounts', '[]'))\r
+      where coalesce((value->>'auto')::boolean, false) and value->>'type' = 'envio' and public.nx_live(value, now())\r
+        and subtotal >= coalesce(nullif(value->>'minSubtotal', '')::numeric, 0)\r
+        and not (coalesce(nullif(value->>'limit', '')::int, 0) > 0 and coalesce((value->>'uses')::int, 0) >= (value->>'limit')::int)\r
+        and (jsonb_typeof(value->'shipDepartments') is distinct from 'array' or jsonb_array_length(value->'shipDepartments') = 0 or value->'shipDepartments' ? dep)\r
+        and public.nx_combines(value, auto) and public.nx_combines(value, code)\r
+      limit 1;\r
+    if auto_ship is not null then free_ship := true; end if;\r
+  end if;\r
+  -- 4) Envío por departamento.\r
+  after := subtotal - tier_disc - auto_disc - code_disc;\r
+  sh := doc->'settings'->'shipping';\r
+  if sh is null or jsonb_typeof(sh) <> 'object' then\r
+    r := doc->'settings'->'shippingRates'->0;\r
+    ship := case when r is null then 0 when coalesce(nullif(r->>'freeFrom', '')::numeric, 0) > 0 and after >= (r->>'freeFrom')::numeric then 0 else coalesce((r->>'price')::numeric, 0) end;\r
+  elsif opts->>'method' = 'recoger' and coalesce((sh->'pickup'->>'enabled')::boolean, false) then ship := 0;\r
+  else\r
+    select value into zone from jsonb_array_elements(coalesce(sh->'zones', '[]')) where coalesce(value->'departments', '[]') ? dep limit 1;\r
+    ship := case when zone is not null then coalesce((zone->>'price')::numeric, 0) else coalesce((sh->>'restPrice')::numeric, 0) end;\r
+    if coalesce(nullif(sh->>'freeFrom', '')::numeric, 0) > 0 and after >= (sh->>'freeFrom')::numeric and not coalesce((zone->>'noFree')::boolean, false) then ship := 0; end if;\r
+  end if;\r
+  if free_ship then ship := 0; end if;\r
+  total := greatest(0, after + ship);\r
+  -- 5) Contra entrega.\r
+  c := doc->'settings'->'cod';\r
+  if c is null or not coalesce((c->>'enabled')::boolean, false) then cod_ok := false; cod_why := 'La tienda no ofrece pago contra entrega.';\r
+  elsif dep <> '' and coalesce(c->'blockedDepartments', '[]') ? dep then cod_ok := false; cod_why := 'No hay pago contra entrega en ' || dep || '.';\r
+  elsif coalesce(nullif(c->>'maxTotal', '')::numeric, 0) > 0 and total > (c->>'maxTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega solo hasta ' || public.nx_money((c->>'maxTotal')::numeric) || '.';\r
+  elsif coalesce(nullif(c->>'minTotal', '')::numeric, 0) > 0 and total < (c->>'minTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega desde ' || public.nx_money((c->>'minTotal')::numeric) || '.';\r
+  end if;\r
+  -- Recargo de contra entrega: solo si el cliente elige pagar al recibir.\r
+  if cod_ok and opts->>'pay' = 'contraentrega' then cod_fee := greatest(0, coalesce(nullif(c->>'fee', '')::numeric, 0)); total := total + cod_fee; end if;\r
+  return jsonb_build_object('subtotal', subtotal, 'tierDiscount', tier_disc, 'tierLines', tier_lines, 'codeDiscount', code_disc,\r
+    'autoDiscount', auto_disc, 'auto', case when auto is null then null else jsonb_build_object('id', auto->>'id', 'title', coalesce(auto->>'title', '')) end,\r
+    'code', code, 'codeError', code_err, 'codeNote', code_note, 'shipping', ship, 'total', total, 'discount', tier_disc + auto_disc + code_disc,\r
+    'autoShip', case when auto_ship is null then null else jsonb_build_object('id', auto_ship->>'id', 'title', coalesce(auto_ship->>'title', '')) end,\r
+    'codFee', cod_fee,\r
+    'cod', jsonb_build_object('ok', cod_ok, 'why', cod_why, 'fee', case when cod_ok then greatest(0, coalesce(nullif(c->>'fee', '')::numeric, 0)) else 0 end));\r
+end $$;\r
+\r
+-- ---------- Cola de impresión ----------\r
+-- Horas que faltan por imprimir: pedidos de los últimos 60 días que siguen «sin preparar»\r
+-- (horas de la variante, o del producto; si no hay, gramos / velocidad). Solo sale el total.\r
+create or replace function public.nx_queue_hours(p_shop uuid) returns numeric\r
+language sql stable security definer set search_path = public as $$\r
+  with doc as (select data from public.shop_admin where shop_id = p_shop),\r
+  prods as (select value p from doc, jsonb_array_elements(coalesce(doc.data->'products', '[]'))),\r
+  gph as (select greatest(1, coalesce(nullif(doc.data->'settings'->'print3d'->>'gramsPerHour', '')::numeric, 12)) g from doc)\r
+  select coalesce(round(sum((it->>'qty')::int * coalesce(\r
+      nullif(v.value->'print'->>'hours', '')::numeric, nullif(pp.p->'print'->>'hours', '')::numeric,\r
+      coalesce(nullif(v.value->'print'->>'grams', '')::numeric, nullif(pp.p->'print'->>'grams', '')::numeric, 0) / (select g from gph))), 1), 0)\r
+  from public.records r\r
+  cross join lateral jsonb_array_elements(coalesce(r.data->'items', '[]')) it\r
+  join prods pp on pp.p->>'id' = it->>'productId'\r
+  left join lateral (select value from jsonb_array_elements(coalesce(pp.p->'variants', '[]')) where value->>'id' = it->>'variantId' limit 1) v on true\r
+  where r.shop_id = p_shop and r.kind = 'orders' and r.created_at > now() - interval '60 days'\r
+    and coalesce(r.data->>'fulfillment', 'sin preparar') = 'sin preparar' and coalesce(pp.p->>'physical', 'true') <> 'false'\r
+$$;\r
+\r
+-- ---------- Público: leer la tienda ----------\r
+create or replace function public.get_storefront(p_slug text) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare s public.shops; pub jsonb; inv jsonb; q numeric;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then return null; end if;\r
+  select data into pub from public.shop_public where shop_id = s.id;\r
+  select coalesce(jsonb_object_agg(product_id || case when variant_id = '' then '' else '::' || variant_id end, stock), '{}') into inv from public.inventory where shop_id = s.id;\r
+  q := public.nx_queue_hours(s.id);\r
+  return jsonb_build_object('shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name), 'data', pub, 'stock', inv, 'queue', q);\r
+end $$;\r
+\r
+-- ---------- Público: precio en vivo (para que el checkout muestre lo mismo que se cobrará) ----------\r
+create or replace function public.quote_cart(p_slug text, p_items jsonb, p_opts jsonb) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare s public.shops; doc jsonb; lines jsonb;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  select data into doc from public.shop_admin where shop_id = s.id;\r
+  lines := public.nx_lines(doc, p_items);\r
+  return public.nx_price(s.id, doc, lines, p_opts) - 'code' - 'tierLines';\r
+end $$;\r
+\r
+-- Convierte [{productId, variantId, qty}] en líneas con el precio REAL del panel.\r
+create or replace function public.nx_lines(doc jsonb, p_items jsonb) returns jsonb\r
+language plpgsql stable as $$\r
+declare it jsonb; p jsonb; v jsonb; q int; out jsonb := '[]'; k text; n int := 0;\r
+begin\r
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'El carrito está vacío'; end if;\r
+  if jsonb_array_length(p_items) > 50 then raise exception 'Demasiados productos en un pedido'; end if;\r
+  for it in select value from jsonb_array_elements(p_items) loop\r
+    q := (it->>'qty')::int;\r
+    if q is null or q < 1 or q > 99 then raise exception 'Cantidad no válida'; end if;\r
+    select value into p from jsonb_array_elements(coalesce(doc->'products', '[]')) where value->>'id' = it->>'productId' limit 1;\r
+    if p is null or coalesce(p->>'status', 'activo') <> 'activo' then raise exception 'Un producto ya no está disponible'; end if;\r
+    v := null;\r
+    if coalesce(it->>'variantId', '') <> '' then\r
+      select value into v from jsonb_array_elements(coalesce(p->'variants', '[]')) where value->>'id' = it->>'variantId' limit 1;\r
+      if v is null then raise exception 'Esa opción del producto ya no existe'; end if;\r
+    elsif jsonb_array_length(coalesce(p->'variants', '[]')) > 0 then raise exception 'Elige una opción del producto';\r
+    end if;\r
+    k := (p->>'id') || case when v is null then '' else '::' || (v->>'id') end;\r
+    -- Si la misma línea viene dos veces, se suman.\r
+    if exists (select 1 from jsonb_array_elements(out) where value->>'key' = k) then\r
+      select jsonb_agg(case when value->>'key' = k then value || jsonb_build_object('qty', (value->>'qty')::int + q) else value end) into out from jsonb_array_elements(out);\r
+    else\r
+      out := out || jsonb_build_array(jsonb_build_object('key', k, 'productId', p->>'id', 'variantId', v->>'id', 'qty', q,\r
+        'price', coalesce((v->>'price')::numeric, (p->>'price')::numeric), 'collection', p->>'collection', 'collections', coalesce(p->'collections', '[]'),\r
+        'title', (p->>'title') || case when v is null then '' else ' · ' || (select string_agg(v->'options'->>(o.value->>'name'), ' / ' order by o.n) from jsonb_array_elements(coalesce(p->'options', '[]')) with ordinality o(value, n) where v->'options' ? (o.value->>'name')) end,\r
+        'image', coalesce(nullif(v->>'image', ''), p->>'image'), 'stock', coalesce((v->>'stock')::int, (p->>'stock')::int, 0)));\r
+    end if;\r
+  end loop;\r
+  return out;\r
+end $$;\r
+\r
+-- ---------- Público: crear un pedido ----------\r
+-- p_customer: { name, email, phone, department, city, address }   p_opts: { code, method, pay, notes, utm, channel }\r
+create or replace function public.place_order(p_slug text, p_items jsonb, p_customer jsonb, p_opts jsonb) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare\r
+  s public.shops; doc jsonb; lines jsonb; pr jsonb; l jsonb; st int; num int; oid text; ord jsonb; contact jsonb;\r
+  pay text := coalesce(p_opts->>'pay', 'transferencia'); recent int; k text; used int; ad jsonb;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  -- Datos del cliente.\r
+  if length(btrim(coalesce(p_customer->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;\r
+  if coalesce(p_customer->>'email', '') !~ '^\\S+@\\S+\\.\\S+$' and length(public.nx_phone(p_customer->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido'; end if;\r
+  if length(coalesce(p_customer->>'address', '')) > 200 or length(coalesce(p_customer->>'city', '')) > 80 or length(coalesce(p_opts->>'notes', '')) > 500 then raise exception 'Algún dato es demasiado largo'; end if;\r
+  if pay not in ('contraentrega', 'transferencia', 'whatsapp', 'wompi') then raise exception 'Método de pago no válido'; end if;\r
+  if pay = 'wompi' and not public.nx_wompi_ready(s.id) then raise exception 'El pago en línea no está disponible en este momento. Elige otro método.'; end if;\r
+  if not coalesce((p_opts->>'terms')::boolean, false) then raise exception 'Para comprar debes aceptar los términos y la política de datos'; end if;\r
+  contact := jsonb_build_object('phone', p_customer->>'phone', 'email', p_customer->>'email');\r
+  -- Anti-abuso: 3 pedidos por persona cada 10 min y 30 por tienda por minuto.\r
+  select count(*) into recent from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.created_at > now() - interval '10 minutes'\r
+    and public.nx_same_person(r.data->'customer', contact);\r
+  if recent >= 3 then raise exception 'Ya recibimos tus pedidos. Si necesitas otro, espera unos minutos.'; end if;\r
+  select count(*) into recent from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.created_at > now() - interval '1 minute';\r
+  if recent >= 30 then raise exception 'La tienda está recibiendo muchos pedidos. Intenta en un minuto.'; end if;\r
+\r
+  select data into doc from public.shop_admin where shop_id = s.id for share;\r
+  lines := public.nx_lines(doc, p_items);\r
+  pr := public.nx_price(s.id, doc, lines, jsonb_build_object('code', p_opts->>'code', 'department', p_customer->>'department', 'method', p_opts->>'method', 'contact', contact, 'pay', pay));\r
+  if coalesce(p_opts->>'code', '') <> '' and pr->>'codeError' is not null then raise exception '%', pr->>'codeError'; end if;\r
+  if pay = 'contraentrega' and not (pr->'cod'->>'ok')::boolean then raise exception '%', pr->'cod'->>'why'; end if;\r
+\r
+  -- Stock: se bloquea la fila y se descuenta (dos clientes no pueden comprar la última unidad).\r
+  for l in select value from jsonb_array_elements(lines) loop\r
+    insert into public.inventory (shop_id, product_id, variant_id, stock)\r
+      values (s.id, l->>'productId', coalesce(l->>'variantId', ''), greatest(0, (l->>'stock')::int)) on conflict do nothing;\r
+    select i.stock into st from public.inventory i where i.shop_id = s.id and i.product_id = l->>'productId' and i.variant_id = coalesce(l->>'variantId', '') for update;\r
+    if st < (l->>'qty')::int then\r
+      raise exception 'Solo quedan % de «%»', st, l->>'title';\r
+    end if;\r
+    update public.inventory set stock = stock - (l->>'qty')::int where shop_id = s.id and product_id = l->>'productId' and variant_id = coalesce(l->>'variantId', '');\r
+  end loop;\r
+  -- Uso del código.\r
+  if pr->'code' is not null and jsonb_typeof(pr->'code') = 'object' then\r
+    k := upper(pr->'code'->>'code');\r
+    insert into public.codes (shop_id, code, uses) values (s.id, k, coalesce((pr->'code'->>'uses')::int, 0) + 1)\r
+      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((pr->'code'->>'uses')::int, 0)) + 1\r
+      returning uses into used;\r
+    if coalesce(nullif(pr->'code'->>'limit', '')::int, 0) > 0 and used > (pr->'code'->>'limit')::int then raise exception 'Este código ya se usó'; end if;\r
+  end if;\r
+  -- Uso de la promoción automática (con el mismo control de límite).\r
+  if pr->'auto' is not null and jsonb_typeof(pr->'auto') = 'object' and coalesce(pr->'auto'->>'id', '') <> '' then\r
+    select value into ad from jsonb_array_elements(coalesce(doc->'discounts', '[]')) where value->>'id' = pr->'auto'->>'id' limit 1;\r
+    insert into public.codes (shop_id, code, uses) values (s.id, 'AUTO:' || (pr->'auto'->>'id'), coalesce((ad->>'uses')::int, 0) + 1)\r
+      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((ad->>'uses')::int, 0)) + 1\r
+      returning uses into used;\r
+    if coalesce(nullif(ad->>'limit', '')::int, 0) > 0 and used > (ad->>'limit')::int then raise exception 'Esta promoción ya se agotó. Vuelve a cargar el carrito.'; end if;\r
+  end if;\r
+\r
+  update public.shops set order_seq = greatest(order_seq,\r
+    coalesce((select max((r.data->>'number')::int) from public.records r where r.shop_id = s.id and r.kind = 'orders'), 0)) + 1\r
+    where id = s.id returning order_seq into num;\r
+  oid := 'o_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);\r
+  ord := jsonb_build_object(\r
+    'id', oid, 'number', num, 'pending', true, 'customerId', null, 'token', substr(replace(gen_random_uuid()::text, '-', ''), 1, 24),\r
+    'customer', jsonb_build_object('name', btrim(p_customer->>'name'), 'email', lower(btrim(coalesce(p_customer->>'email', ''))), 'phone', coalesce(p_customer->>'phone', ''), 'city', coalesce(p_customer->>'city', '')),\r
+    'items', (select jsonb_agg(jsonb_build_object('productId', value->>'productId', 'variantId', value->>'variantId', 'title', value->>'title', 'price', (value->>'price')::numeric,\r
+              'qty', (value->>'qty')::int, 'image', value->>'image', 'tierOff', coalesce((pr->'tierLines'->>(value->>'key'))::numeric, 0))) from jsonb_array_elements(lines)),\r
+    'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount', 'tierDiscount', pr->'tierDiscount', 'autoDiscount', pr->'autoDiscount', 'autoId', pr->'auto'->>'id', 'autoTitle', coalesce(pr->'auto'->>'title', ''), 'codeDiscount', pr->'codeDiscount', 'total', pr->'total',\r
+    'codFee', coalesce(pr->'codFee', '0'::jsonb), 'autoShipId', pr->'autoShip'->>'id', 'autoShipTitle', coalesce(pr->'autoShip'->>'title', ''),\r
+    'payment', 'pendiente', 'fulfillment', 'sin preparar', 'channel', case when pay = 'whatsapp' then 'WhatsApp' else 'Tienda online' end,\r
+    'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),\r
+    'department', p_customer->>'department', 'city', p_customer->>'city', 'address', p_customer->>'address', 'method', coalesce(p_opts->>'method', 'envio'),\r
+    'paymentMethod', pay, 'codStatus', case when pay = 'contraentrega' then 'por-confirmar' else null end,\r
+    'code', coalesce(pr->'code'->>'code', ''), 'notes', coalesce(p_opts->>'notes', ''), 'utm', p_opts->'utm',\r
+    'consent', jsonb_build_object('terms', true, 'termsVersion', left(coalesce(p_opts->>'termsVersion', ''), 20), 'marketingWa', coalesce((p_customer->>'whatsappOk')::boolean, false), 'marketingEmail', coalesce((p_customer->>'marketing')::boolean, false),\r
+      'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));\r
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'orders', oid, ord);\r
+  return jsonb_build_object('id', oid, 'number', num, 'token', ord->>'token', 'total', pr->'total', 'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount');\r
+end $$;\r
+\r
+-- ---------- Público: premio de un juego ----------\r
+-- Una vez por persona y juego. El servidor emite el código (personal, 1 uso, con vencimiento).\r
+create or replace function public.claim_prize(p_slug text, p_game text, p_prize text, p_contact jsonb) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare s public.shops; doc jsonb; g jsonb; pz jsonb; key text; prev jsonb; v_code text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; n int;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  key := case when length(public.nx_phone(p_contact->>'phone')) >= 10 then public.nx_phone(p_contact->>'phone')\r
+              when coalesce(p_contact->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then lower(btrim(p_contact->>'email')) end;\r
+  if key is null then raise exception 'Escribe un WhatsApp (10 dígitos) o un correo válido.'; end if;\r
+  select data into doc from public.shop_admin where shop_id = s.id;\r
+  select value into g from jsonb_array_elements(coalesce(doc->'games', '[]')) where value->>'id' = p_game and coalesce((value->>'active')::boolean, false) limit 1;\r
+  if g is null then raise exception 'Este juego ya terminó'; end if;\r
+  select value into pz from jsonb_array_elements(g->'prizes') where value->>'id' = p_prize limit 1;\r
+  if pz is null then raise exception 'Premio no válido'; end if;\r
+  -- Ya jugó: se le devuelve el mismo código.\r
+  select c.data into prev from public.codes c where c.shop_id = s.id and c.data->>'origin' = 'juego:' || p_game and c.data->>'contactKey' = key limit 1;\r
+  if prev is not null then return jsonb_build_object('code', prev->>'code', 'again', true); end if;\r
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and created_at > now() - interval '1 hour' and data->>'type' = 'juego';\r
+  if n >= 300 then raise exception 'Intenta más tarde'; end if;\r
+  if pz->>'kind' in ('porcentaje', 'fijo', 'envio') then\r
+    loop\r
+      v_code := 'GANA-' || (select string_agg(substr(letters, 1 + floor(random() * length(letters))::int, 1), '') from generate_series(1, 5));\r
+      exit when not exists (select 1 from public.codes c where c.shop_id = s.id and c.code = v_code);\r
+    end loop;\r
+    insert into public.codes (shop_id, code, data) values (s.id, v_code, jsonb_build_object('id', 'd_' || lower(v_code), 'code', v_code, 'type', pz->>'kind', 'value', coalesce((pz->>'value')::numeric, 0),\r
+      'minSubtotal', coalesce((g->>'minSubtotal')::numeric, 0), 'uses', 0, 'limit', 1, 'active', true, 'personal', true, 'contactKey', key,\r
+      'endsAt', to_char((now() + make_interval(days => coalesce((g->>'codeDays')::int, 7))) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),\r
+      'origin', 'juego:' || p_game, 'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));\r
+  end if;\r
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),\r
+    jsonb_build_object('type', 'juego', 'game', p_game, 'prize', pz->>'id', 'code', v_code, 'contact', jsonb_build_object('name', left(coalesce(p_contact->>'name', ''), 80),\r
+      'email', case when key like '%@%' then key else '' end, 'phone', case when key like '%@%' then '' else key end, 'marketing', coalesce((p_contact->>'marketing')::boolean, false)),\r
+      'answer', left(coalesce(p_contact->>'answer', ''), 80), 'tag', left(coalesce(p_contact->>'tag', ''), 40), 'at', now()));\r
+  return jsonb_build_object('code', v_code);\r
+end $$;\r
+\r
+-- ---------- Público: reseñas, contactos y carritos (van a la bandeja del panel) ----------\r
+create or replace function public.submit_inbox(p_slug text, p_type text, p_data jsonb) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare s public.shops; n int;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  if p_type not in ('resena', 'checkout', 'contacto', 'evento') then raise exception 'Tipo no válido'; end if;\r
+  if length(p_data::text) > 4000 then raise exception 'Mensaje demasiado largo'; end if;\r
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and created_at > now() - interval '1 hour' and data->>'type' = p_type;\r
+  if n >= (case p_type when 'evento' then 2000 else 200 end) then return false; end if;\r
+  if p_type = 'resena' and (coalesce((p_data->>'stars')::int, 0) not between 1 and 5 or length(btrim(coalesce(p_data->>'text', ''))) < 3) then raise exception 'Reseña incompleta'; end if;\r
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),\r
+    p_data || jsonb_build_object('type', p_type, 'at', now()));\r
+  return true;\r
+end $$;\r
+\r
+-- ---------- Dueño: crear la tienda con sus datos iniciales ----------\r
+create or replace function public.create_shop(p_slug text, p_name text, p_admin jsonb, p_public jsonb, p_inventory jsonb) returns uuid\r
+language plpgsql volatile security invoker set search_path = public as $$\r
+declare sid uuid; it jsonb;\r
+begin\r
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;\r
+  insert into public.shops (slug, name, owner_id) values (lower(p_slug), p_name, auth.uid()) returning id into sid;\r
+  insert into public.shop_admin (shop_id, data) values (sid, p_admin);\r
+  insert into public.shop_public (shop_id, data) values (sid, p_public);\r
+  for it in select value from jsonb_array_elements(coalesce(p_inventory, '[]')) loop\r
+    insert into public.inventory (shop_id, product_id, variant_id, stock) values (sid, it->>'productId', coalesce(it->>'variantId', ''), greatest(0, (it->>'stock')::int))\r
+      on conflict (shop_id, product_id, variant_id) do update set stock = excluded.stock;\r
+  end loop;\r
+  return sid;\r
+end $$;\r
+\r
+-- ---------- Dueño: ajustar stock por diferencia (no pisa las ventas que entran mientras edita) ----------\r
+create or replace function public.adjust_stock(p_shop uuid, p_items jsonb) returns jsonb\r
+language plpgsql volatile security invoker set search_path = public as $$\r
+declare it jsonb;\r
+begin\r
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;\r
+  for it in select value from jsonb_array_elements(p_items) loop\r
+    insert into public.inventory as i (shop_id, product_id, variant_id, stock)\r
+      values (p_shop, it->>'productId', coalesce(it->>'variantId', ''), greatest(0, coalesce((it->>'set')::int, (it->>'delta')::int)))\r
+      on conflict (shop_id, product_id, variant_id) do update set stock = greatest(0, i.stock + (it->>'delta')::int);\r
+  end loop;\r
+  return (select coalesce(jsonb_object_agg(product_id || case when variant_id = '' then '' else '::' || variant_id end, stock), '{}') from public.inventory where shop_id = p_shop);\r
+end $$;\r
+\r
+-- ---------- Público: estado del pedido (enlace privado con token) ----------\r
+-- Devuelve solo lo que el cliente puede ver: sin costos, notas internas, etiquetas ni riesgo.\r
+create or replace function public.nx_public_order(o jsonb, cust jsonb) returns jsonb\r
+language sql immutable set search_path = public as $$\r
+  select jsonb_build_object(\r
+    'number', o->'number', 'token', o->'token', 'createdAt', o->'createdAt', 'shippedAt', o->'shippedAt', 'deliveredAt', o->'deliveredAt',\r
+    'cancelledAt', o->'cancelledAt', 'cancelReason', o->'cancelReason',\r
+    'items', coalesce((select jsonb_agg(jsonb_build_object('title', i->'title', 'qty', i->'qty', 'price', i->'price', 'image', i->'image', 'tierOff', coalesce(i->'tierOff', '0'::jsonb),\r
+              'productId', i->'productId', 'variantId', i->'variantId')) from jsonb_array_elements(coalesce(o->'items', '[]'::jsonb)) i), '[]'::jsonb),\r
+    'subtotal', o->'subtotal', 'shipping', o->'shipping', 'discount', o->'discount', 'total', o->'total', 'refunded', coalesce(o->'refunded', '0'::jsonb), 'code', o->'code',\r
+    'payment', o->'payment', 'fulfillment', o->'fulfillment', 'paymentMethod', o->'paymentMethod', 'codStatus', o->'codStatus',\r
+    'carrier', o->'carrier', 'tracking', o->'tracking', 'city', o->'city', 'department', o->'department', 'address', o->'address',\r
+    'name', coalesce(cust->>'name', o->'customer'->>'name', ''))\r
+$$;\r
+\r
+create or replace function public.order_status(p_slug text, p_number int, p_token text) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare s public.shops; o jsonb; cust jsonb;\r
+begin\r
+  if length(coalesce(p_token, '')) < 16 then return null; end if;\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then return null; end if;\r
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;\r
+  if o is null then return null; end if;\r
+  select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;\r
+  return public.nx_public_order(public.nx_wompi_overlay(s.id, o), cust) || coalesce(public.nx_wompi_last(s.id, o->>'id'), '{}'::jsonb);\r
+end $$;\r
+\r
+-- "Buscar mi pedido": número + correo o celular con el que compró. Devuelve el enlace (número + token).\r
+create or replace function public.order_lookup(p_slug text, p_number int, p_contact text) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare s public.shops; o jsonb; cust jsonb; v text := lower(btrim(coalesce(p_contact, ''))); d text;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null or v = '' then return null; end if;\r
+  d := right(regexp_replace(v, '\\D', '', 'g'), 10);\r
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number limit 1;\r
+  if o is null or o->>'token' is null then return null; end if;\r
+  select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;\r
+  if (position('@' in v) > 0 and v in (lower(coalesce(o->'customer'->>'email', '')), lower(coalesce(cust->>'email', ''))))\r
+     or (length(d) >= 7 and d in (right(regexp_replace(coalesce(o->'customer'->>'phone', ''), '\\D', '', 'g'), 10), right(regexp_replace(coalesce(cust->>'phone', ''), '\\D', '', 'g'), 10))) then\r
+    return jsonb_build_object('number', o->'number', 'token', o->'token');\r
+  end if;\r
+  return null;\r
+end $$;\r
+\r
+-- Quién puede llamar qué.\r
+revoke execute on function public.nx_queue_hours(uuid) from public, anon, authenticated;\r
+revoke execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),\r
+  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text), public.nx_public_order(jsonb, jsonb), public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb),\r
+  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) from public, anon;\r
+grant execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),\r
+  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text) to anon, authenticated;\r
+grant execute on function public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb) to authenticated;\r
+revoke execute on function public.nx_class(jsonb), public.nx_combines(jsonb, jsonb) from public, anon;\r
+grant execute on function public.nx_class(jsonb), public.nx_combines(jsonb, jsonb) to authenticated;\r
+grant execute on function public.nx_live(jsonb, timestamptz), public.nx_money(numeric), public.nx_phone(text), public.nx_same_person(jsonb, jsonb),\r
+  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) to authenticated;\r
+\r
+-- ---------- PQR: peticiones, quejas y reclamos (Ley 1480 art. 50, mod. Ley 2439 de 2024) ----------\r
+-- El cliente radica desde la tienda y recibe un número de radicado con fecha y hora (constancia).\r
+-- Va a la bandeja del panel (tipo 'pqr'); el dueño tiene 15 días hábiles para responder.\r
+create or replace function public.submit_pqr(p_slug text, p_data jsonb) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare s public.shops; n int; rad text; v_kind text := coalesce(p_data->>'kind', ''); v_key text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  if coalesce(p_data->>'website', '') <> '' then return jsonb_build_object('radicado', 'PQR-0', 'at', now()); end if; -- trampa para robots\r
+  if v_kind not in ('peticion', 'queja', 'reclamo', 'garantia', 'retracto', 'reversion', 'datos', 'felicitacion') then raise exception 'Elige el tipo de solicitud'; end if;\r
+  if length(btrim(coalesce(p_data->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;\r
+  if coalesce(p_data->>'email', '') !~ '^\\S+@\\S+\\.\\S+$' and length(public.nx_phone(p_data->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido para responderte'; end if;\r
+  if length(btrim(coalesce(p_data->>'message', ''))) < 10 then raise exception 'Cuéntanos con más detalle qué pasó (mínimo 10 caracteres)'; end if;\r
+  if length(p_data::text) > 6000 then raise exception 'El mensaje es demasiado largo'; end if;\r
+  if not coalesce((p_data->>'consent')::boolean, false) then raise exception 'Debes autorizar el tratamiento de tus datos para poder responderte'; end if;\r
+  v_key := coalesce(nullif(lower(btrim(p_data->>'email')), ''), public.nx_phone(p_data->>'phone'));\r
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '10 minutes'\r
+    and coalesce(nullif(lower(data->>'email'), ''), public.nx_phone(data->>'phone')) = v_key;\r
+  if n >= 3 then raise exception 'Ya recibimos tus solicitudes. Espera unos minutos.'; end if;\r
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '1 hour';\r
+  if n >= 60 then raise exception 'Intenta de nuevo en unos minutos'; end if;\r
+  rad := 'PQR-' || to_char(now() at time zone 'America/Bogota', 'YYMMDD') || '-' || (select string_agg(substr(letters, 1 + floor(random() * length(letters))::int, 1), '') from generate_series(1, 4));\r
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),\r
+    jsonb_build_object('type', 'pqr', 'radicado', rad, 'kind', v_kind, 'name', left(btrim(p_data->>'name'), 80), 'email', left(lower(btrim(coalesce(p_data->>'email', ''))), 120),\r
+      'phone', left(coalesce(p_data->>'phone', ''), 20), 'orderNumber', left(coalesce(p_data->>'orderNumber', ''), 12), 'message', left(btrim(p_data->>'message'), 2000),\r
+      'wants', left(coalesce(p_data->>'wants', ''), 40), 'consent', true, 'at', now()));\r
+  return jsonb_build_object('radicado', rad, 'at', now());\r
+end $$;\r
+\r
+-- ---------- Claves privadas de la tienda (solo escritura) ----------\r
+-- La clave de Brevo (correos) no va en el documento del panel: se guarda aquí y nadie la puede leer\r
+-- desde el navegador, ni siquiera el dueño (solo cambiarla o borrarla). La usan los disparadores.\r
+create table if not exists public.shop_secrets (\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  name text not null check (name in ('brevo_key', 'wompi_integrity', 'wompi_events')),\r
+  value text not null,\r
+  updated_at timestamptz not null default now(),\r
+  primary key (shop_id, name)\r
+);\r
+alter table public.shop_secrets enable row level security;\r
+revoke all on public.shop_secrets from anon, authenticated;\r
+\r
+create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_value text) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+begin\r
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;\r
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events') then raise exception 'Clave no válida'; end if;\r
+  if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;\r
+  if length(p_value) > 300 then raise exception 'Clave demasiado larga'; end if;\r
+  if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;\r
+  if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;\r
+  insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))\r
+    on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();\r
+  return true;\r
+end $$;\r
+create or replace function public.shop_secret_status(p_shop uuid) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+begin\r
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;\r
+  return (select coalesce(jsonb_object_agg(name, jsonb_build_object('set', true, 'updatedAt', updated_at, 'hint', '…' || right(value, 4))), '{}') from public.shop_secrets where shop_id = p_shop);\r
+end $$;\r
+\r
+-- ---------- Correos al cliente (Brevo) ----------\r
+create or replace function public.nx_esc(t text) returns text language sql immutable as $$\r
+  select replace(replace(replace(replace(coalesce(t, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;') $$;\r
+\r
+-- Arma el correo con la marca de la tienda y lo encola en pg_net. Nunca bloquea el pedido.\r
+create or replace function public.nx_mail_req(p_shop uuid, p_to text, p_name text, p_subject text, p_body text) returns bigint\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare k text; m jsonb; st jsonb; html text; foot text; rid bigint;\r
+begin\r
+  if coalesce(p_to, '') !~ '^\\S+@\\S+\\.\\S+$' then return null; end if;\r
+  select value into k from public.shop_secrets where shop_id = p_shop and name = 'brevo_key';\r
+  select a.data->'settings' into st from public.shop_admin a where a.shop_id = p_shop;\r
+  m := st->'mail';\r
+  if k is null or m is null or not coalesce((m->>'enabled')::boolean, false) or coalesce(m->>'fromEmail', '') !~ '^\\S+@\\S+\\.\\S+$' then return null; end if;\r
+  foot := public.nx_esc(coalesce(st->'legal'->>'name', st->>'storeName')) || case when coalesce(st->'legal'->>'doc', '') <> '' then ' · ' || public.nx_esc(coalesce(st->'legal'->>'docType', 'CC')) || ' ' || public.nx_esc(st->'legal'->>'doc') else '' end\r
+    || ' · ' || public.nx_esc(coalesce(st->'legal'->>'city', 'Medellín')) || ', Colombia';\r
+  html := '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1c1c1e">'\r
+    || '<h2 style="margin:0 0 4px">' || public.nx_esc(st->>'storeName') || '</h2><hr style="border:0;border-top:1px solid #eee">'\r
+    || p_body\r
+    || '<hr style="border:0;border-top:1px solid #eee;margin-top:24px"><p style="font-size:12px;color:#888">' || foot\r
+    || '<br>¿Algo no salió bien? Responde este correo o radica una PQR en la tienda. Superintendencia de Industria y Comercio: <a href="https://www.sic.gov.co">www.sic.gov.co</a></p></div>';\r
+  select net.http_post(url := 'https://api.brevo.com/v3/smtp/email',\r
+    body := jsonb_build_object('sender', jsonb_build_object('email', m->>'fromEmail', 'name', coalesce(nullif(m->>'fromName', ''), st->>'storeName')),\r
+      'to', jsonb_build_array(jsonb_build_object('email', lower(btrim(p_to)), 'name', left(coalesce(p_name, ''), 80))),\r
+      'replyTo', jsonb_build_object('email', coalesce(nullif(m->>'replyTo', ''), m->>'fromEmail')),\r
+      'subject', left(p_subject, 150), 'htmlContent', html),\r
+    headers := jsonb_build_object('api-key', k, 'Content-Type', 'application/json', 'accept', 'application/json')) into rid;\r
+  return rid;\r
+exception when others then return null;\r
+end $$;\r
+create or replace function public.nx_mail(p_shop uuid, p_to text, p_name text, p_subject text, p_body text) returns boolean\r
+language sql volatile security definer set search_path = public as $$ select public.nx_mail_req(p_shop, p_to, p_name, p_subject, p_body) is not null $$;\r
+\r
+create or replace function public.nx_items_html(items jsonb) returns text language sql immutable as $$\r
+  select '<table style="width:100%;border-collapse:collapse;font-size:14px">' || coalesce(string_agg('<tr><td style="padding:6px 0">' || (i->>'qty') || ' × ' || public.nx_esc(i->>'title') || '</td><td style="text-align:right">'\r
+    || public.nx_money((i->>'price')::numeric * (i->>'qty')::int) || '</td></tr>', ''), '') || '</table>'\r
+  from jsonb_array_elements(coalesce(items, '[]')) i $$;\r
+\r
+create or replace function public.nx_mail_events() returns trigger\r
+language plpgsql security definer set search_path = public as $$\r
+declare d jsonb := new.data; o jsonb := case when tg_op = 'UPDATE' then old.data else null end; url text; st jsonb; email text; nm text;\r
+begin\r
+  select a.data->'settings' into st from public.shop_admin a where a.shop_id = new.shop_id;\r
+  url := coalesce(nullif(st->>'storeUrl', ''), '');\r
+  if new.kind = 'orders' then\r
+    email := coalesce(nullif(d->'customer'->>'email', ''), d->>'email');\r
+    nm := split_part(btrim(coalesce(d->'customer'->>'name', d->>'name', '')), ' ', 1);\r
+    if tg_op = 'INSERT' and coalesce((d->>'pending')::boolean, false) then\r
+      perform public.nx_mail(new.shop_id, email, nm, 'Recibimos tu pedido #' || (d->>'number'),\r
+        '<p>Hola ' || public.nx_esc(nm) || ', recibimos tu pedido <b>#' || (d->>'number') || '</b>. Esta es tu constancia.</p>' || public.nx_items_html(d->'items')\r
+        || '<p>Envío: ' || case when coalesce((d->>'shipping')::numeric, 0) = 0 then 'gratis' else public.nx_money((d->>'shipping')::numeric) end || '<br><b>Total: ' || public.nx_money((d->>'total')::numeric) || '</b><br>Pago: '\r
+        || case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (te escribimos para confirmar)' when 'wompi' then 'en línea con Wompi (tarjeta, PSE o Nequi). Si no alcanzaste a pagar, hazlo desde «Ver mi pedido».' when 'transferencia' then 'transferencia' || case when coalesce(st->'checkout'->>'bankInfo', '') <> '' then ' a ' || public.nx_esc(st->'checkout'->>'bankInfo') || '. Escribe el número de pedido en la referencia.' else '' end else 'acordado por WhatsApp' end || '</p>'\r
+        || case when url <> '' and coalesce(d->>'token', '') <> '' then '<p><a href="' || url || '#/tienda/pedido/' || (d->>'number') || '/' || (d->>'token') || '" style="background:#111;color:#fff;padding:10px 16px;border-radius:999px;text-decoration:none">Ver mi pedido</a></p>' else '' end\r
+        || '<p style="font-size:13px;color:#666">Tienes derecho de retracto: 5 días hábiles desde que recibes (no aplica a piezas hechas a tu medida). Te devolvemos el dinero en máximo 15 días calendario.</p>');\r
+    elsif tg_op = 'UPDATE' and coalesce(d->>'fulfillment', '') = 'enviado' and coalesce(o->>'fulfillment', '') <> 'enviado' then\r
+      perform public.nx_mail(new.shop_id, email, nm, 'Tu pedido #' || (d->>'number') || ' va en camino',\r
+        '<p>Hola ' || public.nx_esc(nm) || ', tu pedido <b>#' || (d->>'number') || '</b> salió del taller.</p><p>Transportadora: <b>' || public.nx_esc(coalesce(nullif(d->>'carrier', ''), 'por confirmar')) || '</b>'\r
+        || case when coalesce(d->>'tracking', '') <> '' then '<br>Guía: <b>' || public.nx_esc(d->>'tracking') || '</b>' else '' end || '</p>');\r
+    end if;\r
+  elsif new.kind = 'inbox' and tg_op = 'INSERT' and d->>'type' = 'pqr' then\r
+    perform public.nx_mail(new.shop_id, d->>'email', '', 'Radicamos tu solicitud ' || (d->>'radicado'),\r
+      -- Texto fijo: nunca repite lo que escribió quien radicó (así no sirve para mandar spam a terceros).\r
+      '<p>Hola, recibimos tu solicitud.</p><p>Radicado: <b>' || (d->>'radicado') || '</b><br>Fecha y hora: '\r
+      || to_char((d->>'at')::timestamptz at time zone 'America/Bogota', 'DD/MM/YYYY HH24:MI') || ' (hora de Colombia)<br>Tipo: ' || public.nx_esc(d->>'kind') || '</p><p>Te respondemos por escrito en máximo 15 días hábiles. Si no hiciste esta solicitud, ignora este correo.</p>');\r
+  end if;\r
+  return new;\r
+exception when others then return new;\r
+end $$;\r
+drop trigger if exists nx_mail_events on public.records;\r
+do $$ begin\r
+  if exists (select 1 from pg_extension where extname = 'pg_net') then\r
+    create trigger nx_mail_events after insert or update on public.records for each row execute function public.nx_mail_events();\r
+  end if;\r
+end $$;\r
+\r
+-- Correo de prueba (solo el dueño). Devuelve el id de la solicitud para leer la respuesta de Brevo.\r
+drop function if exists public.send_test_email(uuid, text);\r
+drop function if exists public.mail_status(uuid, bigint);\r
+-- Cada prueba queda ligada a su tienda: nadie puede leer la respuesta de otra.\r
+create table if not exists public.shop_mail_tests (shop_id uuid not null references public.shops(id) on delete cascade, req_id bigint not null, at timestamptz not null default now(), primary key (shop_id, req_id));\r
+alter table public.shop_mail_tests enable row level security;\r
+revoke all on public.shop_mail_tests from anon, authenticated;\r
+create or replace function public.send_test_email(p_shop uuid, p_to text) returns bigint\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare rid bigint; n int;\r
+begin\r
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;\r
+  select count(*) into n from public.shop_mail_tests where shop_id = p_shop and at > now() - interval '1 hour';\r
+  if n >= 10 then raise exception 'Demasiadas pruebas: espera un rato'; end if;\r
+  rid := public.nx_mail_req(p_shop, p_to, '', 'Prueba de correo de tu tienda', '<p>¡Funciona! Así les llegarán los correos a tus clientes. ✅</p>');\r
+  if rid is not null then insert into public.shop_mail_tests (shop_id, req_id) values (p_shop, rid); end if;\r
+  return rid;\r
+end $$;\r
+-- Respuesta de Brevo a ESA prueba (solo esa solicitud, nunca la de otra tienda).\r
+create or replace function public.mail_status(p_shop uuid, p_req bigint) returns jsonb\r
+language plpgsql stable security definer set search_path = public, net as $$\r
+declare r jsonb;\r
+begin\r
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;\r
+  if not exists (select 1 from public.shop_mail_tests where shop_id = p_shop and req_id = p_req) then return null; end if;\r
+  select jsonb_build_object('status', status_code, 'body', left(coalesce(content::text, error_msg, ''), 300)) into r from net._http_response where id = p_req;\r
+  return r;\r
+exception when others then return null;\r
+end $$;\r
+\r
+-- ---------- Avisos al celular del dueño (ntfy) ----------\r
+-- Cuando entra un pedido de la tienda o una cotización, el servidor manda una notificación al tema\r
+-- de ntfy que el dueño eligió en Configuración → Notificaciones. Solo datos mínimos: número, total,\r
+-- nombre de pila, ciudad y productos (nunca celular ni dirección). Si algo falla, el pedido sigue.\r
+do $$ begin\r
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net with schema extensions; end if;\r
+end $$;\r
+\r
+create or replace function public.nx_notify() returns trigger\r
+language plpgsql security definer set search_path = public as $$\r
+declare n jsonb; d jsonb := new.data; title text; msg text; tags jsonb;\r
+begin\r
+  select a.data->'settings'->'notify' into n from public.shop_admin a where a.shop_id = new.shop_id;\r
+  if n is null or not coalesce((n->>'enabled')::boolean, false) or coalesce(n->>'ntfyTopic', '') !~ '^[A-Za-z0-9_-]{16,64}$' then return new; end if;\r
+  if new.kind = 'orders' and coalesce((d->>'pending')::boolean, false) then\r
+    title := 'Pedido #' || coalesce(d->>'number', '?') || ' · ' || public.nx_money(coalesce((d->>'total')::numeric, 0));\r
+    msg := concat_ws(' · ', nullif(split_part(btrim(coalesce(d->'customer'->>'name', '')), ' ', 1), ''), nullif(d->>'city', ''),\r
+             case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' when 'wompi' then 'pago en línea (esperando a Wompi)' end)\r
+           || E'\\n' || coalesce((select string_agg((i->>'qty') || ' × ' || (i->>'title'), E'\\n') from (select value i from jsonb_array_elements(coalesce(d->'items', '[]')) limit 5) x), '');\r
+    tags := '["package"]';\r
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'quote' then\r
+    title := 'Cotización 3D de ' || coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'un cliente');\r
+    msg := left(coalesce(d->'quote'->>'idea', ''), 160) || E'\\n' || 'Estimado: ' || public.nx_money(coalesce((d->'quote'->>'low')::numeric, 0)) || ' – ' || public.nx_money(coalesce((d->'quote'->>'high')::numeric, 0));\r
+    tags := '["printer"]';\r
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'formId' then\r
+    title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';\r
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d->>'source' = 'Página de contacto' then\r
+    title := '✉️ Mensaje de ' || coalesce(left(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 40), 'un cliente');\r
+    -- Los números largos (celulares, documentos) se tapan: el aviso solo lleva datos mínimos.\r
+    msg := left(regexp_replace(coalesce(d->>'message', ''), '[0-9][0-9 .-]{5,}[0-9]', '•••', 'g'), 160) || E'\\nRespóndelo desde el panel.'; tags := '["envelope"]';\r
+  elsif new.kind = 'inbox' and d->>'type' = 'pqr' then\r
+    title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Un cliente') || case when coalesce(d->>'orderNumber', '') <> '' then ' · pedido #' || (d->>'orderNumber') else '' end || E'\\n' || left(coalesce(d->>'message', ''), 160) || E'\\nTienes 15 días hábiles para responder.'; tags := '["warning"]';\r
+  elsif new.kind = 'inbox' and d->>'type' = 'pago' then\r
+    title := case when d->>'status' = 'APPROVED' then '💳 Pago aprobado · pedido #' else '⚠️ Pago anulado · pedido #' end || coalesce(d->>'number', '?');\r
+    msg := public.nx_money(coalesce((d->>'amount')::numeric, 0)) || ' con Wompi' || case when coalesce(d->>'method', '') <> '' then ' (' || (d->>'method') || ')' else '' end || case when d->>'env' = 'test' then ' · PRUEBA' else '' end;\r
+    tags := '["moneybag"]';\r
+  elsif new.kind = 'inbox' and d->>'type' = 'resena' then\r
+    title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)) || ' ' || left(coalesce(d->>'text', ''), 120); tags := '["star"]';\r
+  else return new; end if;\r
+  perform net.http_post(url := 'https://ntfy.sh/',\r
+    body := jsonb_build_object('topic', n->>'ntfyTopic', 'title', title, 'message', msg, 'tags', tags, 'click', coalesce(n->>'clickUrl', '')),\r
+    headers := '{"Content-Type": "application/json"}'::jsonb);\r
+  return new;\r
+exception when others then return new;\r
+end $$;\r
+revoke execute on function public.nx_notify() from public, anon, authenticated;\r
+drop trigger if exists nx_notify on public.records;\r
+do $$ begin\r
+  if exists (select 1 from pg_extension where extname = 'pg_net') then\r
+    create trigger nx_notify after insert on public.records for each row execute function public.nx_notify();\r
+  end if;\r
+end $$;\r
+\r
+-- Pedidos en tiempo real para el panel del dueño.\r
+do $$ begin\r
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')\r
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'records') then\r
+    alter publication supabase_realtime add table public.records;\r
+  end if;\r
+end $$;\r
+\r
+-- ── Fotos de productos (Supabase Storage) ─────────────────────────────────────\r
+-- Carpeta pública «media»: cualquiera puede ver las fotos; solo el dueño sube o borra en la carpeta de su tienda\r
+-- (la primera parte de la ruta es el id de la tienda). Se omite donde no existe Storage (pruebas locales).\r
+do $$\r
+begin\r
+  if exists (select 1 from pg_namespace where nspname = 'storage') then\r
+    execute $q$insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)\r
+      values ('media', 'media', true, 5242880, array['image/webp', 'image/jpeg', 'image/png', 'image/gif'])\r
+      on conflict (id) do nothing$q$;\r
+    execute 'drop policy if exists nx_media_insert on storage.objects';\r
+    execute 'drop policy if exists nx_media_delete on storage.objects';\r
+    execute $q$create policy nx_media_insert on storage.objects for insert to authenticated\r
+      with check (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;\r
+    execute $q$create policy nx_media_delete on storage.objects for delete to authenticated\r
+      using (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;\r
+  end if;\r
+end $$;\r
+\r
+\r
+-- ---------- Pagos en línea con Wompi (tarjeta, PSE, Nequi, Bancolombia) ----------\r
+-- El navegador nunca ve los secretos: la firma de integridad se calcula aquí, y SOLO el evento\r
+-- firmado por Wompi (webhook → Edge Function «wompi» → wompi_event) marca un pago como aprobado.\r
+-- La vuelta del cliente desde Wompi (?id=…) es solo informativa: ese id lo controla quien compra,\r
+-- y con su propia cuenta de Wompi podría inventar un pago «aprobado» con la referencia de su pedido.\r
+alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;\r
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events'));\r
+\r
+create table if not exists public.payments (\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  tx_id text not null,\r
+  order_id text not null,\r
+  reference text not null,\r
+  status text not null,\r
+  amount_in_cents bigint not null default 0,\r
+  method text not null default '',\r
+  env text not null default '',\r
+  data jsonb not null default '{}',\r
+  created_at timestamptz not null default now(),\r
+  updated_at timestamptz not null default now(),\r
+  primary key (shop_id, tx_id)\r
+);\r
+create index if not exists payments_order_idx on public.payments (shop_id, order_id);\r
+alter table public.payments enable row level security;\r
+revoke all on public.payments from anon, authenticated;\r
+\r
+-- Ambiente según la llave pública: pub_test_ → pruebas (sandbox), pub_prod_ → producción.\r
+create or replace function public.nx_wompi_mode(k text) returns text language sql immutable as $$\r
+  select case when k ~ '^pub_test_' then 'test' when k ~ '^pub_prod_' then 'prod' end $$;\r
+\r
+-- Lista para cobrar: activa, con llave pública y secreto de integridad del MISMO ambiente.\r
+create or replace function public.nx_wompi_ready(p_shop uuid) returns boolean\r
+language sql stable security definer set search_path = public as $$\r
+  select coalesce((\r
+    select coalesce((w->>'enabled')::boolean, false) and public.nx_wompi_mode(w->>'publicKey') is not null\r
+      and exists (select 1 from public.shop_secrets x where x.shop_id = p_shop and x.name = 'wompi_integrity' and x.value ~ ('^' || public.nx_wompi_mode(w->>'publicKey') || '_integrity_'))\r
+    from (select a.data->'settings'->'payments'->'wompi' w from public.shop_admin a where a.shop_id = p_shop) t), false) $$;\r
+\r
+-- Lo aprobado de un pedido (centavos) y cómo se ve para el cliente.\r
+create or replace function public.nx_wompi_paid(p_shop uuid, p_order text) returns bigint\r
+language sql stable security definer set search_path = public as $$\r
+  select coalesce(sum(amount_in_cents), 0)::bigint from public.payments where shop_id = p_shop and order_id = p_order and status = 'APPROVED' $$;\r
+create or replace function public.nx_wompi_overlay(p_shop uuid, o jsonb) returns jsonb\r
+language sql stable security definer set search_path = public as $$\r
+  select case when o->>'paymentMethod' = 'wompi' and coalesce(o->>'payment', '') = 'pendiente'\r
+      and public.nx_wompi_paid(p_shop, o->>'id') >= round(coalesce((o->>'total')::numeric, 0) * 100)\r
+    then o || '{"payment": "pagado"}'::jsonb else o end $$;\r
+create or replace function public.nx_wompi_last(p_shop uuid, p_order text) returns jsonb\r
+language sql stable security definer set search_path = public as $$\r
+  select jsonb_build_object('wompi', jsonb_build_object('id', p.tx_id, 'status', p.status, 'method', p.method, 'at', p.updated_at, 'test', p.env = 'test'))\r
+  from public.payments p where p.shop_id = p_shop and p.order_id = p_order order by p.updated_at desc limit 1 $$;\r
+\r
+-- Público: datos firmados para ir a pagar un pedido a Wompi (al crearlo o con «Pagar ahora»).\r
+-- Cada intento tiene su propia referencia (<id del pedido>-<milisegundos>); el monto sale del pedido.\r
+create or replace function public.wompi_checkout(p_slug text, p_number int, p_token text) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare s public.shops; o jsonb; w jsonb; k text; ref text; cents bigint;\r
+begin\r
+  if length(coalesce(p_token, '')) < 16 then raise exception 'Pedido no encontrado'; end if;\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;\r
+  if o is null then raise exception 'Pedido no encontrado'; end if;\r
+  if coalesce(o->>'paymentMethod', '') <> 'wompi' then raise exception 'Este pedido no se paga en línea'; end if;\r
+  if o->>'fulfillment' = 'cancelado' then raise exception 'Este pedido fue cancelado'; end if;\r
+  if public.nx_wompi_overlay(s.id, o)->>'payment' <> 'pendiente' then raise exception 'Este pedido ya está pagado'; end if;\r
+  if not public.nx_wompi_ready(s.id) then raise exception 'El pago en línea no está disponible en este momento. Escríbenos para pagar de otra forma.'; end if;\r
+  select a.data->'settings'->'payments'->'wompi' into w from public.shop_admin a where a.shop_id = s.id;\r
+  select x.value into k from public.shop_secrets x where x.shop_id = s.id and x.name = 'wompi_integrity';\r
+  cents := round(coalesce((o->>'total')::numeric, 0) * 100)::bigint;\r
+  if cents <= 0 then raise exception 'Este pedido no tiene saldo por pagar'; end if;\r
+  ref := (o->>'id') || '-' || floor(extract(epoch from clock_timestamp()) * 1000)::bigint;\r
+  return jsonb_build_object('publicKey', w->>'publicKey', 'currency', 'COP', 'amountInCents', cents, 'reference', ref,\r
+    -- Wompi: SHA-256 de <referencia><monto en centavos><moneda><secreto de integridad>.\r
+    'signature', encode(sha256(convert_to(ref || cents::text || 'COP' || k, 'UTF8')), 'hex'),\r
+    'email', case when coalesce(o->'customer'->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then o->'customer'->>'email' end,\r
+    'name', nullif(btrim(coalesce(o->'customer'->>'name', '')), ''));\r
+end $$;\r
+\r
+-- Evento de Wompi (lo llama la Edge Function con la llave de servicio). Verifica el checksum con\r
+-- el secreto de eventos de la tienda: SHA-256 de los valores de signature.properties (en orden),\r
+-- luego timestamp y luego el secreto. Devuelve ok=true también cuando se ignora (Wompi no reintenta).\r
+create or replace function public.wompi_event(p_slug text, p_body jsonb) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; prev_ts bigint; ts bigint; st text; cents bigint; nm text;\r
+begin\r
+  select * into s from public.shops where slug = lower(coalesce(p_slug, ''));\r
+  if s.id is null then return jsonb_build_object('ok', false, 'why', 'tienda'); end if;\r
+  select x.value into k from public.shop_secrets x where x.shop_id = s.id and x.name = 'wompi_events';\r
+  if k is null then return jsonb_build_object('ok', false, 'why', 'falta el secreto de eventos'); end if;\r
+  props := p_body->'signature'->'properties';\r
+  if props is null or jsonb_typeof(props) <> 'array' then return jsonb_build_object('ok', false, 'why', 'firma'); end if;\r
+  for p in select value from jsonb_array_elements_text(props) with ordinality order by ordinality loop\r
+    raw := raw || coalesce((p_body->'data') #>> string_to_array(p, '.'), '');\r
+  end loop;\r
+  raw := raw || coalesce(p_body->>'timestamp', '') || k;\r
+  if encode(sha256(convert_to(raw, 'UTF8')), 'hex') <> lower(coalesce(p_body->'signature'->>'checksum', '')) then\r
+    return jsonb_build_object('ok', false, 'why', 'firma');\r
+  end if;\r
+  -- Un evento de pruebas nunca toca una tienda en producción (ni al revés).\r
+  if coalesce(p_body->>'environment', '') <> split_part(k, '_', 1) then return jsonb_build_object('ok', false, 'why', 'ambiente'); end if;\r
+  if coalesce(p_body->>'event', '') <> 'transaction.updated' then return jsonb_build_object('ok', true, 'ignored', true); end if;\r
+  tx := p_body->'data'->'transaction';\r
+  oid := regexp_replace(coalesce(tx->>'reference', ''), '-[0-9]+$', '');\r
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.id = oid;\r
+  if o is null then return jsonb_build_object('ok', true, 'ignored', true, 'why', 'no es un pedido de esta tienda'); end if;\r
+  if coalesce(tx->>'currency', '') <> 'COP' or coalesce(tx->>'id', '') = '' then return jsonb_build_object('ok', false, 'why', 'transacción'); end if;\r
+  st := upper(coalesce(tx->>'status', ''));\r
+  cents := coalesce((tx->>'amount_in_cents')::bigint, 0);\r
+  ts := coalesce(nullif(p_body->>'timestamp', '')::bigint, 0);\r
+  select y.status, coalesce((y.data->>'ts')::bigint, 0) into prev, prev_ts from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id' for update;\r
+  -- Wompi reintenta hasta 24 h después: un aviso viejo (o repetido) no puede deshacer uno más nuevo,\r
+  -- y anulado, rechazado y error son finales (un pago anulado no vuelve a quedar aprobado).\r
+  if prev is not null and (ts <= prev_ts or prev in ('VOIDED', 'DECLINED', 'ERROR')) then\r
+    return jsonb_build_object('ok', true, 'ignored', true, 'why', 'aviso viejo o pago ya cerrado', 'status', prev);\r
+  end if;\r
+  insert into public.payments (shop_id, tx_id, order_id, reference, status, amount_in_cents, method, env, data)\r
+    values (s.id, tx->>'id', oid, tx->>'reference', st, cents, coalesce(tx->>'payment_method_type', ''), p_body->>'environment',\r
+      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at', 'ts', ts))\r
+    on conflict (shop_id, tx_id) do update set status = excluded.status, amount_in_cents = excluded.amount_in_cents, method = excluded.method,\r
+      data = excluded.data, updated_at = now();\r
+  -- Al panel solo llega lo que cambia la plata: un pago aprobado o un aprobado que luego se anuló.\r
+  if (st = 'APPROVED') <> (coalesce(prev, '') = 'APPROVED') and (st = 'APPROVED' or prev = 'APPROVED') then\r
+    insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'pay_' || (tx->>'id') || '_' || lower(st), jsonb_build_object(\r
+      'type', 'pago', 'status', st, 'orderId', oid, 'number', o->'number', 'txId', tx->>'id', 'amount', round(cents / 100.0, 2),\r
+      'method', coalesce(tx->>'payment_method_type', ''), 'env', p_body->>'environment', 'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))\r
+      on conflict do nothing;\r
+    if st = 'APPROVED' then\r
+      nm := split_part(btrim(coalesce(o->'customer'->>'name', '')), ' ', 1);\r
+      perform public.nx_mail(s.id, o->'customer'->>'email', nm, 'Recibimos tu pago del pedido #' || (o->>'number'),\r
+        '<p>Hola ' || public.nx_esc(nm) || ', Wompi nos confirmó tu pago de <b>' || public.nx_money(cents / 100.0) || '</b> por el pedido <b>#' || (o->>'number')\r
+        || '</b>. Ya lo estamos preparando y te avisamos cuando salga.</p>');\r
+    end if;\r
+  end if;\r
+  return jsonb_build_object('ok', true, 'status', st);\r
+end $$;\r
+\r
+revoke execute on function public.wompi_event(text, jsonb), public.nx_wompi_ready(uuid), public.nx_wompi_paid(uuid, text), public.nx_wompi_overlay(uuid, jsonb), public.nx_wompi_last(uuid, text) from public, anon, authenticated;\r
+revoke execute on function public.wompi_checkout(text, int, text) from public;\r
+grant execute on function public.wompi_checkout(text, int, text) to anon, authenticated;\r
+do $$ begin\r
+  if exists (select 1 from pg_roles where rolname = 'service_role') then\r
+    grant execute on function public.wompi_event(text, jsonb) to service_role;\r
+    grant select on public.payments to service_role;\r
+  end if;\r
+end $$;\r
+\r
+-- Permisos de PQR, correos y claves (después de crear las funciones).\r
+revoke execute on function public.nx_mail(uuid, text, text, text, text), public.nx_mail_req(uuid, text, text, text, text), public.nx_mail_events(), public.nx_items_html(jsonb), public.nx_esc(text) from public, anon, authenticated;\r
+revoke execute on function public.submit_pqr(text, jsonb), public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) from public, anon;\r
+grant execute on function public.submit_pqr(text, jsonb) to anon, authenticated;\r
+grant execute on function public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) to authenticated;\r
+\r
+\r
+-- ---------- Respaldo diario ----------\r
+-- El plan gratis de Supabase no guarda copias descargables. Cada madrugada (3:15 a. m. de Colombia)\r
+-- se guarda una foto de cada tienda: panel, página pública, inventario, códigos, pedidos y bandeja, y pagos.\r
+-- Las claves secretas (shop_secrets) NO se copian. Se guardan 14 días. Nadie desde la tienda ni desde el\r
+-- panel puede leer esta tabla: solo el dueño del proyecto con el SQL de Supabase.\r
+-- Para restaurar el panel de una tienda (ejemplo, en el editor SQL de Supabase):\r
+--   update public.shop_admin a set data = b.admin, version = a.version + 1\r
+--   from public.shop_backups b where b.id = <id> and a.shop_id = b.shop_id;\r
+create table if not exists public.shop_backups (\r
+  id bigint generated always as identity primary key,\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  taken_at timestamptz not null default now(),\r
+  shop jsonb, admin jsonb, admin_version int, public_doc jsonb,\r
+  inventory jsonb, codes jsonb, records jsonb, payments jsonb,\r
+  counts jsonb\r
+);\r
+create index if not exists shop_backups_shop_at on public.shop_backups (shop_id, taken_at desc);\r
+alter table public.shop_backups enable row level security;\r
+revoke all on public.shop_backups from public, anon, authenticated;\r
+\r
+create or replace function public.nx_backup(p_keep_days int default 14) returns int\r
+language plpgsql security definer set search_path = public as $$\r
+declare s public.shops; n int := 0;\r
+begin\r
+  for s in select * from public.shops loop\r
+    insert into public.shop_backups (shop_id, shop, admin, admin_version, public_doc, inventory, codes, records, payments, counts)\r
+    select s.id, to_jsonb(s),\r
+      (select a.data from public.shop_admin a where a.shop_id = s.id),\r
+      (select a.version from public.shop_admin a where a.shop_id = s.id),\r
+      (select to_jsonb(p) - 'shop_id' from public.shop_public p where p.shop_id = s.id),\r
+      coalesce((select jsonb_agg(to_jsonb(i) - 'shop_id') from public.inventory i where i.shop_id = s.id), '[]'),\r
+      coalesce((select jsonb_agg(to_jsonb(c) - 'shop_id') from public.codes c where c.shop_id = s.id), '[]'),\r
+      coalesce((select jsonb_agg(to_jsonb(r) - 'shop_id') from public.records r where r.shop_id = s.id), '[]'),\r
+      coalesce((select jsonb_agg(to_jsonb(y) - 'shop_id') from public.payments y where y.shop_id = s.id), '[]'),\r
+      jsonb_build_object(\r
+        'orders', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'orders'),\r
+        'inbox', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'inbox'),\r
+        'payments', (select count(*) from public.payments y where y.shop_id = s.id));\r
+    n := n + 1;\r
+  end loop;\r
+  delete from public.shop_backups where taken_at < now() - make_interval(days => greatest(p_keep_days, 1));\r
+  return n;\r
+end $$;\r
+revoke execute on function public.nx_backup(int) from public, anon, authenticated;\r
+\r
+-- Programarlo con pg_cron si el proyecto lo tiene (Supabase sí; las pruebas locales no).\r
+do $$ begin\r
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then\r
+    create extension if not exists pg_cron;\r
+    perform cron.unschedule(jobid) from cron.job where jobname = 'nx-backup-diario';\r
+    perform cron.schedule('nx-backup-diario', '15 8 * * *', 'select public.nx_backup(14)');\r
+  end if;\r
+end $$;\r
+`;export{e as default};
