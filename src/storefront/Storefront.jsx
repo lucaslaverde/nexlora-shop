@@ -2,7 +2,8 @@ import { Quote3D } from './Quote3D.jsx';
 import { activeOffer, metaDefs, metaText } from '../commerce/metafields.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
-import { RenderSection, ShopCtx, ProductCard, themeVars, themeAttrs } from '../sections/registry.jsx';
+import { RenderSection, EditCtx, ShopCtx, ProductCard, themeVars, themeAttrs } from '../sections/registry.jsx';
+import { labelsOf, THEME_DEFAULTS } from '../theme/themes.js';
 import { useThemeFonts } from '../theme/fonts.js';
 import { templateFor } from './productTemplates.js';
 import { itemHours } from '../commerce/print3d.js';
@@ -124,23 +125,14 @@ export default function Storefront({ path, preview }) {
     const secs = page ? sectionsOf(page).filter(s => !s.hidden) : [];
     // Las páginas que toda tienda necesita (políticas, contacto, nosotros) existen aunque el dueño no las haya creado:
     // el checkout y el pie enlazan a ellas y antes llevaban a «Página no encontrada».
-    const own = { terminos: 'terminos', privacidad: 'privacidad', 'envios-y-devoluciones': 'envios' }[parts[1]];
     body = secs.length ? <>{!secs.some(s => hasTitle(s)) && <h1 className="sf-vh">{page.title}</h1>}{secs.map(s => <LiveSection key={s.id} section={s} />)}</>
-      : <>{header.map(s => <RenderSection key={s.id} section={s} />)}<div className="sf-wrap">{own ? <LegalPage kind={own} /> : parts[1] === 'contacto' ? <ContactPage /> : ['nosotros', 'quienes-somos', 'sobre-nosotros'].includes(parts[1]) ? <AboutPage /> : <NotFound />}</div>{footer.map(s => <RenderSection key={s.id} section={s} />)}</>;
+      : <>{header.map(s => <RenderSection key={s.id} section={s} />)}<div className="sf-wrap">{builtinPage(parts[1])}</div>{footer.map(s => <RenderSection key={s.id} section={s} />)}</>;
   } else {
-    let inner;
-    if (parts[0] === 'producto') inner = <ProductPage key={parts[1]} slug={parts[1]} add={add} />;
-    else if (parts[0] === 'coleccion') inner = <CollectionPage key={parts[1]} id={parts[1]} />;
-    else if (parts[0] === 'buscar') inner = <CollectionPage key="buscar" search />;
+    let inner = viewFor(parts, state, add);
+    if (inner) { /* la misma vista que usa el editor */ }
     else if (parts[0] === 'checkout') inner = <Checkout lines={lines} setCart={setCart} onDone={() => setCart([])} />;
     else if (parts[0] === 'gracias') inner = <Thanks number={parts[1]} />;
-    else if (parts[0] === 'f') inner = <FormPage id={parts[1]} />;
-    else if (parts[0] === 'pedido') inner = parts[2] ? <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} /> : <OrderLookup />;
-    else if (parts[0] === 'cuenta') inner = <Account />;
-    else if (parts[0] === 'favoritos') inner = <FavoritesPage Card={ProductCard} />;
-    else if (parts[0] === 'blog') inner = parts[1] ? <BlogPost key={parts[1]} slug={parts[1]} /> : <BlogIndex />;
-    else if (parts[0].split('?')[0] === 'pqr') inner = <PqrPage />;
-    else if (parts[0] === 'cotizar' && state.settings.print3d) inner = <Quote3D as="h1" title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
+    else if (parts[0] === 'pedido' && parts[2]) inner = <OrderStatus key={parts[1]} number={parts[1]} token={parts[2]} />;
     else inner = <NotFound />;
     body = <>{header.map(s => <RenderSection key={s.id} section={s} />)}<div className="sf-wrap">{inner}</div>{footer.map(s => <RenderSection key={s.id} section={s} />)}</>;
   }
@@ -169,6 +161,27 @@ export default function Storefront({ path, preview }) {
 }
 
 const passOk = S => { try { return sessionStorage.getItem('nx-pass') === String(S.passwordHash || '1'); } catch { return false; } };
+// Páginas de la tienda que no se arman con secciones. El editor las dibuja igual para poder recorrer la tienda.
+export function viewFor(parts, state, add) {
+  const [k, id] = parts;
+  if (k === 'producto') return <ProductPage key={id} slug={id} add={add} />;
+  if (k === 'coleccion') return <CollectionPage key={id} id={id} />;
+  if (k === 'buscar') return <CollectionPage key="buscar" search />;
+  if (k === 'f') return <FormPage id={id} />;
+  if (k === 'pedido' && !parts[2]) return <OrderLookup />;
+  if (k === 'cuenta') return <Account />;
+  if (k === 'favoritos') return <FavoritesPage Card={ProductCard} />;
+  if (k === 'blog') return id ? <BlogPost key={id} slug={id} /> : <BlogIndex />;
+  if (k?.split('?')[0] === 'pqr') return <PqrPage />;
+  if (k === 'cotizar' && state.settings.print3d) return <Quote3D as="h1" title="Cotiza tu impresión 3D" text="Precio aproximado al instante." />;
+  return null;
+}
+// Políticas, contacto y nosotros existen aunque el dueño no las haya creado.
+export function builtinPage(slug) {
+  const own = { terminos: 'terminos', privacidad: 'privacidad', 'envios-y-devoluciones': 'envios' }[slug];
+  return own ? <LegalPage kind={own} /> : slug === 'contacto' ? <ContactPage /> : ['nosotros', 'quienes-somos', 'sobre-nosotros'].includes(slug) ? <AboutPage /> : <NotFound />;
+}
+
 function PasswordPage() {
   const { state } = useStore(); const S = state.settings;
   const [v, setV] = useState(''); const [err, setErr] = useState('');
@@ -349,6 +362,8 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
   const inCart = shop.qtyOf ? shop.qtyOf(p.id) : 0;
   const tier = productTier(state, p, inCart + qty);
   const S = state.settings;
+  const L = labelsOf(state.theme);
+  const { editing } = React.useContext(EditCtx);
   const wa = String(S.checkout?.whatsapp || '').replace(/\D/g, '');
   const pick = (name, value) => {
     const want = { ...(v?.options || {}), [name]: value };
@@ -369,7 +384,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
     title: () => <div className="sf-title-row"><h1 className="sf-h2">{p.title}</h1><FavHeart p={p0} big /></div>,
     rating: () => <Stars productId={p.id} />,
-    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline">{activeOffer(p0)}</span>}</div>,
+    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline" style={L.offerInline}>{activeOffer(p0)}</span>}</div>,
     photoNote: () => /makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>,
     options: () => (p0.options || []).filter(o => o.values.length).map(o => (
       <div key={o.name} className="sf-opt">
@@ -393,14 +408,18 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     buy: b => <>
       <div className="sf-row sf-buy" style={{ alignItems: 'center', marginBottom: 16 }}>
         {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span aria-live="polite">{Math.min(qty, max)}</span><button onClick={() => setQty(Math.min(max, qty + 1))} disabled={qty >= max} aria-label="Más">+</button></div>}
-        <button className="sf-btn" disabled={p.stock <= 0} onClick={buy}>{p.stock <= 0 ? 'Agotado' : 'Agregar al carrito'}</button>
+        <button className="sf-btn" disabled={p.stock <= 0} onClick={buy}>{p.stock <= 0 ? L.sold : 'Agregar al carrito'}</button>
       </div>
       {p.stock > 0 && qty >= max && max < 999 && <p className="sf-muted sf-small">Es todo lo que hay ahora: {max} {max === 1 ? 'unidad' : 'unidades'}.</p>}
       {b.settings?.buyNow && p.stock > 0 && <button className="sf-btn ghost sf-buynow" onClick={buyNow}>Comprar ahora</button>}
       {p.stock <= 0 && <BackInStock p0={p0} v={v} />}
       {p.stock <= 0 && sub && <p className="sf-muted">{v ? 'Esta opción se agotó.' : 'Este se agotó.'} Te puede gustar <a className="sf-link" href={'#/tienda/producto/' + sub.slug}>{sub.title}</a>.</p>}
     </>,
-    stock: () => p.stock > 0 && p.stock < 10 && !S.print3d && <div className="sf-stockbar"><span>¡Quedan solo {p.stock}!</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>,
+    metas: b => {
+      const all = b.settings?.which && b.settings.which !== 'todos' ? metaDefs(state).filter(d => d.key === b.settings.which).map(d => [d, metaText(d, p0.meta?.[d.key])]).filter(([, x]) => x) : metaShown;
+      return all.length > 0 && <div className="sf-metas">{b.settings?.title && <h3 className="sf-h3">{b.settings.title}</h3>}<dl className="sf-meta">{all.map(([d, x]) => <React.Fragment key={d.key}><dt>{d.name}</dt><dd>{x}</dd></React.Fragment>)}</dl></div>;
+    },
+    stock: () => L.low(p.stock) && !S.print3d && <div className="sf-stockbar"><span style={L.t.lowStockColor !== THEME_DEFAULTS.lowStockColor ? L.lowStyle : undefined}>{L.lowText(p.stock, '¡Quedan solo {n}!')}</span><i style={{ width: `${Math.max(8, p.stock * 10)}%` }} /></div>,
     delivery: () => p.stock > 0 && <DeliveryEstimate hours={itemHours(S, p0, v?.id) * qty} price={(tier?.price ?? p.price) * qty} />,
     trust: b => <ul className="sf-trust">{(b.settings.items || []).map((x, k) => <li key={k}><span aria-hidden="true">{x.icon}</span>{x.text}</li>)}</ul>,
     details: b => <div className="sf-acc sf-pdetails">{p.description && <details open={!!b.settings?.open}><summary>Descripción</summary><p className="sf-rich">{p.description}</p></details>}{(p0.details || []).map((x, k) => <details key={k}><summary>{x.q}</summary><p className="sf-rich">{x.a}</p></details>)}{metaShown.length > 0 && <details><summary>Detalles del producto</summary><dl className="sf-meta">{metaShown.map(([d, v]) => <React.Fragment key={d.key}><dt>{d.name}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}</div>,
@@ -414,16 +433,21 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     related: b => !!related.length && <><h2 className="sf-h2 sf-related-h">{b.settings.title || 'También te puede gustar'}</h2><div className="sf-grid" style={{ '--cols': 4, paddingBottom: 80 }}>{related.map(r => <ProductCard key={r.id} p={r} />)}</div></>,
     features: b => <div className="sf-wrap sf-pfeat">{(b.settings.items || []).map((x, k) => <div key={k}><span aria-hidden="true">{x.icon}</span><h3>{x.title}</h3><p className="sf-muted">{x.text}</p></div>)}</div>,
   };
-  const draw = (list, map) => (list || []).filter(x => x.on !== false && map[x.type]).map((x, k) => <React.Fragment key={x.type + k}>{map[x.type](x)}</React.Fragment>);
+  // En el editor cada bloque lleva su marca para poder elegirlo con un clic (display: contents no cambia el diseño).
+  const draw = (list, map, zone) => (list || []).map((x, k) => {
+    if (x.on === false || !map[x.type]) return null;
+    const el = map[x.type](x);
+    return editing ? <div key={x.type + k} data-blk={zone + ':' + k} style={{ display: 'contents' }}>{el}</div> : <React.Fragment key={x.type + k}>{el}</React.Fragment>;
+  });
   return (
     <>
       <Breadcrumbs trail={[state.collections.find(c => c.id === p0.collection) && [state.collections.find(c => c.id === p0.collection).title, '#/tienda/coleccion/' + p0.collection], [p0.title]]} />
       <div className={`sf-product g-${tpl.gallery || 'izquierda'}${tpl.sticky ? ' sticky-info' : ''}`}>
         <Gallery p0={p0} v={v} title={p.title} mode={tpl.thumbs || 'abajo'} />
-        <div className="sf-pinfo">{draw(tpl.blocks, R)}</div>
+        <div className="sf-pinfo">{draw(tpl.blocks, R, 'blocks')}</div>
       </div>
       <div className="sf-wrap-in"><BoughtTogether p={p0} add={add} /></div>
-      {draw(tpl.below, B)}
+      {draw(tpl.below, B, 'below')}
       <RecentlyViewed p={p0} Card={ProductCard} />
       {tpl.mobileBar && p.stock > 0 && <div className="sf-mbar"><span><b>{p.title}</b><em>{priceEl}</em></span><button className="sf-btn" onClick={buy}>Agregar</button></div>}
     </>
@@ -448,15 +472,14 @@ const SORTS = [['destacados', 'Destacados'], ['nuevos', 'Lo más nuevo'], ['prec
 // Marca y opciones como Talla), conteos que se ajustan a lo demás que eligió, chips de lo aplicado
 // y en el celular un panel "Filtrar" que sube desde abajo.
 const EMPTY_F = { cat: [], avail: [], lo: '', hi: '', type: [], vendor: [], opts: {} };
-const PAGE = 24;
-function readFilters() {
+function readFilters(PAGE = 24) {
   const p = new URLSearchParams(location.hash.split('?')[1] || '');
   const opts = {}; for (const [k, v] of p) if (k.startsWith('o_')) (opts[k.slice(2)] ||= []).push(v);
   const num = k => (/^\d+$/.test(p.get(k) || '') ? p.get(k) : '');
   return { q: (p.get('q') || '').slice(0, 80), sort: SORTS.some(([k]) => k === p.get('orden')) ? p.get('orden') : 'destacados', n: Math.min(960, Math.max(PAGE, +p.get('ver') || PAGE)),
     f: { cat: p.getAll('cat'), avail: p.getAll('disp').filter(x => x === 'in' || x === 'out'), lo: num('desde'), hi: num('hasta'), type: p.getAll('tipo'), vendor: p.getAll('marca'), opts } };
 }
-function writeFilters({ q, sort, f, n }) {
+function writeFilters({ q, sort, f, n }, PAGE = 24) {
   const p = new URLSearchParams();
   if (q.trim()) p.set('q', q.trim()); if (sort !== 'destacados') p.set('orden', sort);
   f.cat.forEach(x => p.append('cat', x)); f.avail.forEach(x => p.append('disp', x)); f.type.forEach(x => p.append('tipo', x)); f.vendor.forEach(x => p.append('marca', x));
@@ -468,9 +491,11 @@ function writeFilters({ q, sort, f, n }) {
 function CollectionPage({ id, search }) {
   const { state } = useStore();
   const S = state.settings;
+  const C = { ...THEME_DEFAULTS, ...state.theme };
+  const PAGE = Number(C.colPer) || 24;
   const c = state.collections.find(x => x.id === id);
   // Filtros, orden y búsqueda viven en el enlace: al volver de un producto siguen ahí y se pueden compartir.
-  const [init] = useState(() => readFilters());
+  const [init] = useState(() => readFilters(PAGE));
   const [sort, setSort] = useState(init.sort);
   const [q, setQ] = useState(init.q);
   const [f, setF] = useState(init.f);
@@ -479,12 +504,12 @@ function CollectionPage({ id, search }) {
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
     setShownN(PAGE);
-  }, [q, sort, f]);
+  }, [q, sort, f, PAGE]);
   useEffect(() => {
     const t = setTimeout(() => {
       const base0 = '#/tienda/' + (search ? 'buscar' : 'coleccion/' + id);
       if (!location.hash.startsWith(base0)) return;
-      const qs = writeFilters({ q, sort, f, n: shownN });
+      const qs = writeFilters({ q, sort, f, n: shownN }, PAGE);
       history.replaceState(history.state, '', base0 + (qs ? '?' + qs : ''));
     }, 150);
     return () => clearTimeout(t);
@@ -589,18 +614,19 @@ function CollectionPage({ id, search }) {
   const chev = <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
   return (
-    <div className="sf-catalog" style={{ padding: '24px 0 80px' }}>
+    <div className="sf-catalog" data-blk="col:cab" style={{ padding: '24px 0 80px' }}>
+      {C.colBanner && c?.image && <img className="sf-col-banner" src={sized(c.image, 1600)} alt="" />}
       <Breadcrumbs trail={[[search ? 'Buscar' : c?.title || 'Todos los productos']]} />
       <div className="sf-row" style={{ justifyContent: 'space-between', alignItems: 'end', marginBottom: 18 }}>
-        <div><h1 className="sf-h2">{search ? 'Buscar' : c?.title || 'Todos los productos'}</h1>{c?.description && <p className="sf-muted">{c.description}</p>}</div>
+        <div><h1 className="sf-h2">{search ? 'Buscar' : c?.title || 'Todos los productos'}</h1>{C.colDesc && c?.description && <p className="sf-muted">{c.description}</p>}</div>
       </div>
-      <div className="sf-filters" ref={barRef}>
-        <label className="sf-search">
+      <div className="sf-filters" ref={barRef} data-blk="col:filtros">
+        {(C.colSearch || search) && <label className="sf-search">
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" d="M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.3-2.2L21 21" /></svg>
           <input ref={qRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar productos" aria-label="Buscar productos" />
           {q && <button onClick={() => setQ('')} aria-label="Borrar búsqueda">×</button>}
-        </label>
-        <div className="sf-fbtns" role="group" aria-label="Filtros">
+        </label>}
+        {C.colFilters && <div className="sf-fbtns" role="group" aria-label="Filtros">
           {facets.map(fc => (
             <div key={fc.key} className="sf-fanchor">
               <button className={'sf-fbtn' + (nOn(fc) ? ' on' : '')} aria-expanded={pop === fc.key} onClick={() => setPop(pop === fc.key ? null : fc.key)}>
@@ -614,14 +640,14 @@ function CollectionPage({ id, search }) {
               )}
             </div>
           ))}
-        </div>
-        <button className="sf-fmobile" onClick={() => setDrawer(true)}>
+        </div>}
+        {C.colFilters && <button className="sf-fmobile" onClick={() => setDrawer(true)}>
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
           Filtrar{chips.length > 0 && <b>{chips.length}</b>}
-        </button>
+        </button>}
         <div className="sf-filters-end">
           <span className="sf-nres" role="status">{list.length} {list.length === 1 ? 'producto' : 'productos'}</span>
-          <select value={sort} onChange={e => setSort(e.target.value)} className="sf-sort" aria-label="Ordenar">{SORTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+          {C.colSort && <select value={sort} onChange={e => setSort(e.target.value)} className="sf-sort" aria-label="Ordenar">{SORTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
         </div>
         {chips.length > 0 && <div className="sf-active" aria-label="Filtros aplicados">
           {chips.map(ch => <button key={ch.k} className="sf-achip" onClick={ch.off} aria-label={'Quitar ' + ch.label}>{ch.label}<span aria-hidden="true">×</span></button>)}
@@ -643,7 +669,7 @@ function CollectionPage({ id, search }) {
       {list.length
         ? <>
           {found?.fuzzy && <p className="sf-muted">No hay nada escrito exactamente «{q.trim()}». Esto es lo más parecido:</p>}
-          <div className="sf-grid" style={{ '--cols': 4 }}>{list.slice(0, shownN).map(p => <ProductCard key={p.id} p={p} />)}</div>
+          <div className={'sf-grid' + (Number(C.colMobile) === 1 ? ' m1' : '')} data-blk="col:cuadricula" style={{ '--cols': Number(C.colCols) || 4 }}>{list.slice(0, shownN).map(p => <ProductCard key={p.id} p={p} />)}</div>
           {list.length > shownN && <div className="sf-more"><p className="sf-muted">Viste {shownN} de {list.length}</p><button className="sf-btn ghost" onClick={() => setShownN(n => n + PAGE)}>Ver más productos</button></div>}
         </>
         : <NoResults q={q} active={active} filters={chips.length} clear={clear} base={state.products.filter(p => p.status === 'activo' && inStock(p)).slice(0, 4)} />}

@@ -16,6 +16,7 @@ export const PRODUCT_BLOCKS = {
   credit: { name: 'Créditos del diseño' },
   buy: { name: 'Cantidad y «Agregar al carrito»', fields: [{ key: 'buyNow', label: 'Botón «Comprar ahora»', type: 'toggle' }], defaults: { buyNow: false } },
   details: { name: 'Descripción y fichas en plegables', fields: [{ key: 'open', label: 'Descripción abierta', type: 'toggle' }], defaults: { open: false } },
+  metas: { name: 'Metacampos (material, cuidados…)', fields: [{ key: 'title', label: 'Título (opcional)', type: 'text' }, { key: 'which', label: 'Qué mostrar', type: 'metafield' }], defaults: { title: '', which: 'todos' } },
   stock: { name: 'Aviso de pocas unidades' },
   delivery: { name: 'Fecha de entrega' },
   trust: { name: 'Sellos de confianza', fields: [{ key: 'items', label: 'Sellos', type: 'items', sub: [{ key: 'icon', label: 'Ícono' }, { key: 'text', label: 'Texto' }] }], defaults: { items: [{ icon: '🚚', text: 'Envío a toda Colombia' }, { icon: '🛡️', text: 'Garantía y retracto según la ley' }, { icon: '💳', text: 'Contra entrega o transferencia' }] } },

@@ -1,5 +1,18 @@
 # Cambios de Nexlora Shop
 
+## 21 de diciembre de 2026 · Editor nuevo (sin publicar)
+
+- Secciones en tres grupos: Encabezado, Plantilla y Pie de página, con filas compactas.
+- «+» entre secciones al parar el mouse, en el lienzo y en la lista. El catálogo muestra cada sección con los colores de la tienda.
+- La configuración del tema pasó a la tuerca: logo e icono, etiquetas, página de colección, colores, letras y botones.
+- Navegación dentro del editor: un clic en un producto, colección o menú abre esa página ahí mismo. En modo Navegar, el banner también lleva a su enlace.
+- Selector de página arriba: páginas, productos y colecciones.
+- Al abrir un producto se editan precio, oferta, inventario, metacampos y los bloques de su plantilla.
+- Etiquetas de descuento, oferta, agotado y pocas unidades: texto, color, forma y lugar.
+- Página de colección: columnas, filtros, buscador, orden y portada.
+- Deshacer también cubre la configuración, las plantillas y el producto abierto.
+- Prueba nueva: `pruebas/editor.mjs`.
+
 ## 21 de diciembre de 2026 · 50 rondas de mejora (publicado)
 
 Cada punto es un problema encontrado, corregido y comprobado. En Supabase ya se aplicaron la migración del 20 de diciembre y el aviso de contacto (copia de seguridad previa hecha).

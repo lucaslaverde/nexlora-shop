@@ -12,7 +12,33 @@ export const THEME_DEFAULTS = {
   headerLayout: 'logo-izquierda', headerStyle: 'fondo', density: 'normal', badgeColor: '',
   logoSize: 34, buttonSize: 'normal', titleAlign: 'izquierda', priceColor: '', animations: false,
   schemes: null, customCss: '',
+  // Etiquetas: descuento, oferta (metacampo), agotado y pocas unidades. Vacío = como siempre.
+  saleFormat: 'porcentaje', saleText: 'Oferta', badgePos: 'arriba-izquierda', badgeShape: 'tema',
+  offerColor: '#e0245e', offerTextColor: '#ffffff', offerPos: 'abajo-izquierda',
+  soldText: 'Agotado', soldColor: '', soldPos: 'arriba-derecha', soldDim: false,
+  lowStock: true, lowStockAt: 10, lowStockText: '', lowStockColor: '#b4471c',
+  // Página de colección y buscador.
+  colCols: 4, colMobile: 2, colPer: 24, colFilters: true, colSearch: true, colSort: true, colDesc: true, colBanner: false,
 };
+// Ajustes que son de la tienda y no del estilo: se conservan al cambiar de tema.
+export const KEEP_KEYS = ['customCss', 'saleFormat', 'saleText', 'badgePos', 'badgeShape', 'offerColor', 'offerTextColor', 'offerPos', 'soldText', 'soldColor', 'soldPos', 'soldDim', 'lowStock', 'lowStockAt', 'lowStockText', 'lowStockColor', 'colCols', 'colMobile', 'colPer', 'colFilters', 'colSearch', 'colSort', 'colDesc', 'colBanner'];
+export const keepLabels = (style, prev = {}) => ({ ...style, ...Object.fromEntries(KEEP_KEYS.filter(k => prev[k] !== undefined).map(k => [k, prev[k]])) });
+
+const CORNER = { 'arriba-izquierda': { top: 10, left: 10, right: 'auto', bottom: 'auto' }, 'arriba-derecha': { top: 10, right: 10, left: 'auto', bottom: 'auto' }, 'abajo-izquierda': { bottom: 10, left: 10, right: 'auto', top: 'auto' }, 'abajo-derecha': { bottom: 10, right: 10, left: 'auto', top: 'auto' } };
+// Textos y estilos de las etiquetas, iguales en la tarjeta y en la ficha.
+export function labelsOf(t0) {
+  const t = { ...THEME_DEFAULTS, ...t0 };
+  const radius = { recta: 0, redondeada: 6, pastilla: 99 }[t.badgeShape];
+  return {
+    t, sold: t.soldText || 'Agotado', dim: !!t.soldDim, low: n => t.lowStock !== false && n > 0 && n < (Number(t.lowStockAt) || 10),
+    lowText: (n, def) => (t.lowStockText || def).replace('{n}', n), lowStyle: { color: t.lowStockColor },
+    sale: (price, compareAt, fmt) => (t.saleFormat === 'ninguno' ? '' : t.saleFormat === 'texto' ? t.saleText || 'Oferta' : t.saleFormat === 'ahorro' ? 'Ahorra ' + fmt(compareAt - price) : `-${Math.round((1 - price / compareAt) * 100)}%`),
+    saleStyle: { ...CORNER[t.badgePos], borderRadius: radius },
+    soldStyle: { ...CORNER[t.soldPos], borderRadius: radius, ...(t.soldColor ? { background: t.soldColor, color: readableSmall(t.soldColor) } : {}) },
+    offerInline: { background: t.offerColor, color: t.offerTextColor, borderRadius: radius },
+    offerStyle: { background: t.offerColor, color: t.offerTextColor, borderRadius: radius, ...CORNER[t.offerPos] },
+  };
+}
 
 const sch = (bg, text, surface, primary) => ({ bg, text, surface, primary });
 // Esquemas de color: cada sección puede usar uno (como «Color schemes» de Shopify).
@@ -173,6 +199,11 @@ export function sanitizeTheme(src = {}) {
   t.bodyFont = FONTS.includes(src.bodyFont) ? src.bodyFont : 'Inter';
   Object.assign(t, { radius: num(src.radius, 0, 40, 12), width: num(src.width, 900, 1700, 1200), headingWeight: num(src.headingWeight, 400, 900, 700), headingScale: num(src.headingScale, 0.7, 1.5, 1), bodySize: num(src.bodySize, 12, 20, 16), letterSpacing: num(src.letterSpacing, -0.1, 0.2, 0), glass: !!src.glass, quickAdd: !!src.quickAdd, showVendor: !!src.showVendor });
   for (const k of ['headingCase', 'buttonStyle', 'buttonShape', 'buttonCase', 'cardStyle', 'imageRatio', 'imageFit', 'cardHover', 'cardAlign', 'headerLayout', 'headerStyle', 'density']) t[k] = word(src[k], THEME_DEFAULTS[k]);
+  for (const k of ['offerColor', 'offerTextColor', 'soldColor', 'lowStockColor']) if (HEX.test(src[k] || '')) t[k] = src[k];
+  for (const k of ['saleFormat', 'badgePos', 'badgeShape', 'offerPos', 'soldPos']) if (src[k]) t[k] = word(src[k], THEME_DEFAULTS[k]);
+  for (const k of ['saleText', 'soldText', 'lowStockText']) if (typeof src[k] === 'string') t[k] = src[k].replace(/[<>]/g, '').slice(0, 40);
+  for (const k of ['soldDim', 'lowStock', 'colFilters', 'colSearch', 'colSort', 'colDesc', 'colBanner']) if (typeof src[k] === 'boolean') t[k] = src[k];
+  for (const [k, lo, hi] of [['lowStockAt', 1, 100], ['colCols', 2, 6], ['colMobile', 1, 2], ['colPer', 4, 96]]) if (src[k] !== undefined) t[k] = num(src[k], lo, hi, THEME_DEFAULTS[k]);
   if (Array.isArray(src.schemes) && src.schemes.length === 4 && src.schemes.every(x => ['bg', 'text', 'surface', 'primary'].every(k => HEX.test(x?.[k] || '')))) t.schemes = src.schemes.map(x => ({ bg: x.bg, text: x.text, surface: x.surface, primary: x.primary }));
   return t;
 }

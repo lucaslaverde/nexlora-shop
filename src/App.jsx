@@ -28,6 +28,6 @@ export default function App() {
   if (server.mode === 'public' && !path.startsWith('/tienda')) path = '/tienda';
   if (path.startsWith('/tienda/') || path === '/tienda') return wrap(<Storefront path={path.replace(/^\/tienda/, '')} />);
   if (path.startsWith('/vista-previa')) return wrap(<Storefront path={path.replace(/^\/vista-previa/, '')} preview />);
-  if (path.startsWith('/editor/')) return wrap(<Editor pageId={path.split('/')[2]} />);
+  if (path.startsWith('/editor/')) return wrap(<Editor pageId={path.split('/')[2]} viewPath={path.split('/').slice(3).join('/')} />);
   return wrap(<AdminShell path={path} />);
 }

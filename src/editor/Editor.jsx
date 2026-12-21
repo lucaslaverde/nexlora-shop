@@ -1,16 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, GripVertical, EyeOff, Copy, Trash2, ChevronUp, ChevronDown, Layers, Palette, History, Sparkles, X, Search, Settings2, Check, Maximize2, Clock, ShieldCheck, MessageSquare } from 'lucide-react';
+import { LogOut, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, EyeOff, Copy, Trash2, ChevronUp, ChevronDown, Layers, Settings, History, Sparkles, X, Search, Settings2, Check, Maximize2, Clock, ShieldCheck, MessageSquare, MousePointer2, Compass, ExternalLink } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, themeAttrs, sectionSettings, canHide } from '../sections/registry.jsx';
 import ThemePanel from './ThemePanel.jsx';
 import PopupsPanel, { PopupPreview } from './PopupsPanel.jsx';
 import { storeImage } from '../admin/media.js';
 import { useThemeFonts } from '../theme/fonts.js';
-import { scanCode, ScanReport, CodeFrame, CODE_VARS } from '../community/code.jsx';
+import { scanCode, ScanReport, CODE_VARS } from '../community/code.jsx';
 import { AbPanel, SchedulePop, AuditPanel } from './panels.jsx';
 import AiDesign from './AiPanel.jsx';
-import { themePresets, uid } from '../seed.js';
-import { newSection, isDirty, NewPageForm } from '../admin/OnlineStore.jsx';
+import { PagePicker, SectionList, AddSection, Gap, OffBtn, isChrome, HEAD_TYPES } from './parts.jsx';
+import { TemplateBlocks, CollectionBlocks, ProductPanel, CollectionPanel, GenericPanel, findProduct } from './TemplateViews.jsx';
+import { templateFor } from '../storefront/productTemplates.js';
+import { viewFor, builtinPage } from '../storefront/Storefront.jsx';
+import { metaDefs } from '../commerce/metafields.js';
+import './editor.css';
+import { uid } from '../seed.js';
+import { newSection, NewPageForm } from '../admin/OnlineStore.jsx';
 import { Toggle, TagPicker, Combo } from '../ui.jsx';
 
 const EMOJIS = ['✨', '🚚', '🎁', '💳', '🔒', '⭐', '💬', '🖨️', '🧩', '🌱', '♻️', '🏆', '⚡', '❤️', '📦', '🛡️', '🎨', '📏', '🕑', '🇨🇴', '💡', '🤝', '✅', '🔥'];
@@ -19,24 +25,40 @@ const footerOptions = state => [...state.collections.map(c => c.title), ...state
 
 const DEVICES = { escritorio: { w: '100%', icon: Monitor }, tablet: { w: 820, icon: Tablet }, movil: { w: 390, icon: Smartphone } };
 
-export default function Editor({ pageId }) {
+const VIEW_NAMES = { buscar: 'Buscador', cuenta: 'Cuenta del cliente', favoritos: 'Favoritos', blog: 'Blog', pedido: 'Rastrear pedido', pqr: 'PQR', cotizar: 'Cotizador', p: 'Página', f: 'Formulario' };
+const PANELS = [['secciones', Layers, 'Secciones'], ['tema', Settings, 'Configuración'], ['ventanas', MessageSquare, 'Ventanas emergentes'], ['ia', Sparkles, 'Asistente IA'], ['revision', ShieldCheck, 'Revisión'], ['historial', History, 'Versiones']];
+const chromeOf = l => JSON.stringify((l || []).filter(isChrome));
+
+// Dos modos: una página hecha con secciones (/editor/home) o cualquier otra pantalla de la tienda
+// (/editor/ver/producto/…), donde se editan la plantilla, los datos y el encabezado y pie de la portada.
+export default function Editor({ pageId: routeId, viewPath = '' }) {
   const { state, mutate } = useStore();
   useThemeFonts(state.theme);
-  const page = state.pages.find(p => p.id === pageId);
+  const isView = routeId === 'ver';
+  const vp = isView ? viewPath.split('/').filter(Boolean) : [];
+  const page = isView ? state.pages.find(p => p.kind === 'inicio') : state.pages.find(p => p.id === routeId);
+  const pageId = page?.id;
+  const product = vp[0] === 'producto' ? findProduct(state, vp[1]) : null;
+  const isCol = vp[0] === 'coleccion' || vp[0] === 'buscar';
   const [sel, setSel] = useState(null);
+  const [blk, setBlk] = useState(null); // bloque elegido en la plantilla de producto o colección
+  const [mode, setMode0] = useState('editar'); // 'editar' | 'navegar'
+  const [linkAt, setLinkAt] = useState(null); // «Abrir enlace» junto a un botón cuyo texto se edita
   const [focusItem, setFocusItem] = useState(null);
-  const [device, setDevice] = useState('escritorio');
+  const [device, setDevice] = useState(() => (window.innerWidth < 700 ? 'movil' : 'escritorio'));
   const [left, setLeft0] = useState('secciones');
+  const [themeFocus, setThemeFocus] = useState(null);
   const [q, setQ] = useState(''); // buscador del panel izquierdo
   const [popPrev, setPopPrev] = useState(null); // ventana emergente vista sobre la tienda
-  const setLeft = k => { setLeft0(k); setQ(''); };
-  const [adding, setAdding] = useState(null); // índice donde insertar
+  const setLeft = (k, focusOn = null) => { setLeft0(k); setQ(''); setThemeFocus(focusOn); };
+  const setMode = m => { setMode0(m); setLinkAt(null); if (m === 'navegar') { setSel(null); setBlk(null); } };
+  const [adding, setAdding] = useState(null); // { at, only }
   const [toast, setToast] = useState('');
   const [mobilePanel, setMobilePanel] = useState(null); // en teléfono: 'izq' | 'der'
   const [focus, setFocus] = useState(false);
   const past = useRef([]); const future = useRef([]); const lastKey = useRef({ k: null, t: 0 });
   const [, force] = useState(0);
-  const canvasRef = useRef(null);
+  const canvasRef = useRef(null), wrapRef = useRef(null);
   // En «escritorio» la tienda se arma a 1400 px (como un PC real) y se reduce para caber en el lienzo:
   // así las columnas y los banners se ven igual que en la tienda y nada queda montado.
   const [zoomK, setZoomK] = useState(1);
@@ -45,38 +67,47 @@ export default function Editor({ pageId }) {
     const fit = () => setZoomK(Math.min(1, el.clientWidth / 1400));
     fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
   }, [device]);
+  const zoomed = device === 'escritorio' && zoomK < 1;
 
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2200); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { past.current = []; future.current = []; setSel(null); }, [pageId]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { past.current = []; future.current = []; setSel(null); setBlk(null); setLinkAt(null); wrapRef.current?.scrollTo(0, 0); }, [routeId, viewPath]);
 
   const sections = page?.sections || [];
-  const commit = useCallback((next, key) => {
+  // Deshacer cubre secciones, tema, plantillas, colecciones y el producto abierto.
+  const snapshot = () => ({ sections, theme: state.theme, tpl: state.productTemplates, cols: state.collections, product });
+  const snap = key => {
     const now = Date.now();
     const merge = key && lastKey.current.k === key && now - lastKey.current.t < 900;
-    if (!merge) { past.current.push(structuredClone(sections)); if (past.current.length > 80) past.current.shift(); }
+    if (!merge) { past.current.push(snapshot()); if (past.current.length > 80) past.current.shift(); }
     future.current = [];
     lastKey.current = { k: key, t: now };
-    mutate(st => { st.pages.find(p => p.id === pageId).sections = next; });
     force(x => x + 1);
-  }, [sections, pageId, mutate]);
-
-  const undo = useCallback(() => { if (!past.current.length) return; future.current.push(structuredClone(sections)); const prev = past.current.pop(); mutate(st => { st.pages.find(p => p.id === pageId).sections = prev; }); lastKey.current = { k: null, t: 0 }; force(x => x + 1); }, [sections, pageId, mutate]);
-  const redo = useCallback(() => { if (!future.current.length) return; past.current.push(structuredClone(sections)); const nx = future.current.pop(); mutate(st => { st.pages.find(p => p.id === pageId).sections = nx; }); force(x => x + 1); }, [sections, pageId, mutate]);
+  };
+  const restore = s => mutate(st => {
+    st.pages.find(p => p.id === pageId).sections = structuredClone(s.sections);
+    st.theme = structuredClone(s.theme); st.collections = structuredClone(s.cols);
+    if (s.tpl) st.productTemplates = structuredClone(s.tpl); else delete st.productTemplates;
+    if (s.product) { const i = st.products.findIndex(p => p.id === s.product.id); if (i >= 0) st.products[i] = structuredClone(s.product); }
+  });
+  const commit = (next, key) => { snap(key); mutate(st => { st.pages.find(p => p.id === pageId).sections = next; }); };
+  const step = (from, to) => { if (!from.current.length) return; to.current.push(snapshot()); restore(from.current.pop()); lastKey.current = { k: null, t: 0 }; setBlk(null); force(x => x + 1); };
+  const undo = () => step(past, future);
+  const redo = () => step(future, past);
 
   // Qué variante se está editando en cada sección con prueba A/B ('a' por defecto).
   const [abEdit, setAbEdit] = useState({});
-  const updateSetting = useCallback((id, path, value) => {
+  const updateSetting = (id, path, value) => {
     const next = structuredClone(sections);
     const sec = next.find(s => s.id === id);
     let o = abEdit[id] === 'b' && sec.ab?.b ? sec.ab.b : sec.settings;
     for (let i = 0; i < path.length - 1; i++) o = o[path[i]];
     o[path[path.length - 1]] = value;
     commit(next, id + (abEdit[id] || 'a') + path.join('.'));
-  }, [sections, commit, abEdit]);
-  const setSection = useCallback((id, fn) => { const next = structuredClone(sections); fn(next.find(s => s.id === id)); commit(next); }, [sections, commit]);
+  };
+  const setSection = (id, fn) => { const next = structuredClone(sections); fn(next.find(s => s.id === id)); commit(next); };
 
   const ops = {
-    add: (type, at, settings) => { const s = newSection(type); if (settings) Object.assign(s.settings, settings); const next = [...sections]; next.splice(at ?? next.length, 0, s); commit(next); setSel(s.id); setAdding(null); setTimeout(() => scrollTo(s.id), 60); },
+    add: (type, at, settings) => { const s = newSection(type); if (settings) Object.assign(s.settings, settings); const next = [...sections]; next.splice(at ?? next.length, 0, s); commit(next); setSel(s.id); setBlk(null); setAdding(null); setTimeout(() => scrollTo(s.id), 60); },
     move: (id, dir) => { const i = sections.findIndex(s => s.id === id); const j = i + dir; if (j < 0 || j >= sections.length) return; const next = [...sections]; [next[i], next[j]] = [next[j], next[i]]; commit(next); },
     moveTo: (from, to) => { if (from === to) return; const next = [...sections]; const [x] = next.splice(from, 1); next.splice(to > from ? to - 1 : to, 0, x); commit(next); },
     dup: id => { const i = sections.findIndex(s => s.id === id); const c = { ...structuredClone(sections[i]), id: uid('s') }; const next = [...sections]; next.splice(i + 1, 0, c); commit(next); setSel(c.id); },
@@ -85,16 +116,19 @@ export default function Editor({ pageId }) {
   };
 
   // Nada sale en vivo si un bloque de código propio no pasa la revisión de seguridad.
-  const unsafe = () => sections.find(s => s.type === 'custom-code' && !s.hidden && (!scanCode(s.settings).ok || (s.ab?.b && !scanCode(s.ab.b).ok)));
+  const unsafe = () => (isView ? sections.filter(isChrome) : sections).find(s => s.type === 'custom-code' && !s.hidden && (!scanCode(s.settings).ok || (s.ab?.b && !scanCode(s.ab.b).ok)));
   const publish = () => {
+    if (!page) return;
     const bad = unsafe();
     if (bad) { setSel(bad.id); setToast('No se publicó: un bloque de código no pasa la revisión de seguridad.'); return; }
     mutate(st => {
       const p = st.pages.find(x => x.id === pageId);
       if (p.published) { p.versions = [{ at: p.published.at, sections: p.published.sections }, ...(p.versions || [])].slice(0, 15); }
-      p.published = { sections: structuredClone(p.sections), at: new Date().toISOString() };
+      // Desde un producto o colección solo salen el encabezado y el pie: el borrador de la portada se queda quieto.
+      const out = isView && p.published ? [...p.sections.filter(s => HEAD_TYPES.includes(s.type)), ...p.published.sections.filter(s => !isChrome(s)), ...p.sections.filter(s => s.type === 'footer')] : p.sections;
+      p.published = { sections: structuredClone(out), at: new Date().toISOString() };
     });
-    setToast('¡Publicado! Ya está en la tienda en vivo.');
+    setToast(isView ? '¡Publicado! El encabezado y el pie ya están en vivo.' : '¡Publicado! Ya está en la tienda en vivo.');
   };
   const [scheduling, setScheduling] = useState(false);
   const schedule = at => {
@@ -117,226 +151,193 @@ export default function Editor({ pageId }) {
       else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); publish(); }
       else if (mod && e.key.toLowerCase() === 'd' && sel && !typing) { e.preventDefault(); ops.dup(sel); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !typing) { e.preventDefault(); ops.del(sel); }
-      else if (e.key === 'Escape') { setSel(null); setAdding(null); setFocus(false); }
+      else if (e.key === 'Escape') { setSel(null); setBlk(null); setAdding(null); setFocus(false); setLinkAt(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const phone = () => window.innerWidth < 900;
   const scrollTo = id => canvasRef.current?.querySelector(`[data-ed="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  const select = id => { setSel(id); if (window.innerWidth < 900) setMobilePanel('der'); };
+  const select = id => { setSel(id); setBlk(null); if (phone()) setMobilePanel('der'); };
+  const selectBlk = (id, scroll) => {
+    setBlk(id); setSel(null); if (id && phone()) setMobilePanel('der');
+    if (id && scroll) canvasRef.current?.querySelector(`[data-blk="${id}"] > *`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
-  const editCtx = useMemo(() => ({ editing: true, onEdit: updateSetting }), [updateSetting]);
-  const shopCtx = useMemo(() => ({ add: p => setToast(`(Editor) "${p.title}" se agregaría al carrito`), count: 2, open: () => setToast('En la tienda real esto abre el carrito') }), []);
+  // ---------- Recorrer la tienda sin salir del editor ----------
+  const go = path => {
+    const [clean, query] = String(path || '').split('?');
+    const parts = clean.split('/').filter(Boolean);
+    if (!parts.length) { location.hash = '#/editor/' + state.pages.find(x => x.kind === 'inicio').id; return; }
+    if (['checkout', 'gracias'].includes(parts[0])) { setToast('El pago se ajusta en Configuración → Checkout del panel.'); return; }
+    const slug = parts[0] === 'p' ? parts[1] : parts[0] === 'cotizar' ? 'cotizar' : null;
+    const own = slug && state.pages.find(x => x.slug === slug);
+    location.hash = own ? '#/editor/' + own.id : '#/editor/ver/' + parts.join('/') + (query ? '?' + query : '');
+  };
+  const openHref = href => {
+    setLinkAt(null);
+    const h = String(href || '');
+    if (/^#\/tienda(?=[/?]|$)/.test(h)) go(h.slice(8));
+    else if (/^(https?:|mailto:|tel:)/.test(h)) setToast('Enlace fuera de la tienda: ' + h.slice(0, 60));
+    else if (h.length < 2) setToast('Este botón aún no tiene enlace. Elígelo en el panel derecho.');
+  };
+  const onCanvasClick = e => {
+    const t = e.target;
+    if (t.closest('.ed-sec-tag, .ed-gap')) return;
+    if (t.closest('.sf-buynow')) { e.preventDefault(); e.stopPropagation(); go('/checkout'); return; }
+    const a = t.closest('a');
+    if (a) {
+      e.preventDefault();
+      if (t.closest('[contenteditable="true"]')) { const r = a.getBoundingClientRect(); setLinkAt({ href: a.getAttribute('href'), x: r.left + r.width / 2, y: r.bottom + 6 }); return; }
+      if (t.closest('button')) return; // el corazón de favoritos vive dentro del enlace de la foto
+      e.stopPropagation(); openHref(a.getAttribute('href')); return;
+    }
+    setLinkAt(null);
+    if (mode === 'editar') { const b = t.closest('[data-blk]'); if (b) selectBlk(b.dataset.blk); return; }
+    // Navegando, un clic en el banner lleva a donde apunta su botón.
+    if (t.closest('button, input, select, textarea, label, summary')) return;
+    const s = sections.find(x => x.id === t.closest('[data-ed]')?.dataset.ed);
+    const link = s && sectionSettings(s, abEdit[s.id])?.link;
+    if (link) { e.stopPropagation(); openHref(link); }
+  };
 
-  if (!page) return <div className="page"><p>Página no encontrada. <a href="#/tienda-online/paginas">Volver</a></p></div>;
+  const updRef = useRef(updateSetting); updRef.current = updateSetting;
+  const editCtx = useMemo(() => ({ editing: mode === 'editar', onEdit: (...a) => updRef.current(...a) }), [mode]);
+  const shopCtx = useMemo(() => ({ add: p => setToast(`En la tienda, «${p.title}» se agrega al carrito.`), count: 2, open: () => setToast('En la tienda esto abre el carrito.'), qtyOf: () => 0, lines: [] }), []);
+
+  if (!page || (vp[0] === 'producto' && !product)) return <div className="page"><p>Esta página ya no existe. <a className="link" href={'#/editor/' + (state.pages.find(p => p.kind === 'inicio')?.id || '')}>Volver a la portada</a></p></div>;
   const selected = sections.find(s => s.id === sel);
-  const dirty = isDirty(page);
+  const pub = page.published;
+  const dirty = isView ? chromeOf(page.sections) !== chromeOf(pub?.sections) : JSON.stringify(page.sections) !== JSON.stringify(pub?.sections);
   // Una sección nueva queda antes del pie de página, no debajo.
   const endIndex = sections.length && sections[sections.length - 1].type === 'footer' ? sections.length - 1 : sections.length;
+  const colTitle = vp[0] === 'coleccion' ? state.collections.find(c => c.id === vp[1])?.title || 'Todos los productos' : '';
+  const label = !isView ? page.title : product?.title || colTitle || VIEW_NAMES[vp[0]] || 'Tienda';
+  const sub = product ? 'Producto' : vp[0] === 'coleccion' ? 'Colección' : '';
+  const storePath = isView ? '/' + vp.join('/') : page.kind === 'inicio' ? '' : '/p/' + page.slug;
+  const openLabels = () => { setLeft('tema', 'etiquetas'); if (phone()) setMobilePanel('izq'); };
+  const status = dirty ? 'Sin publicar' : isView ? 'Se guarda solo' : 'Publicado';
+  const statusTip = dirty ? 'Guardado como borrador: publica para que salga en la tienda' : isView ? 'La plantilla y los datos se aplican al instante. El encabezado y el pie, al publicar.' : 'Todo está publicado';
+  const headS = sections.filter(s => HEAD_TYPES.includes(s.type)), footS = sections.filter(s => s.type === 'footer');
+
+  const drawSection = s => (
+    <div key={s.id} data-ed={s.id} className={'ed-sec' + (s.type === 'header' ? ' tag-down' : s === sections[headS.length] ? ' tag-in' : '') + (sel === s.id ? ' sel' : '') + (s.hidden ? ' is-hidden' : '')} onClick={e => { e.stopPropagation(); if (mode === 'editar') select(s.id); }}>
+      {mode === 'editar' && <div className="ed-sec-tag" onClick={e => { e.stopPropagation(); select(s.id); }}>{SECTIONS[s.type]?.name}{s.ab?.enabled && ` · A/B: editando ${(abEdit[s.id] || 'a').toUpperCase()}`}
+        <span className="ed-sec-tools" onClick={e => e.stopPropagation()}>
+          <button onClick={() => ops.move(s.id, -1)} title="Subir"><ChevronUp size={14} /></button>
+          <button onClick={() => ops.move(s.id, 1)} title="Bajar"><ChevronDown size={14} /></button>
+          <button onClick={() => ops.dup(s.id)} title="Duplicar"><Copy size={13} /></button>
+          <button onClick={() => ops.hide(s.id)} title="Ocultar"><EyeOff size={13} /></button>
+          <button onClick={() => ops.del(s.id)} title="Eliminar"><Trash2 size={13} /></button>
+        </span>
+      </div>}
+      <RenderSection section={s} variant={abEdit[s.id]} />
+    </div>
+  );
 
   return (
-    <div className={'editor' + (focus ? ' focus' : '') + (selected ? ' has-sel' : '')}>
+    <div className={'editor' + (focus ? ' focus' : '') + (selected || blk || product || isCol ? ' has-sel' : '') + ' m-' + mode}>
       <header className="ed-top">
         <div className="row">
-          <a className="icon-btn" href="#/tienda-online/paginas" title="Salir al panel"><ArrowLeft size={18} /></a>
-          <select aria-label="Página que estás editando" className="input ed-page-sel" value={pageId} onChange={e => { if (e.target.value === '__new') setLeft('nueva'); else if (e.target.value === '__producto') location.hash = '#/tienda-online/plantillas'; else if (e.target.value === '__coleccion') location.hash = '#/productos/colecciones'; else location.hash = '#/editor/' + e.target.value; }}>
-            <optgroup label="Páginas">{state.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>
-            <optgroup label="Plantillas"><option value="__producto">Producto (plantilla)</option><option value="__coleccion">Colecciones</option></optgroup>
-            <option value="__new">+ Nueva página…</option>
-          </select>
-          <span className={'ed-status ' + (dirty ? 'dirty' : '')} title={dirty ? 'Cambios sin publicar · guardado como borrador' : 'Publicado'}>{page.scheduled ? <>⏰ Programado: {fmtDate(page.scheduled.at)} · <button className="linkish" onClick={unschedule}>cancelar</button></> : dirty ? 'Cambios sin publicar · guardado como borrador' : 'Publicado'}</span>
+          <a className="icon-btn" href="#/tienda-online/temas" title="Salir al panel" aria-label="Salir al panel"><LogOut size={18} style={{ transform: 'scaleX(-1)' }} /></a>
+          <span className="ed-store">{state.settings.storeName}</span>
+          <span className={'ed-status ' + (dirty ? 'dirty' : '')} title={statusTip}>{page.scheduled ? <>Programado: {fmtDate(page.scheduled.at)} · <button className="linkish" onClick={unschedule}>cancelar</button></> : status}</span>
         </div>
-        <div className="row ed-devices">
-          {Object.entries(DEVICES).map(([k, d]) => <button key={k} className={'icon-btn' + (device === k ? ' on' : '')} onClick={() => setDevice(k)} title={k}><d.icon size={18} /></button>)}
-          <button className={'icon-btn' + (focus ? ' on' : '')} onClick={() => setFocus(!focus)} title="Modo enfoque (oculta paneles)"><Maximize2 size={18} /></button>
-        </div>
-        <div className="row">
-          <button className="icon-btn" onClick={undo} disabled={!past.current.length} title="Deshacer (Ctrl+Z)"><Undo2 size={18} /></button>
-          <button className="icon-btn" onClick={redo} disabled={!future.current.length} title="Rehacer (Ctrl+Shift+Z)"><Redo2 size={18} /></button>
-          <a className="btn" href={'#/vista-previa' + (page.kind === 'inicio' ? '' : '/p/' + page.slug)} target="_blank" rel="noreferrer" title="Vista previa"><Eye size={16} /><span className="hide-sm">Vista previa</span></a>
-          <div className="sched-wrap">
-            <button className="icon-btn" title="Programar publicación" onClick={() => setScheduling(!scheduling)}><Clock size={18} /></button>
-            {scheduling && <SchedulePop onSave={schedule} close={() => setScheduling(false)} />}
+        <PagePicker label={label} sub={sub} go={go} onNew={() => { setLeft('nueva'); setMobilePanel('izq'); }} />
+        <div className="row ed-top-r">
+          <div className="ed-mode" role="group" aria-label="Modo">
+            <button className={mode === 'editar' ? 'on' : ''} aria-pressed={mode === 'editar'} onClick={() => setMode('editar')} title="Clic para elegir secciones y escribir"><MousePointer2 size={15} /><span>Editar</span></button>
+            <button className={mode === 'navegar' ? 'on' : ''} aria-pressed={mode === 'navegar'} onClick={() => setMode('navegar')} title="Clic para recorrer la tienda como un cliente"><Compass size={15} /><span>Navegar</span></button>
           </div>
-          <button className="btn primary" onClick={publish} disabled={!dirty && !!page.published}>{!dirty && page.published ? <><Check size={16} />Publicado</> : 'Publicar'}</button>
+          <div className="row ed-devices">
+            {Object.entries(DEVICES).map(([k, d]) => <button key={k} className={'icon-btn' + (device === k ? ' on' : '')} onClick={() => setDevice(k)} title={k} aria-label={k}><d.icon size={17} /></button>)}
+            <button className={'icon-btn' + (focus ? ' on' : '')} onClick={() => setFocus(!focus)} title="Pantalla completa (oculta paneles)" aria-label="Pantalla completa"><Maximize2 size={17} /></button>
+          </div>
+          <button className="icon-btn" onClick={undo} disabled={!past.current.length} title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><Undo2 size={17} /></button>
+          <button className="icon-btn" onClick={redo} disabled={!future.current.length} title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer"><Redo2 size={17} /></button>
+          <a className="icon-btn" href={'#/vista-previa' + storePath} target="_blank" rel="noreferrer" title="Ver el borrador en otra pestaña" aria-label="Vista previa"><Eye size={17} /></a>
+          {!isView && <div className="sched-wrap">
+            <button className="icon-btn" title="Programar publicación" aria-label="Programar publicación" onClick={() => setScheduling(!scheduling)}><Clock size={17} /></button>
+            {scheduling && <SchedulePop onSave={schedule} close={() => setScheduling(false)} />}
+          </div>}
+          <button className="btn primary" onClick={publish} disabled={!dirty && !!pub}>{!dirty && pub ? <><Check size={16} />Publicado</> : 'Publicar'}</button>
         </div>
       </header>
 
       <div className="ed-body">
         <aside className={'ed-left' + (mobilePanel === 'izq' ? ' show' : '')}>
-          <div className="ed-tabs">
-            {[['secciones', Layers, 'Secciones'], ['tema', Palette, 'Tema'], ['ventanas', MessageSquare, 'Ventanas'], ['revision', ShieldCheck, 'Revisión'], ['historial', History, 'Versiones'], ['ia', Sparkles, 'IA']].map(([k, I, l]) => <button key={k} className={left === k ? 'on' : ''} onClick={() => setLeft(k)} title={l}><I size={17} /><span>{l}</span></button>)}
-          </div>
+          <nav className="ed-tabs" aria-label="Paneles del editor">
+            {PANELS.map(([k, I, l]) => <button key={k} className={(left === k ? 'on' : '') + (k === 'revision' ? ' push' : '')} onClick={() => setLeft(k)} aria-label={l} aria-pressed={left === k} data-tip={l}><I size={19} /></button>)}
+          </nav>
           <div className="ed-left-body">
-            {['secciones', 'tema', 'ventanas'].includes(left) && <div className="ed-search"><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={left === 'secciones' ? 'Buscar secciones o bloques…' : left === 'tema' ? 'Buscar ajustes: color, logo, botón…' : 'Buscar ventanas o juegos…'} aria-label="Buscar en el panel" />{q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Borrar búsqueda"><X size={14} /></button>}</div>}
-            {left === 'secciones' && <SectionList q={q} sections={sections} sel={sel} onSelect={id => { select(id); scrollTo(id); }} ops={ops} onAdd={() => setAdding(endIndex)}
-              onSet={(id, key, v) => updateSetting(id, [key], v)} onItem={(id, key, i) => { setFocusItem({ id, key, i, t: Date.now() }); select(id); scrollTo(id); }} />}
-            {left === 'tema' && <ThemePanel q={q} />}
+            <h2 className="ed-left-h">{left === 'nueva' ? 'Nueva página' : left === 'secciones' ? label : PANELS.find(p => p[0] === left)?.[2]}</h2>
+            {['secciones', 'tema', 'ventanas'].includes(left) && <div className="ed-search"><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={left === 'secciones' ? 'Buscar secciones o bloques' : left === 'tema' ? 'Buscar: color, logo, agotado' : 'Buscar ventanas o juegos'} aria-label="Buscar en el panel" />{q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Borrar búsqueda"><X size={14} /></button>}</div>}
+            {left === 'secciones' && <SectionList q={q} sections={sections} sel={sel} ops={ops}
+              onSelect={id => { select(id); scrollTo(id); }}
+              onAdd={(at, zone) => setAdding({ at, only: ['Encabezado', 'Pie'].includes(zone) ? zone : null })}
+              onSet={(id, key, v) => updateSetting(id, [key], v)}
+              onItem={(id, key, i) => { setFocusItem({ id, key, i, t: Date.now() }); select(id); scrollTo(id); }}
+              tplName={product ? 'Plantilla: ' + templateFor(state, product).name : isCol ? 'Plantilla de colección' : label}
+              middle={product ? <TemplateBlocks product={product} blk={blk} setBlk={id => selectBlk(id, true)} snap={snap} q={q} />
+                : isCol ? <CollectionBlocks blk={blk} setBlk={id => selectBlk(id, true)} />
+                : isView ? <p className="muted sm pad">Esta página se arma sola con los datos de la tienda.</p> : null} />}
+            {left === 'tema' && <><p className="muted sm ed-note">Vale para toda la tienda y se aplica al instante, sin publicar.</p><ThemePanel q={q} snap={snap} focus={themeFocus} /></>}
             {left === 'ventanas' && <PopupsPanel q={q} preview={popPrev} setPreview={setPopPrev} />}
             {left === 'revision' && <AuditPanel page={page} onSelect={id => { select(id); scrollTo(id); }} />}
             {left === 'historial' && <Versions page={page} restore={v => { commit(structuredClone(v.sections)); setToast('Versión cargada en el borrador. Publica para aplicarla.'); }} />}
             {left === 'ia' && <AiDesign page={page} sections={sections} commit={commit} endIndex={endIndex} toast={setToast} />}
-            {left === 'nueva' && <div className="pad"><h4>Nueva página</h4><NewPageForm onDone={() => setLeft('secciones')} /></div>}
+            {left === 'nueva' && <div className="pad"><NewPageForm onDone={() => setLeft('secciones')} /></div>}
           </div>
         </aside>
 
-        <div className="ed-canvas-wrap" onClick={() => setSel(null)}>
-          <div className="ed-canvas" ref={canvasRef} style={{ width: DEVICES[device].w }} onClick={e => e.stopPropagation()}
-            onClickCapture={e => {
-              const a = e.target.closest('a'); if (!a) return;
-              e.preventDefault();
-              // Navegar dentro de la tienda como en Shopify: menús y enlaces a páginas abren esa página en el editor;
-              // productos y colecciones (doble clic) abren su plantilla. Los textos se siguen editando con un clic.
-              if (e.target.closest('[contenteditable="true"]')) return;
-              const h = (a.getAttribute('href') || '').split('?')[0];
-              const pg = h === '#/tienda' || h === '#/tienda/' ? state.pages.find(x => x.kind === 'inicio') : h.startsWith('#/tienda/p/') ? state.pages.find(x => x.slug === h.slice(11)) : null;
-              if (pg) { if (pg.id !== pageId) { location.hash = '#/editor/' + pg.id; setToast('Editando: ' + pg.title); } return; }
-              if (e.detail >= 2 && h.startsWith('#/tienda/producto/')) { location.hash = '#/tienda-online/plantillas'; return; }
-              if (e.detail >= 2 && h.startsWith('#/tienda/coleccion/')) { location.hash = '#/productos/colecciones/' + h.slice(19); return; }
-              if (h.startsWith('#/tienda/producto/') || h.startsWith('#/tienda/coleccion/')) setToast('Doble clic para abrir su plantilla');
-            }}>
+        <div className="ed-canvas-wrap" ref={wrapRef} onClick={() => { setSel(null); setBlk(null); setLinkAt(null); }} onScroll={() => linkAt && setLinkAt(null)}>
+          <div className="ed-canvas" ref={canvasRef} style={{ width: DEVICES[device].w }} onClick={e => e.stopPropagation()} onClickCapture={onCanvasClick}
+            onSubmitCapture={e => { e.preventDefault(); e.stopPropagation(); setToast('En el editor los formularios no envían nada.'); }}>
             <EditCtx.Provider value={editCtx}>
               <ShopCtx.Provider value={shopCtx}>
-                <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={{ ...themeVars(state.theme), ...(device === 'escritorio' && zoomK < 1 ? { width: 1400, zoom: zoomK } : {}) }} {...themeAttrs(state.theme)}>
-                  {sections.map((s, i) => (
-                    <div key={s.id} data-ed={s.id} className={'ed-sec' + (sel === s.id ? ' sel' : '') + (s.hidden ? ' is-hidden' : '')} onClick={e => { e.stopPropagation(); select(s.id); }}>
-                      <div className="ed-sec-tag">{SECTIONS[s.type]?.name}{s.hidden && ' (oculta)'}{s.ab?.enabled && ` · A/B: editando ${(abEdit[s.id] || 'a').toUpperCase()}`}
-                        <span className="ed-sec-tools" onClick={e => e.stopPropagation()}>
-                          <button onClick={() => ops.move(s.id, -1)} title="Subir"><ChevronUp size={14} /></button>
-                          <button onClick={() => ops.move(s.id, 1)} title="Bajar"><ChevronDown size={14} /></button>
-                          <button onClick={() => ops.dup(s.id)} title="Duplicar"><Copy size={13} /></button>
-                          <button onClick={() => ops.hide(s.id)} title="Ocultar"><EyeOff size={13} /></button>
-                          <button onClick={() => ops.del(s.id)} title="Eliminar"><Trash2 size={13} /></button>
-                        </span>
-                      </div>
-                      <button className="ed-insert" title="Agregar sección aquí" onClick={e => { e.stopPropagation(); setAdding(i + 1); }}><Plus size={14} /></button>
-                      <RenderSection section={s} variant={abEdit[s.id]} />
-                    </div>
-                  ))}
-                  {!sections.length && <div className="ed-empty"><h3>Página vacía</h3><button className="btn primary" onClick={() => setAdding(0)}><Plus size={16} />Agregar la primera sección</button></div>}
+                {blk && <style>{`.ed-canvas [data-blk="${blk.replace(/[^a-z0-9:]/gi, '')}"]${blk.startsWith('col:') ? '' : ' > *'} { outline: 2px solid #005bd3; outline-offset: 3px; }`}</style>}
+                <div className={'sf' + (state.theme.glass ? ' sf-glass' : '')} style={{ ...themeVars(state.theme), '--ed-inv': zoomed ? 1 / zoomK : 1, ...(zoomed ? { width: 1400, zoom: zoomK } : {}) }} {...themeAttrs(state.theme)}>
+                  {isView ? <>
+                    {headS.map(drawSection)}
+                    <div className="sf-wrap ed-view" key={viewPath}>{(vp[0] === 'p' ? null : viewFor(vp, state, shopCtx.add)) || builtinPage(vp[1])}</div>
+                    {footS.map(drawSection)}
+                  </> : sections.map((s, i) => <React.Fragment key={s.id}>
+                    {mode === 'editar' && i > 0 && <Gap className="ed-gap" onClick={() => setAdding({ at: i, only: i < headS.length ? 'Encabezado' : sections[i - 1].type === 'footer' ? 'Pie' : null })} />}
+                    {drawSection(s)}
+                  </React.Fragment>)}
+                  {!isView && !sections.length && <div className="ed-empty"><h3>Página vacía</h3><button className="btn primary" onClick={() => setAdding({ at: 0 })}><Plus size={16} />Agregar la primera sección</button></div>}
                 </div>
               </ShopCtx.Provider>
             </EditCtx.Provider>
           </div>
           {popPrev && <PopupPreview id={popPrev} close={() => setPopPrev(null)} />}
-          <p className="ed-hint">Haz clic en cualquier texto de la vista previa para escribir directamente. Los menús y enlaces te llevan a esa página, como en Shopify. Atajos: Ctrl+Z deshacer · Ctrl+D duplicar · Supr eliminar · Ctrl+S publicar</p>
         </div>
 
         <aside className={'ed-right' + (mobilePanel === 'der' ? ' show' : '')}>
           {selected ? <Inspector key={selected.id} s={selected} variant={abEdit[selected.id] || 'a'} setVariant={v => setAbEdit({ ...abEdit, [selected.id]: v })}
               focus={focusItem?.id === selected.id ? focusItem : null} onChange={(path, v) => updateSetting(selected.id, path, v)} setSection={fn => setSection(selected.id, fn)} ops={ops} close={() => setSel(null)} />
-            : <PageSettings page={page} />}
+            : product ? <ProductPanel key={product.id + (blk || '')} product={product} blk={blk} setBlk={setBlk} snap={snap} openLabels={openLabels} />
+            : isCol ? <CollectionPanel id={vp[1]} search={vp[0] === 'buscar'} blk={blk} setBlk={setBlk} snap={snap} openLabels={openLabels} />
+            : isView ? <GenericPanel title={label} /> : <PageSettings page={page} />}
         </aside>
       </div>
 
       <div className="ed-mobile-bar">
         <button className={mobilePanel === 'izq' ? 'on' : ''} onClick={() => setMobilePanel(mobilePanel === 'izq' ? null : 'izq')}><Layers size={18} />Secciones</button>
-        <button onClick={() => setAdding(endIndex)}><Plus size={18} />Agregar</button>
+        <button onClick={() => (isView ? setMobilePanel('izq') : setAdding({ at: endIndex }))}><Plus size={18} />Agregar</button>
         <button className={mobilePanel === 'der' ? 'on' : ''} onClick={() => setMobilePanel(mobilePanel === 'der' ? null : 'der')}><Settings2 size={18} />Ajustes</button>
       </div>
 
-      {adding != null && <AddSection onPick={(t, settings) => ops.add(t, adding, settings)} close={() => setAdding(null)} />}
-      {toast && <div className="toast">{toast}</div>}
+      {linkAt && <button type="button" className="ed-link-pill" style={{ left: linkAt.x, top: linkAt.y }} onClick={() => openHref(linkAt.href)}>Abrir enlace <ExternalLink size={13} /></button>}
+      {adding && <AddSection only={adding.only} onPick={(t, settings) => ops.add(t, adding.at, settings)} close={() => setAdding(null)} />}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }
 
-const HEAD_TYPES = ['announcement', 'header'];
-const blockField = s => SECTIONS[s.type]?.fields?.find(f => f.type === 'items');
-const blockName = (f, it, i) => String(it?.[f.sub[0].key] || it?.title || it?.text || '').slice(0, 30) || `${f.label.replace(/s$/, '')} ${i + 1}`;
-
-export function OffBtn({ off, onClick, label }) {
-  return <button type="button" className={'off-btn' + (off ? ' is-off' : '')} title={(off ? 'Mostrar ' : 'Esconder ') + (label || '')} aria-label={(off ? 'Mostrar ' : 'Esconder ') + (label || '')}
-    onClick={e => { e.preventDefault(); e.stopPropagation(); onClick(); }}>{off ? <EyeOff size={13} /> : <Eye size={13} />}</button>;
-}
+export { OffBtn };
 const toggleIn = (arr = [], k) => arr.includes(k) ? arr.filter(x => x !== k) : [...arr, k];
-
-function SectionList({ q = '', sections, sel, onSelect, ops, onAdd, onSet, onItem }) {
-  const [drag, setDrag] = useState(null);
-  const [over, setOver] = useState(null);
-  const [open, setOpen] = useState({});
-  // Grupos como Shopify: encabezado (al inicio), plantilla y pie de página (al final).
-  let h = 0; while (h < sections.length && HEAD_TYPES.includes(sections[h].type)) h++;
-  let f = sections.length; while (f > h && sections[f - 1].type === 'footer') f--;
-  const group = i => i === 0 && h > 0 ? 'Grupo de encabezado' : i === h && f > h ? 'Plantilla' : i === f && f < sections.length ? 'Grupo de pie de página' : null;
-  const nq = String(q).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-  const hay = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(nq);
-  const shown = sections.filter(s => { if (!nq) return true; const bf = blockField(s); return hay(SECTIONS[s.type]?.name || s.type) || hay(s.settings?.title) || (bf && (s.settings[bf.key] || []).some((it, j) => hay(blockName(bf, it, j)))); });
-  return (
-    <div className="sec-list">
-      {nq && !shown.length && <p className="muted sm pad">No hay secciones ni bloques con «{q}». <button className="linkish" onClick={onAdd}>Agregar una sección</button></p>}
-      {sections.map((s, i) => {
-        if (nq && !shown.includes(s)) return null;
-        const bf = blockField(s);
-        const items = bf ? s.settings[bf.key] || [] : [];
-        return <React.Fragment key={s.id}>
-        {!nq && group(i) && <div className="sec-group">{group(i)}</div>}
-        <div
-          className={'sec-row' + (sel === s.id ? ' on' : '') + (s.hidden ? ' off' : '') + (over === i ? ' over' : '')}
-          draggable={!nq} onDragStart={() => setDrag(i)} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(null)}
-          onDrop={() => { if (drag != null) ops.moveTo(drag, i); setDrag(null); setOver(null); }} onDragEnd={() => { setDrag(null); setOver(null); }}
-          onClick={() => onSelect(s.id)}>
-          {bf ? <button type="button" className={'sec-chev' + (open[s.id] ? ' on' : '')} title="Ver bloques" onClick={e => { e.stopPropagation(); setOpen({ ...open, [s.id]: !open[s.id] }); }}><ChevronDown size={14} /></button> : <span className="sec-chev" />}
-          <GripVertical size={15} className="grip" />
-          <span className="sec-name">{SECTIONS[s.type]?.name || s.type}</span>
-          <span className="sec-acts" onClick={e => e.stopPropagation()}>
-            <button onClick={() => ops.hide(s.id)} title={s.hidden ? 'Mostrar' : 'Ocultar'}>{s.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-            <button onClick={() => ops.dup(s.id)} title="Duplicar"><Copy size={14} /></button>
-            <button onClick={() => ops.del(s.id)} title="Eliminar"><Trash2 size={14} /></button>
-          </span>
-        </div>
-        {bf && (open[s.id] || (nq && items.some((it, j) => hay(blockName(bf, it, j))))) && <div className="sec-blocks">
-          {items.map((it, j) => (
-            <div key={j} className={'blk-row' + (it?.hidden ? ' off' : '')} onClick={() => onItem(s.id, bf.key, j)}>
-              {it?.image ? <img src={it.image} alt="" /> : <span className="blk-dot" />}
-              <span className="sec-name">{blockName(bf, it, j)}</span>
-              <OffBtn off={it?.hidden} label="bloque" onClick={() => onSet(s.id, bf.key, items.map((x, k) => k === j ? { ...x, hidden: !x.hidden } : x))} />
-            </div>
-          ))}
-          <button type="button" className="blk-add" onClick={() => { onSet(s.id, bf.key, [...items, structuredClone(bf.blank)]); onItem(s.id, bf.key, items.length); }}><Plus size={13} />Agregar bloque</button>
-        </div>}
-        </React.Fragment>;
-      })}
-      <button className="btn add-sec" onClick={onAdd}><Plus size={16} />Agregar sección</button>
-      <p className="muted sm pad">Arrastra para reordenar. Las secciones ocultas no salen en la tienda.</p>
-    </div>
-  );
-}
-
-function AddSection({ onPick, close }) {
-  const { state } = useStore();
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState('Todas');
-  const COM = 'Comunidad ✓';
-  const entries = Object.entries(SECTIONS).filter(([, d]) => !d.hidden);
-  const cats = ['Todas', ...new Set(entries.map(([, d]) => d.cat)), COM];
-  const list = cat === COM ? [] : entries.filter(([, d]) => (cat === 'Todas' || d.cat === cat) && d.name.toLowerCase().includes(q.toLowerCase()));
-  const verified = (state.community || []).filter(c => c.status === 'aprobado' && scanCode(c).ok && (cat === 'Todas' || cat === COM) && c.name.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <div className="modal-bg" onClick={close}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-h"><h3>Agregar sección</h3><button className="icon-btn" title="Cerrar" onClick={close}><X size={18} /></button></div>
-        <div className="search in-modal"><Search size={16} /><input autoFocus placeholder="Buscar secciones…" value={q} onChange={e => setQ(e.target.value)} /></div>
-        <div className="chips">{cats.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>
-        <div className="sec-lib">{list.map(([k, d]) => (
-          <button key={k} className="sec-card" onClick={() => onPick(k)}>
-            <div className={'sec-thumb mini-' + k}><i /><i /><i /></div>
-            <b>{d.name}</b><span className="muted sm">{d.cat}</span>
-          </button>
-        ))}
-          {verified.map(c => (
-            <button key={c.id} className="sec-card" onClick={() => onPick('community', { codeId: c.id, height: c.height })}>
-              <div className="sec-thumb code-thumb"><CodeFrame code={c} theme={state.theme} height={74} fixed /></div>
-              <b>{c.name}</b><span className="muted sm"><span className="verified">✓ Verificado</span> · {c.installs} usos</span>
-            </button>
-          ))}</div>
-        {cat === COM && <p className="muted sm" style={{ marginTop: 10 }}>Secciones creadas por la comunidad y revisadas por el equipo de Nexlora. Corren aisladas: no pueden ver tus datos ni los de tus clientes. <a className="link" href="#/comunidad">Enviar la tuya →</a></p>}
-        <div className="soon-line"><Sparkles size={14} /> Próximamente: describe una sección y la IA la crea con tu marca.</div>
-      </div>
-    </div>
-  );
-}
 
 // Subir una foto desde el computador o el celular: se comprime y queda también en Contenido → Archivos.
 export function UploadImage({ onDone, label = 'Subir imagen' }) {
@@ -371,13 +372,14 @@ export function FieldInput({ f, value, onChange }) {
     case 'product': return <select className="input" value={value || ''} onChange={e => onChange(e.target.value)}><option value="">Elige un producto</option>{state.products.filter(p => p.status === 'activo').map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>;
     case 'collection': return <select className="input" value={value} onChange={e => onChange(e.target.value)}><option value="todas">Todas</option>{state.collections.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>;
     case 'link': {
-      const links = [['#/tienda', 'Inicio'], ...state.collections.map(c => ['#/tienda/coleccion/' + c.id, 'Colección: ' + c.title]), ...state.pages.filter(p => p.slug).map(p => ['#/tienda/p/' + p.slug, 'Página: ' + p.title]), ...state.products.map(p => ['#/tienda/producto/' + p.slug, 'Producto: ' + p.title])];
+      const links = [['#/tienda', 'Inicio'], ['#/tienda/coleccion/todo', 'Todos los productos'], ...state.collections.map(c => ['#/tienda/coleccion/' + c.id, 'Colección: ' + c.title]), ...state.pages.filter(p => p.slug).map(p => ['#/tienda/p/' + p.slug, 'Página: ' + p.title]), ...state.products.map(p => ['#/tienda/producto/' + p.slug, 'Producto: ' + p.title])];
       return <><select className="input" value={links.find(l => l[0] === value) ? value : '__custom'} onChange={e => e.target.value !== '__custom' && onChange(e.target.value)}>{links.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="__custom">Enlace externo…</option></select>{!links.find(l => l[0] === value) && <input className="input" style={{ marginTop: 6 }} value={value || ''} placeholder="https://" onChange={e => onChange(e.target.value)} />}</>;
     }
     case 'image': {
       const imgs = [...new Set([...state.files.map(x => x.url), ...state.products.map(p => p.image)])].slice(0, 8);
       return <div className="img-field">{value ? <img src={value} alt="" /> : <div className="img-ph">Sin imagen</div>}<UploadImage onDone={onChange} /><input className="input" value={value || ''} placeholder="URL de la imagen" onChange={e => onChange(e.target.value)} /><div className="img-pick">{imgs.map((u, i) => <button type="button" key={u} aria-label={`Usar la foto ${i + 1}`} onClick={() => onChange(u)}><img src={u} alt="" /></button>)}</div></div>;
     }
+    case 'metafield': return <select className="input" value={value || 'todos'} onChange={e => onChange(e.target.value)}><option value="todos">Todos los que se muestran en la tienda</option>{metaDefs(state).filter(d => !['oferta', 'oferta_hasta'].includes(d.key)).map(d => <option key={d.key} value={d.key}>{d.name}</option>)}</select>;
     case 'code': return <textarea className="input code" rows={8} spellCheck={false} value={value || ''} onChange={e => onChange(e.target.value)} />;
     case 'form': return <><select className="input" value={value || ''} onChange={e => onChange(e.target.value)}>{(state.forms || []).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><a className="link sm" href="#/apps/formularios" target="_blank" rel="noreferrer">Editar formularios →</a></>;
     case 'game': return <><select className="input" value={value || ''} onChange={e => onChange(e.target.value)}>{(state.games || []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select><a className="link sm" href={'#/juegos/' + value} target="_blank" rel="noreferrer">Editar el juego →</a></>;
@@ -432,7 +434,7 @@ function Inspector({ s, variant, setVariant, onChange, setSection, ops, close, f
           <p className="muted sm">Variables del tema: {CODE_VARS.join(', ')}. Corre aislado y sin JavaScript.</p>
         </>}
         {tab === 'contenido' && com && <div className="tip"><b>{com.name}</b> · por {com.author}<br />{com.status === 'aprobado' ? <span className="verified">✓ Verificado por {com.review?.by}</span> : `Estado: ${com.status}`}<br /><span className="muted sm">{com.description}</span></div>}
-        {tab === 'estilo' && <p className="muted sm">Estos ajustes solo afectan a esta sección. Los colores y fuentes generales están en la pestaña Tema.</p>}
+        {tab === 'estilo' && <p className="muted sm">Solo cambia esta sección. Los colores y letras de toda la tienda están en la tuerca (Configuración).</p>}
         {tab === 'ab' && <AbPanel s={s} variant={variant} setVariant={setVariant} setSection={setSection} />}
       </div>
       <div className="insp-f">
@@ -472,17 +474,6 @@ function Versions({ page, restore }) {
         <div key={i} className="ver"><div><b>{fmtDate(v.at)}</b><div className="muted sm">{v.sections.length} secciones {v.current && '· en vivo'}</div></div><button className="btn sm" onClick={() => restore(v)}>Restaurar</button></div>
       ))}
       <p className="muted sm">Se guardan las últimas 15 publicaciones. Restaurar carga la versión como borrador; nada cambia en vivo hasta que publiques.</p>
-    </div>
-  );
-}
-
-function AiPanel() {
-  return (
-    <div className="pad stack">
-      <h4>Asistente de diseño IA</h4>
-      <textarea className="input" rows={4} disabled placeholder="Ej: 'Crea una sección de Black Friday con 3 productos y cuenta regresiva hasta el viernes'" />
-      <button className="btn primary" disabled><Sparkles size={16} />Generar</button>
-      <p className="muted sm">Se activa cuando conectemos el proveedor de IA en Apps e integraciones. Podrá crear secciones, páginas completas, textos y traducciones.</p>
     </div>
   );
 }

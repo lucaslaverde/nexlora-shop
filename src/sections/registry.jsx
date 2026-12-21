@@ -18,6 +18,7 @@ export const EditCtx = createContext({ editing: false, onEdit: () => {} });
 export const ShopCtx = createContext({ add: () => {}, count: 0, open: () => {} });
 
 import { activeOffer } from '../commerce/metafields.js';
+import { labelsOf } from '../theme/themes.js';
 import { subscribe } from '../storefront/tools.js';
 const SecCtx = createContext(null);
 export const useSectionId = () => useContext(SecCtx)?.id;
@@ -165,6 +166,8 @@ export function ProductCard({ p }) {
   // No se usa a la vez el precio de comparación: así nunca se ven dos descuentos sumados.
   const tier = productTier(state, p, shop.qtyOf ? shop.qtyOf(p.id) : 0);
   const showCompare = !tier && p.compareAt > p.price;
+  const L = labelsOf(state.theme);
+  const saleTxt = showCompare && L.sale(p.price, p.compareAt, n => money(n, state.settings));
   const range = priceRange(p);
   const from = range.max > range.min ? 'Desde ' : '';
   const stock = totalStock(p);
@@ -177,14 +180,14 @@ export function ProductCard({ p }) {
   const href = '#/tienda/producto/' + p.slug + (color ? '?color=' + encodeURIComponent(color) : '');
   const colorOut = c => p.variants.filter(v => v.options?.[cname] === c).every(v => v.stock <= 0);
   return (
-    <div className="sf-card">
+    <div className={'sf-card' + (stock <= 0 && L.dim ? ' sold-dim' : '')}>
       <a href={href} className="sf-card-img">
         <Img src={sized(cname ? shown[0]?.src : p.image, 700)} widths={[320, 480, 700]} sizes="(max-width: 760px) 46vw, 300px" alt={p.title} />
         {shown[1]?.src && <img className="sf-card-alt" src={sized(shown[1].src, 700)} alt="" loading="lazy" />}
-        {tier && <span className="sf-badge">Hasta -{tier.best}%</span>}
-        {showCompare && <span className="sf-badge">-{Math.round((1 - p.price / p.compareAt) * 100)}%</span>}
-        {stock <= 0 && <span className="sf-badge out">Agotado</span>}
-        {activeOffer(p) && <span className="sf-offer">{activeOffer(p)}</span>}
+        {tier && <span className="sf-badge" style={L.saleStyle}>Hasta -{tier.best}%</span>}
+        {saleTxt && <span className="sf-badge" style={L.saleStyle}>{saleTxt}</span>}
+        {stock <= 0 && <span className="sf-badge out" style={L.soldStyle}>{L.sold}</span>}
+        {activeOffer(p) && <span className="sf-offer" style={L.offerStyle}>{activeOffer(p)}</span>}
         <SmartBadge p={p} />
         <FavHeart p={p} />
       </a>
@@ -199,10 +202,10 @@ export function ProductCard({ p }) {
       )}
       {cname && colors.length > 0 && <div className="sf-card-sw" role="group" aria-label="Colores">{colors.slice(0, 7).map(c => <button key={c} className={(c === (color || colors[0]) ? 'on' : '') + (colorOut(c) ? ' out' : '')} onMouseEnter={() => setColor(c)} onClick={() => setColor(c)} title={c} aria-label={c}><img src={sized(swatchImage(p, c), 120)} alt="" loading="lazy" /></button>)}{colors.length > 7 && <a href={href}>+{colors.length - 7}</a>}</div>}
       {hasVariants(p) && !cname && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : o.name.toLowerCase().replace(/([aeiouáéíóú])$/, "$1s").replace(/([^aeiouáéíóús])$/, "$1es").replace(/ñoes$/, "ños")}`).join(' · ')}</div>}
-      {stock > 0 && stock < 10 && <div className="sf-stock-hint">¡Quedan {stock}!</div>}
+      {L.low(stock) && <div className="sf-stock-hint" style={L.lowStyle}>{L.lowText(stock, '¡Quedan {n}!')}</div>}
       {hasVariants(p)
-        ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? 'Agotado' : 'Elegir opciones'}</a>
-        : <button className="sf-btn sm" disabled={stock <= 0} onClick={() => shop.add(p)}>{stock <= 0 ? 'Agotado' : 'Agregar'}</button>}
+        ? <a className="sf-btn sm" href={'#/tienda/producto/' + p.slug}>{stock <= 0 ? L.sold : 'Elegir opciones'}</a>
+        : <button className="sf-btn sm" disabled={stock <= 0} onClick={() => shop.add(p)}>{stock <= 0 ? L.sold : 'Agregar'}</button>}
       {state.theme.quickAdd && shop.add && (hasVariants(p) ? <a className="sf-btn sm ghost sf-quick" href={'#/tienda/producto/' + p.slug}>Elegir opciones</a> : stock > 0 && <button className="sf-btn sm sf-quick" onClick={() => shop.add(p, 1)}>Agregar</button>)}
     </div>
   );

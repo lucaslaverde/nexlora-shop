@@ -211,3 +211,6 @@
 .sf-video.vert { aspect-ratio: 9/16; max-width: 380px; margin-inline: auto; }
 @media (max-width: 760px) { .sf-search input { min-height: 38px; } }
 .sf-stars { color: color-mix(in srgb, var(--sf-accent) 55%, var(--sf-text)); }
+.sf-card.sold-dim .sf-card-img img { filter: grayscale(.7); opacity: .55; }
+.sf-metas { margin: 14px 0; }
+.sf-col-banner { width: 100%; height: clamp(140px, 24vw, 320px); object-fit: cover; border-radius: var(--sf-radius); margin: 0 0 20px; display: block; }

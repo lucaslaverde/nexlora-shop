@@ -6,7 +6,7 @@ import { STORE_THEMES, GIROS, buildHome } from '../theme/storeThemes.js';
 import { useStore, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { RenderSection, ShopCtx, themeVars, themeAttrs } from '../sections/registry.jsx';
-import { THEME_LIBRARY, normalizeTheme, paletteFromImage, defaultSchemes, sanitizeTheme } from '../theme/themes.js';
+import { THEME_LIBRARY, normalizeTheme, paletteFromImage, defaultSchemes, sanitizeTheme, keepLabels } from '../theme/themes.js';
 import { loadFont } from '../theme/fonts.js';
 import { Card, Badge, Btn, LinkBtn } from '../ui.jsx';
 import './discounts.css';
@@ -120,7 +120,7 @@ export default function ThemeLibrary() {
   const install = (th, onlyStyle) => {
     mutate(st => {
       backup(st, th.name);
-      st.theme = { ...structuredClone(th.style), name: th.name, desc: th.desc, customCss: st.theme.customCss || '' };
+      st.theme = keepLabels({ ...structuredClone(th.style), name: th.name, desc: th.desc, customCss: '' }, st.theme);
       if (!onlyStyle) { const h = st.pages.find(p => p.kind === 'inicio'); if (h) h.sections = buildHome(th, st); }
     });
     setFull(null);
