@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Bot, Plus, Trash2, Send, RotateCcw } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { think } from '../assistant/brain.js';
+import { storeWhatsApp } from '../assistant/ChatWidget.jsx';
 import { liveTierDiscounts } from '../commerce/pricing.js';
 import { Card, Badge, PageHead, Btn, Field, Toggle } from '../ui.jsx';
 
@@ -30,6 +31,12 @@ export default function Assistant() {
             </div>
             {A.mode === 'sugerido' && <p className="tip">Ojo: en modo sugerido, si nadie aprueba de noche, el cliente espera hasta la mañana. «Sugerido de día, automático de noche» lo resuelve.</p>}
             <Field label="Saludo"><input className="input" value={A.greeting} onChange={e => set('greeting', e.target.value)} /></Field>
+            <div className="grid-2">
+              <Field label="Dónde sale la burbuja"><select className="input" value={A.position || 'derecha'} onChange={e => set('position', e.target.value)}><option value="derecha">Abajo a la derecha</option><option value="izquierda">Abajo a la izquierda</option></select></Field>
+              <Field label="WhatsApp de la tienda (con indicativo)"><input className="input" inputMode="numeric" value={state.settings.checkout?.whatsapp || ''} placeholder="573001234567" onChange={e => mutate(st => { st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: e.target.value.replace(/\D/g, '').slice(0, 13) }; })} /></Field>
+            </div>
+            <div className="row between setting-row"><div><b>Seguir la conversación por WhatsApp</b><p className="muted sm">Botón verde dentro del chat: abre WhatsApp con un resumen de lo que el cliente preguntó y los productos que vio. Usa el enlace oficial de WhatsApp (wa.me), sin apps no oficiales.</p></div><Toggle checked={A.waHandoff !== false} onChange={v => set('waHandoff', v)} /></div>
+            {A.waHandoff !== false && !storeWhatsApp(state) && <p className="tip">Falta el número de WhatsApp de la tienda: escríbelo arriba (por ejemplo 573001234567). Mientras tanto el botón no sale.</p>}
             <Field label="Cuando pasa a un asesor"><input className="input" value={A.handoff} onChange={e => set('handoff', e.target.value)} /></Field>
             <Field label="Datos para transferencia (los manda al cerrar un pedido)"><input className="input" value={state.settings.checkout?.bankInfo || ''} placeholder="Ej: Bancolombia ahorros 000-000000-00 a nombre de…" onChange={e => mutate(st => { st.settings.checkout.bankInfo = e.target.value; })} /></Field>
           </Card>

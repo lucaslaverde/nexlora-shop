@@ -407,3 +407,49 @@ input[type=color] { width: 36px; height: 36px; border: 1px solid var(--line); bo
 .ix-table td:nth-child(2) { min-width: 260px; }
 .ix-table th, .ix-table td { white-space: nowrap; } .ix-table td:nth-child(2) { white-space: normal; }
 .sec-row { flex-wrap: wrap; } .sec-row .sec-name { min-width: 80px; } .sec-row .sec-acts { margin-left: auto; }
+
+/* Editor: nada se corta en el panel izquierdo (dic. 2026) */
+.ed-left-body > * { min-width: 0; }
+.th-panel { overflow-x: hidden; }
+.th-panel .field, .th-panel .row.between { min-width: 0; }
+.th-panel .row.between > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.preset-row button { min-width: 0; overflow: hidden; }
+.preset-row button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-row i { flex: none; }
+.color-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.color-row span { min-width: 0; overflow-wrap: anywhere; }
+.th-scheme { flex-wrap: wrap; }
+.ed-search { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; margin: 10px 10px 0; padding: 0 8px; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); }
+.ed-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 13px Inter, sans-serif; }
+.ed-search .icon-btn { width: 24px; height: 24px; }
+.ed-left-body { background: var(--panel); }
+/* Ventanas emergentes en el editor */
+.pop-item { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pop-h { display: flex; align-items: center; gap: 8px; padding: 9px 10px; cursor: pointer; background: var(--panel-2); }
+.pop-h b { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-h .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; } .pop-h .dot.on { background: var(--ok); }
+.pop-b { padding: 10px; display: grid; gap: 8px; }
+.pop-b h5 { margin: 6px 0 0; }
+.pop-b .row { flex-wrap: wrap; gap: 6px; }
+.ed-canvas-wrap { position: relative; }
+.ed-pop-prev { position: absolute; inset: 0; z-index: 50; background: rgba(10,10,20,.45); display: grid; place-items: center; padding: 24px; }
+.ed-pop-prev.flyout { place-items: end end; }
+.ed-pop-prev > .sf { background: none !important; min-height: 0; width: min(440px, 100%); }
+.ed-pop-prev .sf-form-modal { max-height: calc(100vh - 140px); }
+.ed-pop-tag { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: #7c5cff; color: #fff; font: 600 12px Inter, sans-serif; padding: 5px 12px; border-radius: 99px; white-space: nowrap; }
+/* Panel izquierdo un poco más ancho en pantallas grandes */
+@media (min-width: 1281px) { .ed-body { grid-template-columns: 310px minmax(0, 1fr) 330px; } }
+/* Buscador de módulos del menú lateral */
+.nav-search { display: flex; align-items: center; gap: 6px; margin: 4px 10px 8px; padding: 0 10px; height: 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--muted); }
+.nav-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 13px Inter, sans-serif; }
+.nav-search button { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; line-height: 1; }
+.nav-results .nav-sub { display: grid; }
+
+.ed-left { grid-template-columns: 56px minmax(0, 1fr); }
+.preset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.meta-table td { min-width: 150px; } .meta-table td:first-child { min-width: 200px; }
+.aff-row { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; display: grid; gap: 8px; }
+.th-panel, .pop-panel { grid-template-columns: minmax(0, 1fr); } .th-panel > *, .pop-panel > * { min-width: 0; }
+.th-body { min-width: 0; } .th-body > * { min-width: 0; max-width: 100%; } .th-panel .color-row { width: 100%; } .th-panel .color-row code { font-size: 11px; }
+.ed-search { top: 10px; box-shadow: 0 0 0 10px var(--panel); }
+.nav-search { min-height: 34px; flex: none; }

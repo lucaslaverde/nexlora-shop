@@ -10,6 +10,7 @@ export const THEME_DEFAULTS = {
   buttonStyle: 'relleno', buttonShape: 'tema', buttonCase: 'normal',
   cardStyle: 'plano', imageRatio: 'cuadrado', imageFit: 'cubrir', cardHover: 'zoom', cardAlign: 'izquierda', quickAdd: false, showVendor: false,
   headerLayout: 'logo-izquierda', headerStyle: 'fondo', density: 'normal', badgeColor: '',
+  logoSize: 34, buttonSize: 'normal', titleAlign: 'izquierda', priceColor: '', animations: false,
   schemes: null, customCss: '',
 };
 
@@ -67,6 +68,7 @@ export function themeVars(t0) {
     '--sf-fit': t.imageFit === 'contener' ? 'contain' : 'cover',
     '--sf-space': { compacto: 0.7, normal: 1, amplio: 1.35 }[t.density] || 1,
     '--sf-badge': t.badgeColor || t.primary, '--sf-on-badge': readable(t.badgeColor || t.primary),
+    '--sf-logo-h': (Number(t.logoSize) || 34) + 'px', '--sf-price': t.priceColor || t.primary,
   };
   t.schemes.forEach((s, i) => { v[`--sch${i + 1}-bg`] = s.bg; v[`--sch${i + 1}-text`] = s.text; v[`--sch${i + 1}-surface`] = s.surface; v[`--sch${i + 1}-primary`] = s.primary; v[`--sch${i + 1}-on`] = readable(s.primary); });
   return v;
@@ -76,7 +78,7 @@ export function themeAttrs(t0) {
   return {
     'data-btn': t.buttonStyle, 'data-btn-case': t.buttonCase, 'data-hcase': t.headingCase, 'data-card': t.cardStyle,
     'data-hover': t.cardHover, 'data-card-align': t.cardAlign, 'data-header': t.headerLayout, 'data-header-style': t.headerStyle,
-    'data-dark': isDark(t.background) ? '1' : '0',
+    'data-dark': isDark(t.background) ? '1' : '0', 'data-btn-size': t.buttonSize, 'data-title-align': t.titleAlign, 'data-anim': t.animations ? '1' : '0',
   };
 }
 

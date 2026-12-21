@@ -10,7 +10,7 @@ import { Card, PageHead, Field, Toggle, Btn, Soon, Combo } from '../ui.jsx';
 import { ShippingTab, CodTab } from './ShippingSettings.jsx';
 
 
-const TABS = [
+export const TABS = [
   { id: 'general', label: 'General', icon: Store },
   { id: 'servidor', label: 'Servidor y cuenta', icon: Database },
   { id: 'pagos', label: 'Pagos', icon: CreditCard },
@@ -133,17 +133,22 @@ export default function SettingsPage({ tab }) {
       </Card>
       <Card title="Políticas de la tienda">
         {Object.entries(S.policies).map(([k, v]) => <Field key={k} label={k[0].toUpperCase() + k.slice(1)}><textarea className="input" rows={3} value={v} onChange={e => mutate(st => { st.settings.policies[k] = e.target.value; })} /></Field>)}
-        <Soon title="Generar políticas con IA" text="Textos legales base según tu país." />
+        <p className="muted sm">Estos textos los escribes tú: Nexlora no los cambia solo. Antes de vender, revísalos con tu contador o abogado.</p>
       </Card>
     </>); break;
     case 'usuarios': body = (
-      <Card title="Usuarios y permisos">
-        {S.staff.map((u, i) => <div key={i} className="row between setting-row"><b>{u.name}</b><span className="muted">{u.role}</span></div>)}
-        <Soon icon={Users} title="Invitar equipo" text="Roles con permisos por sección (pedidos, productos, editor)." />
+      <Card title="Equipo y responsables" actions={<Btn icon={Plus} onClick={() => mutate(st => { st.settings.staff.push({ name: 'Persona nueva', role: 'Ventas', email: '' }); })}>Agregar persona</Btn>}>
+        <p className="muted sm">Quién atiende qué en tu tienda. Se usa para repartir conversaciones, tareas y pedidos. Hoy el panel tiene una sola cuenta con contraseña (la tuya): no compartas tu contraseña; cuando haya cuentas por persona, esta lista será la base.</p>
+        {S.staff.map((u, i) => <div key={i} className="menu-row">
+          <input className="input" value={u.name} onChange={e => mutate(st => { st.settings.staff[i].name = e.target.value; })} aria-label="Nombre" />
+          <select className="input" value={u.role} onChange={e => mutate(st => { st.settings.staff[i].role = e.target.value; })} aria-label="Rol">{[...new Set([u.role, 'Dueño', 'Administrador', 'Ventas', 'Bodega y envíos', 'Marketing', 'Contabilidad'])].map(r => <option key={r}>{r}</option>)}</select>
+          <input className="input" type="email" value={u.email || ''} placeholder="correo (opcional)" onChange={e => mutate(st => { st.settings.staff[i].email = e.target.value.trim(); })} aria-label="Correo" />
+          <button className="icon-btn" disabled={S.staff.length <= 1} title="Quitar" onClick={() => mutate(st => { st.settings.staff.splice(i, 1); })}><Trash2 size={16} /></button>
+        </div>)}
       </Card>
     ); break;
-    case 'dominios': body = <Card title="Dominios"><p className="muted">Dirección actual: la de GitHub Pages de esta prueba.</p><Soon icon={Globe} title="Conectar o comprar un dominio" text="tutienda.com con certificado SSL automático." /></Card>; break;
-    case 'mercados': body = <Card title="Mercados e idiomas"><Soon icon={Languages} title="Vender en varios países" text="Precios por país, monedas y tienda traducida." /></Card>; break;
+    case 'dominios': body = <DomainTab />; break;
+    case 'mercados': body = <MarketsTab />; break;
     case 'notificaciones': body = <NotifySettings />; break;
     case 'plan': body = <Card title="Plan"><p>Estás en el <b>plan de prueba</b>. Los planes y cobros se definen más adelante.</p></Card>; break;
     default: body = null;
@@ -157,4 +162,60 @@ export default function SettingsPage({ tab }) {
       </div>
     </div>
   );
+}
+
+// Dominio propio: guía para conectarlo a GitHub Pages (gratis, con candado https).
+function DomainTab() {
+  const { state, mutate } = useStore();
+  const d = state.settings.domain || '';
+  const clean = d.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+  const root = clean.replace(/^www\./, '');
+  const copy = t => { try { navigator.clipboard.writeText(t); } catch { /* */ } };
+  const Rec = ({ type, name, value }) => <tr><td><code>{type}</code></td><td><code>{name}</code></td><td><code>{value}</code></td><td><button className="btn sm" onClick={() => copy(value)}>Copiar</button></td></tr>;
+  return <>
+    <Card title="Dominio de tu tienda">
+      <p className="muted">Dirección actual: <b>{location.host + location.pathname}</b> (GitHub Pages, gratis y con https).</p>
+      <Field label="Tu dominio (por ejemplo tutienda.co)"><input className="input" value={d} placeholder="tutienda.co" onChange={e => mutate(st => { st.settings.domain = e.target.value.trim(); })} /></Field>
+      <p className="muted sm">Escribirlo aquí no cambia nada en internet: es para que esta guía te muestre los datos exactos de tu dominio.</p>
+    </Card>
+    <Card title="Cómo conectarlo (unos 20 minutos)">
+      <ol className="steps">
+        <li><b>Compra el dominio</b> donde prefieras (por ejemplo Namecheap, GoDaddy o un proveedor .co). Cuesta más o menos lo mismo en todos; revisa el precio de renovación, no solo el del primer año.</li>
+        <li><b>Crea estos registros DNS</b> en el panel de quien te vendió el dominio:
+          <div className="table-wrap"><table className="table"><thead><tr><th>Tipo</th><th>Nombre</th><th>Valor</th><th /></tr></thead><tbody>
+            {['185.199.108.153', '185.199.109.153', '185.199.110.153', '185.199.111.153'].map(ip => <Rec key={ip} type="A" name="@" value={ip} />)}
+            <Rec type="CNAME" name="www" value={location.host || 'tuusuario.github.io'} />
+          </tbody></table></div>
+        </li>
+        <li><b>En GitHub</b>, abre el repositorio de la tienda → Settings → Pages → Custom domain, escribe <code>{root ? 'www.' + root : 'www.tutienda.co'}</code>, guarda y activa «Enforce HTTPS» cuando aparezca (puede tardar hasta un día).</li>
+        <li><b>En Supabase</b> (si usas el servidor): Authentication → URL Configuration → Site URL, cambia la dirección por <code>https://{root ? 'www.' + root : 'www.tutienda.co'}/</code> para que los enlaces de los correos lleven a tu dominio.</li>
+        <li><b>Prueba</b> abriendo tu dominio en el celular con los datos móviles (no el wifi de la casa) para ver lo mismo que tus clientes.</li>
+      </ol>
+      <p className="muted sm">Los cambios de DNS pueden tardar unas horas en verse en todo el mundo. Mientras tanto la dirección de GitHub sigue funcionando.</p>
+    </Card>
+  </>;
+}
+
+// Mercados: dónde vendes, en qué moneda e idioma.
+function MarketsTab() {
+  const m = { country: 'Colombia', language: 'Español' };
+  return <>
+    <Card title="Mercado principal">
+      <div className="grid-2">
+        <Field label="País"><input className="input" value={m.country} disabled /></Field>
+        <Field label="Moneda"><input className="input" value="Peso colombiano (COP)" disabled /></Field>
+        <Field label="Idioma de la tienda"><input className="input" value={m.language} disabled /></Field>
+        <Field label="Formato de precios"><input className="input" value={(129900).toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })} disabled /></Field>
+      </div>
+      <p className="muted sm">Tus precios, envíos, contra entrega e impuestos están pensados para Colombia. Por eso país, moneda e idioma están fijos.</p>
+    </Card>
+    <Card title="Vender fuera de Colombia">
+      <p className="muted">Hoy el checkout recibe direcciones en Colombia. Si alguien del exterior te escribe, véndele con un <a className="link" href="#/pedidos/borradores">pedido manual (borrador)</a> y cotiza el envío aparte.</p>
+      <ul className="kb">
+        <li><b>Pagos:</b> contra entrega solo funciona en Colombia; del exterior se paga por transferencia o en línea.</li>
+        <li><b>Envío:</b> cotízalo con la transportadora antes de confirmar; los impuestos de importación los paga el cliente en su país.</li>
+        <li><b>Dropshipping:</b> los proveedores internacionales (CJ, AliExpress) despachan a muchos países; revisa sus tiempos en Proveedores → Dropshipping.</li>
+      </ul>
+    </Card>
+  </>;
 }

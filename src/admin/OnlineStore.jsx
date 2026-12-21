@@ -1,3 +1,4 @@
+import { FieldInput } from '../editor/Editor.jsx';
 import React, { useState } from 'react';
 import { Paintbrush, Plus, Copy, Trash2, Eye, Check, Code2 } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
@@ -94,7 +95,7 @@ function Prefs() {
       <Card title="Protección con contraseña"><div className="row between"><p className="muted">Mientras esté activa, solo quien tenga la contraseña ve la tienda. Útil antes de lanzar.</p><Toggle checked={state.settings.password} onChange={v => mutate(st => { st.settings.password = v; })} /></div></Card>
       <div className="grid-2">
         <Card title="Píxeles y analítica"><p className="muted sm" style={{ marginTop: 0 }}>Meta Pixel y Google Analytics 4 ya funcionan en la tienda publicada: visitas, carritos y compras. TikTok Pixel todavía no.</p><LinkBtn href="#/configuracion/general">Configurar en General</LinkBtn></Card>
-        <Soon title="Imagen para redes sociales" text="La imagen que sale al compartir tu tienda." />
+        <Card title="Imagen para redes sociales"><p className="muted sm" style={{ marginTop: 0 }}>La que sale al compartir tu tienda por WhatsApp, Facebook o X. Ideal 1200 × 630 px.</p><FieldInput f={{ type: 'image' }} value={state.settings.socialImage || ''} onChange={v => mutate(st => { st.settings.socialImage = v; })} /></Card>
       </div>
     </div>
   );

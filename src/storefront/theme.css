@@ -187,3 +187,25 @@
 .sf-post-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid color-mix(in srgb, var(--sf-text) 12%, transparent); padding-top: 22px; margin-top: 36px; }
 @container (max-width: 760px) { .sf-post.big { grid-template-columns: 1fr; gap: 14px; } .sf-article { font-size: 17px; } }
 .sf-blog { padding: 56px 0 72px; } .sf-post-page { padding-top: 56px; } .sf-wrap > .sf-blog, .sf-wrap > .sf-post-page .sf-wrap { padding-left: 0; padding-right: 0; }
+
+/* Ajustes del tema agregados en el editor (dic. 2026): tamaño del logo, botones, títulos, precio y animaciones. */
+.sf .sf-logo-img { height: var(--sf-logo-h, 34px); max-width: 220px; object-fit: contain; }
+@media (max-width: 700px) { .sf .sf-logo-img { height: calc(var(--sf-logo-h, 34px) * .82); max-width: 150px; } }
+.sf[data-btn-size="pequeno"] .sf-btn { padding: 10px 18px; font-size: 14px; }
+.sf[data-btn-size="grande"] .sf-btn { padding: 17px 34px; font-size: 16px; }
+.sf[data-title-align="centro"] .sf-head { text-align: center; }
+.sf[data-title-align="centro"] .sf-head .sf-muted { margin-left: auto; margin-right: auto; }
+.sf .sf-price { color: var(--sf-price, var(--sf-primary)); }
+@keyframes sfRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.sf[data-anim="1"] .sf-head, .sf[data-anim="1"] .sf-card, .sf[data-anim="1"] .sf-hero-in { animation: sfRise .7s cubic-bezier(.2,.7,.2,1) both; }
+.sf[data-anim="1"] .sf-card:nth-child(2) { animation-delay: .06s; } .sf[data-anim="1"] .sf-card:nth-child(3) { animation-delay: .12s; } .sf[data-anim="1"] .sf-card:nth-child(4) { animation-delay: .18s; }
+@media (prefers-reduced-motion: reduce) { .sf[data-anim="1"] * { animation: none !important; } }
+/* Encabezado en celular: el carrito y el nombre de la tienda no se parten en dos líneas */
+.sf .sf-cart-btn { white-space: nowrap; }
+.sf .sf-cart-ico { display: none; vertical-align: -3px; }
+@media (max-width: 420px) {
+  .sf .sf-header .sf-logo { font-size: 18px; min-width: 0; }
+  .sf .sf-header .sf-cart-btn { padding-left: 10px; padding-right: 10px; }
+  .sf .sf-header .sf-cart-word { display: none; }
+  .sf .sf-header .sf-cart-ico { display: inline-block; }
+}

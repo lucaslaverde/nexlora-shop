@@ -32,7 +32,7 @@ const EXTERNAL = [
   { cat: 'Pagos', icon: CreditCard, name: 'Mercado Pago', text: 'Checkout Pro con link de pago.' },
   { cat: 'Pagos', icon: CreditCard, name: 'Addi', text: 'Pagos a cuotas.' },
   { cat: 'Envíos', icon: Truck, name: 'Transportadoras', text: 'Guías y cotización en vivo.' },
-  { cat: 'Proveedores', icon: Boxes, name: 'Proveedores y dropshipping', text: 'Catálogo y stock sincronizados.' },
+  { cat: 'Proveedores', icon: Boxes, name: 'Proveedores y dropshipping', text: 'Trae productos de Dropi, CJ y otros con tu margen.', to: '#/proveedores/dropshipping' },
   { cat: 'Proveedores', icon: Package, name: 'Impresión bajo demanda', text: 'Sin inventario.' },
   { cat: 'Mensajería', icon: MessageCircle, name: 'WhatsApp Business API', text: 'Envíos reales de flujos y campañas.' },
   { cat: 'Marketing', icon: Mail, name: 'Email (envío real)', text: 'Para flujos y campañas.' },
@@ -40,7 +40,7 @@ const EXTERNAL = [
   { cat: 'Marketing', icon: Search, name: 'Google Shopping', text: 'Tus productos en Google.' },
   { cat: 'Analítica', icon: BarChart3, name: 'API de Conversiones de Meta', text: 'Ventas web y de chat enviadas desde el servidor.' },
   { cat: 'Operación', icon: Receipt, name: 'Facturación electrónica', text: 'Factura por pedido (DIAN).' },
-  { cat: 'Operación', icon: Globe, name: 'Dominio propio', text: 'tutienda.com con SSL.' },
+  { cat: 'Operación', icon: Globe, name: 'Dominio propio', text: 'tutienda.com con https, gratis en GitHub Pages.', to: '#/configuracion/dominios' },
 ];
 
 export default function Apps({ sub, id, sub2 }) {

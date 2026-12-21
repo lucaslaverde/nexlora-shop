@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Megaphone, Plus, Send, Target, Share2 } from 'lucide-react';
+import { Megaphone, Plus, Send, Target, Share2, Download, Trash2, Copy } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { marketingWindow } from '../commerce/calendar.js';
 import { audience, sendCampaign, campaignResults, newCampaign, WA_DAILY_LIMIT, sentToday } from '../crm/campaigns.js';
 import { segmentMembers } from '../crm/segments.js';
 import { render } from '../crm/engine.js';
-import { Card, PageHead, Btn, Field, Badge, Soon, Empty } from '../ui.jsx';
+import { Card, PageHead, Btn, Field, Badge, Empty } from '../ui.jsx';
 
 export default function Marketing() {
   const { state, mutate } = useStore();
@@ -18,8 +18,8 @@ export default function Marketing() {
       <Card><p className="muted sm" style={{ margin: 0 }}>Solo se envía a quien <b>acepta marketing</b>. WhatsApp usa plantillas aprobadas por Meta y respeta el límite de <b>{WA_DAILY_LIMIT} conversaciones por día</b> (hoy van {sentToday(state)}). Los envíos de esta demo quedan en Conversaciones; los reales salen cuando se conecte la API oficial de WhatsApp.</p></Card>
       {state.campaigns.length ? state.campaigns.map(c => <Campaign key={c.id} c={c} open={open === c.id || c.status === 'borrador'} />) : <Card><Empty icon={Megaphone} title="Todavía no hay campañas" text="Crea una desde aquí o desde un segmento (Clientes → Segmentos → Crear campaña)." action={<Btn variant="primary" icon={Plus} onClick={create}>Crear campaña</Btn>} /></Card>}
       <div className="grid-2">
-        <Soon icon={Target} title="Anuncios en Meta, Google y TikTok" text="Crear públicos personalizados desde tus segmentos." />
-        <Soon icon={Share2} title="Programa de afiliados" text="Links con comisión para creadores." />
+        <AdAudiences />
+        <Affiliates />
       </div>
     </div>
   );
@@ -76,6 +76,64 @@ function Campaign({ c }) {
         <Btn variant="primary" icon={Send} disabled={!legal.ok || !aud.ok.length || (c.channel === 'whatsapp' && tpl?.status !== 'aprobada')} onClick={() => { try { setErr(''); mutate(st => sendCampaign(st, c.id)); } catch (e) { setErr(e.message); } }}>Enviar a {aud.ok.length}</Btn>
       </div>
       {c.channel === 'whatsapp' && tpl?.status !== 'aprobada' && <p className="muted sm">Esta plantilla todavía no está aprobada por Meta: elige otra o márcala aprobada en Automatizaciones → Plantillas.</p>}
+    </Card>
+  );
+}
+
+// Públicos para anuncios: exporta un segmento (solo quienes aceptan marketing) en el formato que
+// piden Meta, Google y TikTok para «públicos personalizados». El archivo se sube a mano en cada plataforma.
+function AdAudiences() {
+  const { state } = useStore();
+  const segs = state.segments || [];
+  const [sid, setSid] = useState(segs[0]?.id || '');
+  const seg = segs.find(x => x.id === sid);
+  const people = (seg ? segmentMembers(state, seg) : state.customers).filter(c => c.marketing || c.whatsappOk);
+  const phone = p => { const d = String(p || '').replace(/\D/g, ''); return d ? (d.length === 10 ? '57' + d : d) : ''; };
+  const download = () => {
+    const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const rows = [['email', 'phone', 'fn', 'ln', 'ct', 'country'], ...people.map(c => { const [fn, ...ln] = String(c.name || '').split(' '); return [String(c.email || '').toLowerCase(), phone(c.phone), fn, ln.join(' '), c.city || '', 'CO']; })];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'publico-' + (seg?.name || 'clientes').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv'; a.click(); URL.revokeObjectURL(url);
+  };
+  return (
+    <Card title="Públicos para anuncios">
+      <p className="muted sm" style={{ marginTop: 0 }}>Descarga un segmento para crear un «público personalizado» en Meta, Google o TikTok (por ejemplo, para no mostrarle el anuncio a quien ya compró, o para buscar personas parecidas a tus mejores clientes).</p>
+      <Field label="Segmento"><select className="input" value={sid} onChange={e => setSid(e.target.value)}><option value="">Todos los clientes</option>{segs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+      <div className="row between"><span><b>{people.length}</b> personas que aceptan marketing</span><Btn icon={Download} onClick={download} disabled={!people.length}>Descargar CSV</Btn></div>
+      <p className="muted sm">Solo salen quienes aceptaron recibir publicidad. Sube el archivo en Administrador de anuncios → Públicos → Crear público personalizado → Lista de clientes. Las plataformas lo cifran al subirlo.</p>
+    </Card>
+  );
+}
+
+// Afiliados: cada creador tiene un código y un enlace con UTM. Las ventas pagadas que llegan por ese
+// enlace (en los 7 días siguientes al clic) se le atribuyen y se calcula su comisión.
+function Affiliates() {
+  const { state, mutate } = useStore();
+  const list = state.affiliates || [];
+  const [msg, setMsg] = useState('');
+  const base = location.href.split('#')[0].split('?')[0];
+  const link = a => `${base}?utm_source=afiliado&utm_medium=referido&utm_campaign=${encodeURIComponent(a.code)}#/tienda`;
+  const sales = a => state.orders.filter(o => o.payment === 'pagado' && o.utm?.source === 'afiliado' && String(o.utm?.campaign || '').toLowerCase() === a.code.toLowerCase());
+  const edit = (i, k, v) => mutate(st => { st.affiliates[i][k] = v; });
+  const add = () => mutate(st => { (st.affiliates ||= []).push({ id: 'af' + Date.now().toString(36), name: 'Creador nuevo', code: 'creador' + ((st.affiliates?.length || 0) + 1), pct: 10 }); });
+  const copy = a => { try { navigator.clipboard.writeText(link(a)); setMsg('Enlace de ' + a.name + ' copiado.'); } catch { setMsg(link(a)); } };
+  return (
+    <Card title="Afiliados y creadores" actions={<Btn icon={Plus} onClick={add}>Agregar</Btn>}>
+      <p className="muted sm" style={{ marginTop: 0 }}>Dale a cada creador su enlace. Las compras pagadas que lleguen por él en los 7 días siguientes cuentan para su comisión.</p>
+      {!list.length && <p className="muted sm">Aún no tienes afiliados.</p>}
+      {list.map((a, i) => { const ss = sales(a); const rev = ss.reduce((t, o) => t + o.total, 0); return (
+        <div key={a.id} className="aff-row">
+          <div className="grid-2">
+            <Field label="Nombre"><input className="input" value={a.name} onChange={e => edit(i, 'name', e.target.value)} /></Field>
+            <Field label="Código"><input className="input" value={a.code} onChange={e => edit(i, 'code', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} /></Field>
+            <Field label="Comisión (%)"><input className="input" type="number" min="0" max="50" value={a.pct} onChange={e => edit(i, 'pct', Math.min(50, Math.max(0, +e.target.value)))} /></Field>
+            <div className="field"><span>Resultados</span><div className="muted sm">{ss.length} ventas · {money(rev, state.settings)} · comisión {money(Math.round(rev * a.pct / 100), state.settings)}</div></div>
+          </div>
+          <div className="row"><Btn icon={Copy} onClick={() => copy(a)}>Copiar enlace</Btn><button className="icon-btn" title="Quitar afiliado" onClick={() => mutate(st => { st.affiliates.splice(i, 1); })}><Trash2 size={15} /></button></div>
+        </div>
+      ); })}
+      {msg && <p className="muted sm">{msg}</p>}
+      <p className="muted sm">La comisión se paga a mano (transferencia). Se calcula sobre el total pagado del pedido.</p>
     </Card>
   );
 }

@@ -135,7 +135,7 @@ function Header({ s }) {
         <nav className={'sf-nav' + (open ? ' open' : '')}>{menu.map((m, i) => <a key={i} href={m.link}>{m.label}</a>)}</nav>
         <FavLink />
         <a className="sf-acct-btn" href="#/tienda/cuenta" aria-label="Mi cuenta y pedidos" title="Mis pedidos"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></a>
-        <button className="sf-cart-btn" onClick={shop.open}>Carrito <b>{shop.count}</b></button>
+        <button className="sf-cart-btn" onClick={shop.open} aria-label={`Carrito, ${shop.count} productos`}><span className="sf-cart-word">Carrito</span><svg className="sf-cart-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" /></svg> <b>{shop.count}</b></button>
       </div>
     </header>
   );

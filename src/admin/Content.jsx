@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, ArrowUp, ArrowDown, Image, BookOpen, Database } from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, Image, BookOpen } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { UploadImage } from '../editor/Editor.jsx';
 import Blog from './Blog.jsx';
@@ -14,7 +14,7 @@ export default function Content({ sub }) {
       {tab === 'menus' && <Menus />}
       {tab === 'archivos' && <Files />}
       {tab === 'blog' && <Blog />}
-      {tab === 'metaobjetos' && <Card><Soon icon={Database} title="Metaobjetos y campos personalizados" text="Guarda datos propios (ficha técnica, ingredientes, tallas) y muéstralos en tus páginas." /></Card>}
+      {tab === 'metaobjetos' && <MetaFields />}
     </div>
   );
 }
@@ -54,4 +54,51 @@ function Files() {
       {all.length ? <div className="files">{[...new Set(all)].map(u => <button key={u} onClick={() => navigator.clipboard?.writeText(u)} title="Copiar enlace"><img src={u} alt="" /></button>)}</div> : <Empty icon={Image} title="Sin archivos" />}
     </Card>
   );
+}
+
+// Campos personalizados de producto (ficha técnica): defines los campos una vez y llenas el valor de
+// cada producto en una tabla. Se muestran en la ficha del producto, en el bloque «Ficha técnica».
+const TYPES = { texto: 'Texto', numero: 'Número', lista: 'Lista de opciones' };
+function MetaFields() {
+  const { state, mutate } = useStore();
+  const used = [...new Set(state.products.flatMap(p => (p.specs || []).map(([k]) => k)))];
+  const defs = state.metafields || used.map(name => ({ id: 'mf-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, type: 'texto' }));
+  const [q, setQ] = useState('');
+  const saveDefs = fn => mutate(st => { st.metafields ||= structuredClone(defs); fn(st.metafields); });
+  const val = (p, name) => (p.specs || []).find(([k]) => k === name)?.[1] ?? '';
+  const setVal = (pid, name, v) => mutate(st => {
+    const p = st.products.find(x => x.id === pid); p.specs ||= [];
+    const i = p.specs.findIndex(([k]) => k === name);
+    if (v === '' || v == null) { if (i >= 0) p.specs.splice(i, 1); } else if (i >= 0) p.specs[i] = [name, v]; else p.specs.push([name, v]);
+  });
+  const rename = (i, name) => saveDefs(d => {
+    const old = d[i].name; d[i].name = name;
+    // También se renombra en los productos que ya lo tienen.
+    mutate(st => { for (const p of st.products) for (const sp of p.specs || []) if (sp[0] === old) sp[0] = name; });
+  });
+  const list = state.products.filter(p => !q || p.title.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
+  return <>
+    <Card title="Campos personalizados de producto" actions={<Btn icon={Plus} onClick={() => saveDefs(d => d.push({ id: 'mf-' + Date.now().toString(36), name: 'Campo nuevo', type: 'texto' }))}>Agregar campo</Btn>}>
+      <p className="muted sm">Datos propios de cada producto: material, medidas, ingredientes, garantía, talla… Se muestran en la ficha del producto (bloque «Ficha técnica» de la plantilla de producto) solo cuando el producto tiene valor.</p>
+      {!defs.length && <Empty title="Aún no tienes campos" text="Agrega el primero, por ejemplo «Material» o «Medidas»." />}
+      {defs.map((d, i) => (
+        <div key={d.id} className="menu-row">
+          <input className="input" value={d.name} onChange={e => rename(i, e.target.value)} aria-label="Nombre del campo" />
+          <select className="input" value={d.type} onChange={e => saveDefs(x => { x[i].type = e.target.value; })} aria-label="Tipo">{Object.entries(TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          {d.type === 'lista' ? <input className="input" value={(d.options || []).join(', ')} placeholder="Opciones separadas por coma" onChange={e => saveDefs(x => { x[i].options = e.target.value.split(',').map(t => t.trim()).filter(Boolean); })} aria-label="Opciones" /> : <span className="muted sm">{state.products.filter(p => val(p, d.name) !== '').length} productos con valor</span>}
+          <button className="icon-btn" title="Quitar campo (los valores quedan en los productos hasta que los borres)" onClick={() => saveDefs(x => { x.splice(i, 1); })}><Trash2 size={16} /></button>
+        </div>
+      ))}
+    </Card>
+    {!!defs.length && <Card title="Valores por producto" actions={<input className="input" style={{ width: 220 }} placeholder="Buscar producto…" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar producto" />}>
+      <div className="table-wrap"><table className="table meta-table">
+        <thead><tr><th>Producto</th>{defs.map(d => <th key={d.id}>{d.name}</th>)}</tr></thead>
+        <tbody>{list.map(p => <tr key={p.id}><td><b>{p.title}</b></td>{defs.map(d => <td key={d.id}>
+          {d.type === 'lista' ? <select className="input" value={val(p, d.name)} onChange={e => setVal(p.id, d.name, e.target.value)}><option value="">—</option>{(d.options || []).map(o => <option key={o}>{o}</option>)}</select>
+            : <input className="input" type={d.type === 'numero' ? 'number' : 'text'} value={val(p, d.name)} onChange={e => setVal(p.id, d.name, e.target.value)} aria-label={d.name + ' de ' + p.title} />}
+        </td>)}</tr>)}</tbody>
+      </table></div>
+      {state.products.length > list.length && <p className="muted sm">Mostrando {list.length} de {state.products.length}. Usa el buscador para encontrar los demás.</p>}
+    </Card>}
+  </>;
 }

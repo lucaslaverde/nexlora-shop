@@ -1,5 +1,15 @@
 # Cambios de Nexlora Shop
 
+## 21 de diciembre de 2026, noche (rama de trabajo, no publicado)
+
+- Editor de la tienda: el panel izquierdo ya no corta los estilos, colores ni nombres; buscador dentro del editor (secciones, bloques y ajustes del tema).
+- Tema: nuevos ajustes de tamaño del logo, tamaño de botones, títulos centrados, color de precios y animación al cargar.
+- Pestaña «Ventanas» en el editor: editar los popups y paneles laterales (textos, imagen, color, cuándo salen, regalo) y verlos encima de la tienda; encender o apagar juegos con premio.
+- Buscador de módulos en el menú lateral del panel (también encuentra las pestañas de Configuración).
+- Chat de la tienda a la derecha (se puede pasar a la izquierda) con botón «Seguir por WhatsApp» que abre wa.me con el resumen de la conversación; número y opciones en Asistente de chat.
+- Pantallas que decían «Próximamente» ahora tienen contenido: campos personalizados de producto (Contenido → Metaobjetos), guía de dominio propio, mercados, equipo y responsables, imagen para redes sociales, públicos para anuncios (CSV) y afiliados con enlace y comisión.
+- Celular: el carrito muestra un ícono en pantallas pequeñas para que el nombre de la tienda no se corte.
+
 ## 2026-12-20 · Descuentos, envíos, contraentrega, temas, apps y revisión del panel
 
 Rama: `claude/nexlora-lista-para-vender-aj2mph`. Sin publicar: la tienda en vivo no cambió.

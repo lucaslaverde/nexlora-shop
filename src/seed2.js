@@ -210,6 +210,8 @@ export const seedAssistant = {
     'Si el chat empieza con una pregunta automática de anuncio ("¿Precio?") sin producto, preguntar cuál vio.',
   ],
   handoff: 'Te paso con un asesor humano 🙌 Te responde en minutos.',
+  position: 'derecha', // derecha | izquierda
+  waHandoff: true, // botón «Seguir por WhatsApp» con la conversación
 };
 
 export const seedEvents = [

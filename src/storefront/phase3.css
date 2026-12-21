@@ -300,3 +300,15 @@
   .sf-mine-imgs { display: none; }
   .sf-glass .sf-acct-btn { display: none; }
 }
+/* Chat a la derecha (por defecto) y botón para seguir por WhatsApp */
+.ch-bubble.ch-right, .ch-panel.ch-right { left: auto; right: 16px; }
+.sf:has(.ch-bubble.ch-right) .sf-wa-fab { bottom: 80px; }
+.sf:has(.sf-preview-bar) .ch-bubble.ch-right { bottom: 72px; }
+.sf:has(.sf-preview-bar):has(.ch-bubble.ch-right) .sf-wa-fab { bottom: 136px; }
+.ch-wa { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 10px 2px; padding: 9px 12px; border-radius: 99px; font: 600 13px var(--sf-bfont); text-decoration: none; color: #128c4a; background: color-mix(in srgb, #25d366 14%, transparent); }
+.ch-wa.strong { background: #25d366; color: #fff; }
+@media (max-width: 760px) {
+  .sf-glass:has(.ch-bubble.ch-right) .sf-wa-fab { bottom: 156px !important; }
+  .sf-glass:has(.ch-bubble.ch-right) .sf-preview-bar { bottom: 220px !important; }
+  .sf:has(.sf-mbar):has(.ch-bubble.ch-right) .sf-wa-fab { bottom: 228px !important; }
+}

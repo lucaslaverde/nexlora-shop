@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, GripVertical, EyeOff, Copy, Trash2, ChevronUp, ChevronDown, Layers, Palette, History, Sparkles, X, Search, Settings2, Check, Maximize2, Clock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Monitor, Tablet, Smartphone, Undo2, Redo2, Eye, Plus, GripVertical, EyeOff, Copy, Trash2, ChevronUp, ChevronDown, Layers, Palette, History, Sparkles, X, Search, Settings2, Check, Maximize2, Clock, ShieldCheck, MessageSquare } from 'lucide-react';
 import { useStore, fmtDate } from '../store.jsx';
 import { SECTIONS, STYLE_FIELDS, RenderSection, EditCtx, ShopCtx, themeVars, themeAttrs, sectionSettings, canHide } from '../sections/registry.jsx';
 import ThemePanel from './ThemePanel.jsx';
+import PopupsPanel, { PopupPreview } from './PopupsPanel.jsx';
 import { storeImage } from '../admin/media.js';
 import { useThemeFonts } from '../theme/fonts.js';
 import { scanCode, ScanReport, CodeFrame, CODE_VARS } from '../community/code.jsx';
@@ -25,7 +26,10 @@ export default function Editor({ pageId }) {
   const [sel, setSel] = useState(null);
   const [focusItem, setFocusItem] = useState(null);
   const [device, setDevice] = useState('escritorio');
-  const [left, setLeft] = useState('secciones');
+  const [left, setLeft0] = useState('secciones');
+  const [q, setQ] = useState(''); // buscador del panel izquierdo
+  const [popPrev, setPopPrev] = useState(null); // ventana emergente vista sobre la tienda
+  const setLeft = k => { setLeft0(k); setQ(''); };
   const [adding, setAdding] = useState(null); // índice donde insertar
   const [toast, setToast] = useState('');
   const [mobilePanel, setMobilePanel] = useState(null); // en teléfono: 'izq' | 'der'
@@ -162,12 +166,14 @@ export default function Editor({ pageId }) {
       <div className="ed-body">
         <aside className={'ed-left' + (mobilePanel === 'izq' ? ' show' : '')}>
           <div className="ed-tabs">
-            {[['secciones', Layers, 'Secciones'], ['tema', Palette, 'Tema'], ['revision', ShieldCheck, 'Revisión'], ['historial', History, 'Versiones'], ['ia', Sparkles, 'IA']].map(([k, I, l]) => <button key={k} className={left === k ? 'on' : ''} onClick={() => setLeft(k)} title={l}><I size={17} /><span>{l}</span></button>)}
+            {[['secciones', Layers, 'Secciones'], ['tema', Palette, 'Tema'], ['ventanas', MessageSquare, 'Ventanas'], ['revision', ShieldCheck, 'Revisión'], ['historial', History, 'Versiones'], ['ia', Sparkles, 'IA']].map(([k, I, l]) => <button key={k} className={left === k ? 'on' : ''} onClick={() => setLeft(k)} title={l}><I size={17} /><span>{l}</span></button>)}
           </div>
           <div className="ed-left-body">
-            {left === 'secciones' && <SectionList sections={sections} sel={sel} onSelect={id => { select(id); scrollTo(id); }} ops={ops} onAdd={() => setAdding(endIndex)}
+            {['secciones', 'tema', 'ventanas'].includes(left) && <div className="ed-search"><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={left === 'secciones' ? 'Buscar secciones o bloques…' : left === 'tema' ? 'Buscar ajustes: color, logo, botón…' : 'Buscar ventanas o juegos…'} aria-label="Buscar en el panel" />{q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Borrar búsqueda"><X size={14} /></button>}</div>}
+            {left === 'secciones' && <SectionList q={q} sections={sections} sel={sel} onSelect={id => { select(id); scrollTo(id); }} ops={ops} onAdd={() => setAdding(endIndex)}
               onSet={(id, key, v) => updateSetting(id, [key], v)} onItem={(id, key, i) => { setFocusItem({ id, key, i, t: Date.now() }); select(id); scrollTo(id); }} />}
-            {left === 'tema' && <ThemePanel />}
+            {left === 'tema' && <ThemePanel q={q} />}
+            {left === 'ventanas' && <PopupsPanel q={q} preview={popPrev} setPreview={setPopPrev} />}
             {left === 'revision' && <AuditPanel page={page} onSelect={id => { select(id); scrollTo(id); }} />}
             {left === 'historial' && <Versions page={page} restore={v => { commit(structuredClone(v.sections)); setToast('Versión cargada en el borrador. Publica para aplicarla.'); }} />}
             {left === 'ia' && <AiDesign page={page} sections={sections} commit={commit} endIndex={endIndex} toast={setToast} />}
@@ -213,6 +219,7 @@ export default function Editor({ pageId }) {
               </ShopCtx.Provider>
             </EditCtx.Provider>
           </div>
+          {popPrev && <PopupPreview id={popPrev} close={() => setPopPrev(null)} />}
           <p className="ed-hint">Haz clic en cualquier texto de la vista previa para escribir directamente. Los menús y enlaces te llevan a esa página, como en Shopify. Atajos: Ctrl+Z deshacer · Ctrl+D duplicar · Supr eliminar · Ctrl+S publicar</p>
         </div>
 
@@ -245,7 +252,7 @@ export function OffBtn({ off, onClick, label }) {
 }
 const toggleIn = (arr = [], k) => arr.includes(k) ? arr.filter(x => x !== k) : [...arr, k];
 
-function SectionList({ sections, sel, onSelect, ops, onAdd, onSet, onItem }) {
+function SectionList({ q = '', sections, sel, onSelect, ops, onAdd, onSet, onItem }) {
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null);
   const [open, setOpen] = useState({});
@@ -253,16 +260,21 @@ function SectionList({ sections, sel, onSelect, ops, onAdd, onSet, onItem }) {
   let h = 0; while (h < sections.length && HEAD_TYPES.includes(sections[h].type)) h++;
   let f = sections.length; while (f > h && sections[f - 1].type === 'footer') f--;
   const group = i => i === 0 && h > 0 ? 'Grupo de encabezado' : i === h && f > h ? 'Plantilla' : i === f && f < sections.length ? 'Grupo de pie de página' : null;
+  const nq = String(q).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const hay = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(nq);
+  const shown = sections.filter(s => { if (!nq) return true; const bf = blockField(s); return hay(SECTIONS[s.type]?.name || s.type) || hay(s.settings?.title) || (bf && (s.settings[bf.key] || []).some((it, j) => hay(blockName(bf, it, j)))); });
   return (
     <div className="sec-list">
+      {nq && !shown.length && <p className="muted sm pad">No hay secciones ni bloques con «{q}». <button className="linkish" onClick={onAdd}>Agregar una sección</button></p>}
       {sections.map((s, i) => {
+        if (nq && !shown.includes(s)) return null;
         const bf = blockField(s);
         const items = bf ? s.settings[bf.key] || [] : [];
         return <React.Fragment key={s.id}>
-        {group(i) && <div className="sec-group">{group(i)}</div>}
+        {!nq && group(i) && <div className="sec-group">{group(i)}</div>}
         <div
           className={'sec-row' + (sel === s.id ? ' on' : '') + (s.hidden ? ' off' : '') + (over === i ? ' over' : '')}
-          draggable onDragStart={() => setDrag(i)} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(null)}
+          draggable={!nq} onDragStart={() => setDrag(i)} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(null)}
           onDrop={() => { if (drag != null) ops.moveTo(drag, i); setDrag(null); setOver(null); }} onDragEnd={() => { setDrag(null); setOver(null); }}
           onClick={() => onSelect(s.id)}>
           {bf ? <button type="button" className={'sec-chev' + (open[s.id] ? ' on' : '')} title="Ver bloques" onClick={e => { e.stopPropagation(); setOpen({ ...open, [s.id]: !open[s.id] }); }}><ChevronDown size={14} /></button> : <span className="sec-chev" />}
@@ -274,7 +286,7 @@ function SectionList({ sections, sel, onSelect, ops, onAdd, onSet, onItem }) {
             <button onClick={() => ops.del(s.id)} title="Eliminar"><Trash2 size={14} /></button>
           </span>
         </div>
-        {bf && open[s.id] && <div className="sec-blocks">
+        {bf && (open[s.id] || (nq && items.some((it, j) => hay(blockName(bf, it, j))))) && <div className="sec-blocks">
           {items.map((it, j) => (
             <div key={j} className={'blk-row' + (it?.hidden ? ' off' : '')} onClick={() => onItem(s.id, bf.key, j)}>
               {it?.image ? <img src={it.image} alt="" /> : <span className="blk-dot" />}

@@ -13,7 +13,7 @@ import Content from './admin/Content.jsx';
 import Analytics from './admin/Analytics.jsx';
 import OnlineStore from './admin/OnlineStore.jsx';
 import Apps from './admin/Apps.jsx';
-import SettingsPage from './admin/Settings.jsx';
+import SettingsPage, { TABS as SETTINGS_TABS } from './admin/Settings.jsx';
 import Community from './admin/Community.jsx';
 import Pqr from './admin/Pqr.jsx';
 import Inbox from './admin/Inbox.jsx';
@@ -58,6 +58,22 @@ const NAV = [
   { to: '/apps', label: 'Apps', icon: Puzzle, sub: [['/apps/formularios', 'Formularios'], ['/apps/tienda', 'Tienda de apps'], ['/apps/conexiones', 'Conexiones externas']] },
 ];
 
+// Buscador de módulos del menú lateral: filtra módulos, submódulos y pestañas de Configuración.
+const fold = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const ALIASES = { '/tienda-online': 'tema editor diseño secciones popup ventanas', '/asistente': 'chat whatsapp bot', '/proveedores': 'dropshipping dropi stock', '/juegos': 'ruleta premios popup', '/apps': 'formularios popup integraciones', '/marketing': 'campañas correo whatsapp', '/descuentos': 'cupones codigos ofertas' };
+function navMatches(q) {
+  const f = fold(q).trim(); if (!f) return null;
+  const out = [];
+  for (const n of NAV) {
+    if (n.sep) continue;
+    const subs = (n.sub || []).filter(([, l]) => fold(l).includes(f));
+    if (fold(n.label + ' ' + (ALIASES[n.to] || '')).includes(f) || subs.length) out.push({ ...n, subs: fold(n.label).includes(f) ? n.sub || [] : subs });
+  }
+  const st = SETTINGS_TABS.filter(t => fold(t.label).includes(f));
+  if (st.length || fold('configuracion ajustes').includes(f)) out.push({ to: '/configuracion', label: 'Configuración', icon: Settings, subs: st.map(t => ['/configuracion/' + t.id, t.label]) });
+  return out;
+}
+
 export default function App() {
   const hash = useHash();
   const { server } = useStore();
@@ -74,6 +90,7 @@ export default function App() {
 function AdminShell({ path }) {
   const { state, server } = useStore();
   const [menu, setMenu] = useState(false);
+  const [navQ, setNavQ] = useState('');
   const seg = path.split('/').filter(Boolean);
   const pending = state.orders.filter(o => o.fulfillment === 'sin preparar').length;
   const review = (state.community || []).filter(c => c.status === 'pendiente').length;
@@ -122,14 +139,22 @@ function AdminShell({ path }) {
       </header>
       <aside className={'sidebar' + (menu ? ' open' : '')}>
         <StoreSwitcher />
-        <nav>
+        <div className="nav-search"><Search size={15} /><input value={navQ} onChange={e => setNavQ(e.target.value)} placeholder="Buscar módulo…" aria-label="Buscar módulo"
+          onKeyDown={e => { if (e.key === 'Enter') { const m = navMatches(navQ)?.[0]; if (m) { location.hash = '#' + (m.subs?.[0]?.[0] && !fold(m.label).includes(fold(navQ)) ? m.subs[0][0] : m.to); setNavQ(''); } } if (e.key === 'Escape') setNavQ(''); }} />{navQ && <button onClick={() => setNavQ('')} aria-label="Borrar búsqueda">×</button>}</div>
+        {navQ ? <nav className="nav-results">
+          {navMatches(navQ).map(n => <React.Fragment key={n.to}>
+            <a href={'#' + n.to} onClick={() => setNavQ('')}><n.icon size={18} />{n.label}</a>
+            {!!n.subs?.length && <div className="nav-sub">{n.subs.map(([to, label]) => <a key={to} href={'#' + to} onClick={() => setNavQ('')}>{label}</a>)}</div>}
+          </React.Fragment>)}
+          {!navMatches(navQ).length && <p className="muted sm" style={{ padding: '6px 12px' }}>Ningún módulo se llama así. Prueba con «tema», «envíos» o «WhatsApp».</p>}
+        </nav> : <nav>
           {NAV.map((n, i) => n.sep ? <div key={i} className="nav-sep">{n.sep}</div> : (
             <React.Fragment key={n.to}>
               <a href={'#' + n.to} className={active(n.to) && !(n.sub || []).some(([to]) => path.startsWith(to)) ? 'on' : active(n.to) ? 'on-parent' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}{n.badge === 'pqr' && pqrs > 0 && <em className="warn">{pqrs}</em>}</a>
               {active(n.to) && n.sub && <div className="nav-sub">{n.sub.map(([to, label]) => <a key={to} href={'#' + to} className={path.startsWith(to) ? 'on' : ''}>{label}</a>)}</div>}
             </React.Fragment>
           ))}
-        </nav>
+        </nav>}
         <a href="#/configuracion" className={'nav-bottom' + (active('/configuracion') ? ' on' : '')}><Settings size={18} />Configuración</a>
       </aside>
       {menu && <div className="scrim" onClick={() => setMenu(false)} />}
