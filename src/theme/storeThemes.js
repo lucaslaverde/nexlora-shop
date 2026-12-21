@@ -123,6 +123,21 @@ export const STORE_THEMES = [
     ],
   },
   {
+    id: 'bazar', name: 'Bazar', giro: 'multicategoria', giroLabel: 'Tienda multicategoría',
+    desc: 'Como un gran almacén en línea: muchas categorías, estantes de productos y ofertas a la vista.',
+    includes: ['Categorías con foto', 'Recomendados', 'Un estante por categoría', 'Compra tranquilo'],
+    style: { ...lib('Tecnología'), primary: '#0f766e', accent: '#f59e0b', background: '#f4f6f8', surface: '#ffffff', text: '#0f172a', muted: '#5b6475', radius: 12, cardStyle: 'borde', density: 'compacto' },
+    home: state => [
+      ['announcement', {}], ['header', {}],
+      ['hero', { eyebrow: 'De todo, en un solo lugar', title: 'Lo que necesitas, con envío a toda Colombia', subtitle: 'Muchas categorías y pago al recibir.', button: 'Ver todo', link: '#/tienda/coleccion/todo', button2: '', image: pic(state, 0), align: 'izquierda', height: 'medio', overlay: 45 }],
+      ['collection-tiles', { title: 'Compra por categoría', items: cols(state) }],
+      ['featured', { title: 'Recomendados para ti', subtitle: '', collection: 'todas', count: 8, columns: 4 }],
+      ...state.collections.filter(c => !isAuto(c)).slice(0, 4).map(c => ['featured', { title: c.title, subtitle: '', collection: c.id, count: 4, columns: 4 }]),
+      ['features', { title: 'Compra tranquilo', items: [{ icon: '🚚', title: 'Envío a toda Colombia', text: 'Ves la fecha antes de pagar.' }, { icon: '💵', title: 'Paga al recibir', text: 'Contra entrega donde la transportadora lo permite.' }, { icon: '🔁', title: 'Retracto', text: 'Puedes devolverlo según la ley.' }] }],
+      ['newsletter', {}], ['footer', {}],
+    ],
+  },
+  {
     id: 'agenda', name: 'Agenda', giro: 'servicios', giroLabel: 'Servicios y reservas',
     desc: 'Para quien vende servicios: talleres, clases, asesorías. Cifras, proceso, equipo y contacto.',
     includes: ['Cifras', 'Proceso', 'Equipo', 'Contacto con mapa'],

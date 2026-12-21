@@ -12,6 +12,7 @@ import { Card, Badge, PageHead, Tabs, Btn, LinkBtn, Field, Empty } from '../ui.j
 import IndexFilters from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
 import { logStock } from './Inventory.jsx';
+import Dropshipping from './Dropshipping.jsx';
 
 export const KIND = { nacional: 'Nacional', importacion: 'Importación', dropshipping: 'Dropshipping' };
 const PO_STATUS = { borrador: ['Borrador', 'gray'], enviada: ['Enviada', 'blue'], parcial: ['Recibida en parte', 'yellow'], recibida: ['Recibida', 'green'], cancelada: ['Cancelada', 'gray'] };
@@ -35,12 +36,13 @@ export function poMessage(state, po) {
 }
 
 export default function Suppliers({ sub, id }) {
+  if (sub === 'dropshipping') return <Dropshipping tab={id} />;
   if (sub === 'ordenes' && id) return <PurchaseOrder id={id} />;
   if (sub && sub !== 'ordenes' && sub !== 'reponer') return <SupplierDetail id={sub} />;
   const tab = sub || 'proveedores';
   return (
     <div className="page">
-      <PageHead title="Proveedores" subtitle="A quién le compras, qué te falta y qué viene en camino." actions={<><LinkBtn icon={ClipboardList} href="#/proveedores/ordenes/nueva">Crear orden de compra</LinkBtn><LinkBtn variant="primary" icon={Plus} href="#/proveedores/nuevo">Agregar proveedor</LinkBtn></>} />
+      <PageHead title="Proveedores" subtitle="A quién le compras, qué te falta y qué viene en camino." actions={<><LinkBtn icon={Truck} href="#/proveedores/dropshipping">Dropshipping</LinkBtn><LinkBtn icon={ClipboardList} href="#/proveedores/ordenes/nueva">Crear orden de compra</LinkBtn><LinkBtn variant="primary" icon={Plus} href="#/proveedores/nuevo">Agregar proveedor</LinkBtn></>} />
       <SupplierStats />
       <Tabs className="subnav-tabs" value={tab} onChange={t => (location.hash = '#/proveedores' + (t === 'proveedores' ? '' : '/' + t))} tabs={[{ id: 'proveedores', label: 'Proveedores' }, { id: 'reponer', label: 'Por reponer' }, { id: 'ordenes', label: 'Órdenes de compra' }]} />
       {tab === 'proveedores' && <SupplierGrid />}

@@ -7,6 +7,7 @@ export const DEFAULT_STORES = [
   { id: 'popkids', name: 'POP KIDS', color: '#ff3d7f', template: 'popkids' },
   { id: 'nova', name: 'NOVA Gadgets', color: '#0a84ff', template: 'nova' },
   { id: 'print3d', name: 'Nexlora 3D', color: '#ff5a1f', template: 'print3d' },
+  { id: 'market', name: 'Nexlora Market', color: '#0f766e', template: 'market' },
 ];
 const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };

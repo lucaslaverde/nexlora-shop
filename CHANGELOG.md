@@ -48,3 +48,9 @@ Lo guardado antes se lee igual; sin los campos nuevos la tienda cobra exactament
 - Base de datos (PGlite): 600 carritos al azar con la tienda y el servidor dando lo mismo, y 600 más con combinaciones, envío automático y recargo (0 diferencias).
 - Navegador: descuentos en las 4 tiendas (91 revisiones), temas y editor de código (19), escalonados (7), apps de punta a punta en Café Aurora (19), checkout con servidor local (11 de 12; la que falla es la barra de envío gratis, pendiente).
 - Revisión de 78 pantallas en las 4 tiendas (312) y 652 botones en Café Aurora.
+
+## 21 de diciembre de 2026 (rama de trabajo, no publicado)
+- **Dropshipping** (Proveedores → Dropshipping): proveedores de Colombia comparados (Dropi recomendado), regla de margen con precios terminados en 900, catálogo de ejemplo para traer productos en borrador, mis productos de proveedor, pedidos al proveedor (copiar, WhatsApp, vista previa de API, «Ya se lo pedí») y conexiones sin guardar llaves en el navegador. El pedido automático está apagado y bloqueado.
+- **Nexlora Market**: quinta tienda de prueba, multicategoría, con 28 productos de proveedor y pedidos de ejemplo.
+- **Tema Bazar** (Tienda multicategoría) en la biblioteca de temas.
+- Nexlora 3D, POP KIDS y NOVA sin cambios.

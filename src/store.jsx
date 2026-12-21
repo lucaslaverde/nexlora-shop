@@ -6,6 +6,7 @@ import { currentStore, storageKey } from './stores/registry.js';
 import { popkidsState, POPKIDS_VERSION } from './stores/popkids.js';
 import { novaState } from './stores/nova.js';
 import { print3dState } from './stores/print3d.js';
+import { marketState } from './stores/market.js';
 import { SAMPLE_POSTS } from './blog.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
@@ -29,6 +30,7 @@ function templateState0(template, name) {
   if (template === 'popkids') return popkidsState(base);
   if (template === 'nova') return novaState(base);
   if (template === 'print3d') return print3dState(base);
+  if (template === 'market') return marketState(base);
   if (template === 'vacia') {
     for (const k of ['products', 'orders', 'customers', 'events', 'conversations', 'deals', 'tasks', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) base[k] = [];
     base.discounts = []; base.suppliers = []; base.purchaseOrders = []; base.games = base.games.map(g => ({ ...g, active: false }));
