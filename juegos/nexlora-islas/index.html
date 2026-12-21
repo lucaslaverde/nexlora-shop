@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0b3a53">
+<meta name="description" content="Nexlora Islas: une todas las islas con puentes. Un puzzle de lógica tranquilo con 60 niveles y un reto nuevo cada día.">
+<title>Nexlora Islas · Puentes del archipiélago</title>
+<link rel="icon" href="assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/juego.css">
+</head>
+<body data-world="coral">
+<div class="sea" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- Inicio -->
+<section id="s-home" class="screen home">
+  <div class="logo">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="30" cy="70" r="20" class="lg-i"/><circle cx="90" cy="70" r="20" class="lg-i"/><circle cx="60" cy="28" r="16" class="lg-i"/><path d="M50 66h20M50 74h20M38 52l12-14M82 52l-12-14" class="lg-b"/></svg>
+    <h1>Nexlora <b>Islas</b></h1>
+    <p data-t="tagline"></p>
+  </div>
+  <div class="menu">
+    <button class="btn big primary" id="b-play" data-t="play"></button>
+    <button class="btn big" id="b-daily"><span data-t="daily"></span><small id="daily-sub"></small></button>
+    <div class="row"><button class="btn" id="b-howto" data-t="howto"></button><button class="btn" id="b-settings" data-t="settings"></button></div>
+  </div>
+  <p class="foot" id="home-foot"></p>
+</section>
+
+<!-- Mapa de archipiélagos -->
+<section id="s-map" class="screen" hidden>
+  <header class="bar"><button class="icon" data-back="home" aria-label="Volver">‹</button><h2 data-t="worlds"></h2><span class="pill" id="stars-total"></span></header>
+  <div class="worlds" id="worlds"></div>
+</section>
+
+<!-- Niveles de un archipiélago -->
+<section id="s-world" class="screen" hidden>
+  <header class="bar"><button class="icon" data-back="map" aria-label="Volver">‹</button><h2 id="world-title"></h2><span class="pill" id="world-stars"></span></header>
+  <div class="route" id="route"><svg viewBox="0 0 100 100" preserveAspectRatio="none" id="route-path"></svg></div>
+</section>
+
+<!-- Juego -->
+<section id="s-game" class="screen game" hidden>
+  <header class="bar">
+    <button class="icon" id="g-back" aria-label="Volver">‹</button>
+    <div class="ttl"><h2 id="g-title"></h2><small id="g-sub"></small></div>
+    <span class="pill" id="g-time">0:00</span>
+  </header>
+  <div class="board-wrap"><svg id="board" role="application" aria-label="Tablero"></svg><div class="coach" id="coach" hidden></div></div>
+  <footer class="tools">
+    <button class="tool" id="t-undo"><span>↶</span><small data-t="undo"></small></button>
+    <button class="tool" id="t-reset"><span>⟲</span><small data-t="reset"></small></button>
+    <button class="tool" id="t-hint"><span>💡</span><small><b id="hint-n"></b> <i data-t="hint"></i></small></button>
+  </footer>
+</section>
+
+<!-- Ventanas -->
+<div class="modal" id="m-win" hidden><div class="card win">
+  <div class="stars" id="win-stars"></div><h3 data-t="win"></h3><p id="win-msg"></p>
+  <div class="row"><button class="btn" id="w-map" data-t="toMap"></button><button class="btn primary" id="w-next" data-t="next"></button></div>
+</div></div>
+
+<div class="modal" id="m-howto" hidden><div class="card">
+  <h3 data-t="howto"></h3>
+  <ol class="rules"><li data-t="r1"></li><li data-t="r2"></li><li data-t="r3"></li><li data-t="r4"></li></ol>
+  <p class="muted" data-t="r5"></p>
+  <button class="btn primary" data-close data-t="ok"></button>
+</div></div>
+
+<div class="modal" id="m-settings" hidden><div class="card">
+  <h3 data-t="settings"></h3>
+  <label class="sw"><span data-t="sound"></span><input type="checkbox" id="o-sound"></label>
+  <label class="sw"><span data-t="vibe"></span><input type="checkbox" id="o-vibe"></label>
+  <label class="sw"><span data-t="motion"></span><input type="checkbox" id="o-motion"></label>
+  <label class="sw"><span data-t="lang"></span><select id="o-lang"><option value="es">Español</option><option value="en">English</option></select></label>
+  <details class="legal"><summary data-t="privacyT"></summary><p data-t="privacy"></p></details>
+  <details class="legal"><summary data-t="creditsT"></summary><p data-t="credits"></p></details>
+  <div class="row"><button class="btn danger" id="o-wipe" data-t="wipe"></button><button class="btn primary" data-close data-t="ok"></button></div>
+</div></div>
+
+<div class="modal" id="m-full" hidden><div class="card">
+  <h3 data-t="fullT"></h3><p id="full-msg"></p>
+  <div class="row"><button class="btn" data-close data-t="later"></button><a class="btn primary" id="full-buy" target="_blank" rel="noopener noreferrer" data-t="buy"></a></div>
+</div></div>
+
+<div class="modal" id="m-confirm" hidden><div class="card">
+  <p id="c-msg"></p>
+  <div class="row"><button class="btn" data-close data-t="cancel"></button><button class="btn danger" id="c-ok" data-t="yes"></button></div>
+</div></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/gen.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/juego.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{ "name": "nexlora-islas", "private": true, "type": "commonjs", "scripts": { "niveles": "node tools/generar-niveles.js", "test": "node tools/probar.js" } }
