@@ -1676,7 +1676,8 @@ grant select, insert, update, delete on public.chat_quick to authenticated;
 create table if not exists public.nexo_push (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  endpoint text not null unique check (endpoint ~ '^https://' and length(endpoint) <= 800),
+  endpoint text not null unique check (length(endpoint) <= 800
+    and endpoint ~ '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)/'),
   p256dh text not null check (length(p256dh) <= 200),
   auth text not null check (length(auth) <= 100),
   created_at timestamptz not null default now()
@@ -1698,7 +1699,9 @@ create or replace function public.nexo_wake() returns trigger
 language plpgsql volatile security definer set search_path = public as $$
 declare k text; base text;
 begin
-  if new.dir <> 'in' then return new; end if;
+  if new.dir = 'note' then return new; end if;
+  -- Respuestas de la tienda: solo si el cliente tiene cuenta (para avisarle a su celular).
+  if new.dir <> 'in' and not exists (select 1 from public.chat_threads where id = new.thread_id and customer_id is not null) then return new; end if;
   select secret into k from public.nexo_internal where id = 1;
   base := current_setting('app.nexo_url', true);
   if coalesce(base, '') = '' then base := (select value from public.nexo_settings where key = 'functions_url'); end if;
@@ -2048,7 +2051,8 @@ begin
   select data into pub from public.shop_public where shop_id = s.id;
   return jsonb_build_object(
     'message', jsonb_build_object('id', m.id, 'dir', m.dir, 'body', m.body, 'meta', m.meta),
-    'thread', jsonb_build_object('id', t.id, 'channel', t.channel, 'address', t.address, 'name', t.name, 'assignee', t.assignee, 'customer', t.customer_id is not null, 'last_in_at', t.last_in_at),
+    'thread', jsonb_build_object('id', t.id, 'channel', t.channel, 'address', t.address, 'name', t.name, 'assignee', t.assignee, 'last_in_at', t.last_in_at),
+    'customer_id', t.customer_id,
     'shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name),
     'staff', (select coalesce(jsonb_agg(u), '[]') from (select s.owner_id u union select user_id from public.shop_members where shop_id = s.id) x),
     'human_recent', exists (select 1 from public.chat_messages where thread_id = t.id and dir = 'out' and not coalesce((meta->>'auto')::boolean, false) and created_at > now() - interval '30 minutes'),
@@ -2085,6 +2089,12 @@ begin
   return to_jsonb(r);
 end $$;
 
+-- La IA pidió un asesor: el chat queda «pendiente» y con la etiqueta «asesor».
+create or replace function public.nexo_srv_handoff(p_thread uuid) returns boolean
+language sql volatile security definer set search_path = public as $$
+  update public.chat_threads set status = 'pendiente', tags = case when 'asesor' = any(tags) or cardinality(tags) >= 12 then tags else tags || '{asesor}'::text[] end
+  where id = p_thread returning true $$;
+
 create or replace function public.nexo_srv_in_media(p_thread uuid, p_body text, p_media jsonb, p_user uuid) returns bigint
 language plpgsql volatile security definer set search_path = public as $$
 declare t public.chat_threads; mid bigint;
@@ -2097,11 +2107,11 @@ end $$;
 
 revoke execute on function public.nexo_srv_role(uuid, uuid), public.nexo_srv_internal_ok(text), public.nexo_srv_upload_thread(text, uuid, text, uuid), public.nexo_srv_event(bigint),
   public.nexo_srv_subs(uuid[]), public.nexo_srv_unsub(bigint), public.nexo_srv_set_media(bigint, jsonb), public.nexo_srv_out(uuid, uuid, text, text, text, text, jsonb, uuid, bigint),
-  public.nexo_srv_in_media(uuid, text, jsonb, uuid) from public, anon, authenticated;
+  public.nexo_srv_in_media(uuid, text, jsonb, uuid), public.nexo_srv_handoff(uuid) from public, anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'grant execute on function public.nexo_srv_role(uuid, uuid), public.nexo_srv_internal_ok(text), public.nexo_srv_upload_thread(text, uuid, text, uuid), public.nexo_srv_event(bigint),
       public.nexo_srv_subs(uuid[]), public.nexo_srv_unsub(bigint), public.nexo_srv_set_media(bigint, jsonb), public.nexo_srv_out(uuid, uuid, text, text, text, text, jsonb, uuid, bigint),
-      public.nexo_srv_in_media(uuid, text, jsonb, uuid) to service_role';
+      public.nexo_srv_in_media(uuid, text, jsonb, uuid), public.nexo_srv_handoff(uuid) to service_role';
   end if;
 end $$;

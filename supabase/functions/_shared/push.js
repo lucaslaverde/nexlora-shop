@@ -39,10 +39,20 @@ export async function vapidHeader(endpoint, vapid, ttlSec = 12 * 3600) {
   return `vapid t=${head}.${body}.${b64u(sig)}, k=${vapid.publicKey}`;
 }
 
+// Solo servicios push oficiales (Chrome/Android, Firefox, Safari/iPhone, Edge/Windows): nunca otra dirección.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
+export function validEndpoint(e) {
+  try {
+    const u = new URL(e); const h = u.hostname.toLowerCase().replace(/\.$/, '');
+    return u.protocol === 'https:' && !u.username && !u.password && !u.port && PUSH_HOSTS.some(r => r.test(h));
+  } catch { return false; }
+}
+
 // Envía un aviso. Devuelve el código HTTP (404/410 = la suscripción ya no existe).
 export async function sendPush(sub, payload, vapid, fetchImpl = fetch) {
+  if (!validEndpoint(sub.endpoint)) return 410;
   const body = await encrypt(sub, payload);
-  const r = await fetchImpl(sub.endpoint, { method: 'POST', body, headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapidHeader(sub.endpoint, vapid) } });
+  const r = await fetchImpl(sub.endpoint, { method: 'POST', redirect: 'manual', body, headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapidHeader(sub.endpoint, vapid) } });
   return r.status;
 }
 
