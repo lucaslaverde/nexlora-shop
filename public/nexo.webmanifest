@@ -1,0 +1,14 @@
+{
+  "name": "Nexo · Mensajería de Nexlora",
+  "short_name": "Nexo",
+  "start_url": "./nexo.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1430",
+  "theme_color": "#0f1430",
+  "icons": [
+    { "src": "brand/nexo-icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "brand/nexlora-shop-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "brand/nexlora-shop-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

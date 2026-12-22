@@ -29,13 +29,14 @@ do $$ declare r record; begin
     update public.shops set code = public.nx_new_code() where id = r.id;
   end loop;
 end $$;
-alter table public.shops alter column code set default public.nx_new_code();
+-- Sin valor por defecto: create_shop corre con permisos del cliente y no puede llamar nx_new_code; lo pone el disparador.
+alter table public.shops alter column code drop default;
 alter table public.shops alter column code set not null;
 create unique index if not exists shops_code on public.shops (code);
 alter table public.shops drop constraint if exists shops_code_check;
 alter table public.shops add constraint shops_code_check check (code ~ '^[A-HJ-NP-Z2-9]{6}$');
 -- El código lo pone el servidor y no cambia (nadie puede copiar el de otra tienda).
-create or replace function public.nx_code_lock() returns trigger language plpgsql as $$
+create or replace function public.nx_code_lock() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then new.code := public.nx_new_code();
   elsif new.code is distinct from old.code then raise exception 'El código de la tienda no se puede cambiar'; end if;

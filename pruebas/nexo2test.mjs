@@ -38,6 +38,10 @@ ok(/no se puede cambiar/.test(await as(DUE, () => err(() => q(`update public.sho
 await q(`insert into public.shops (owner_id, slug, name) values ('${DUE2}', $1, 'Impostora')`, [shop.code.toLowerCase()]).catch(() => {});
 ok((await one('anon', `select public.nexo_shop_by_code($1) r`, [shop.code])).r.name === 'Nexlora 3D', 'si otra tienda usa el código como dirección, gana el código real');
 
+const nueva = await as(OTRO, () => err(() => q(`select public.create_shop('nueva-tienda', 'Nueva', '{}'::jsonb, '{}'::jsonb, '[]'::jsonb)`)));
+ok(nueva === null, 'un cliente puede crear su tienda con create_shop (recibe código)' + (nueva ? ': ' + nueva : ''));
+ok(/^[A-HJ-NP-Z2-9]{6}$/.test((await q(`select code from public.shops where slug = 'nueva-tienda'`)).rows[0]?.code || ''), 'la tienda creada desde el panel tiene código');
+
 // Equipo
 const tok = (await one(DUE, `select public.nexo_invite_create($1, 'agente', 'Ana') r`, [shop.id])).r;
 ok(tok.length === 64, 'el dueño crea una invitación');

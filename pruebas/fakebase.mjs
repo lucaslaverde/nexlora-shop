@@ -24,13 +24,16 @@ const userObj = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', e
 
 let queue = Promise.resolve();
 const serial = fn => (queue = queue.then(fn, fn));
+const sq = (q, a) => serial(() => db.query(q, a));
 async function asRole(sub, fn) {
   return serial(async () => {
     await db.exec(`begin; select set_config('request.jwt.claim.sub', '${sub || ''}', true); set local role ${sub ? 'authenticated' : 'anon'};`);
     try { const r = await fn(); await db.exec('commit'); return r; } catch (e) { await db.exec('rollback'); throw e; }
   });
 }
-const PK = { shops: ['id'], shop_admin: ['shop_id'], shop_public: ['shop_id'], inventory: ['shop_id', 'product_id', 'variant_id'], codes: ['shop_id', 'code'], records: ['shop_id', 'kind', 'id'] };
+const PK = { shops: ['id'], shop_admin: ['shop_id'], shop_public: ['shop_id'], inventory: ['shop_id', 'product_id', 'variant_id'], codes: ['shop_id', 'code'], records: ['shop_id', 'kind', 'id'],
+  chat_threads: ['id'], chat_messages: ['id'], chat_tasks: ['id'], chat_quick: ['id'], nexo_profiles: ['user_id'], nexo_push: ['id'], shop_members: ['shop_id', 'user_id'] };
+const JSONB = new Set(['contact', 'meta']);
 const JSONCOLS = new Set(['data']);
 const col = c => { const m = c.match(/^(\w+)->>(\w+)$/); return m ? `${m[1]}->>'${m[2]}'` : `"${c.replace(/"/g, '')}"`; };
 function where(params, args) {
@@ -39,6 +42,7 @@ function where(params, args) {
     if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
     const [op, ...rest] = v.split('.'); const val = rest.join('.');
     if (op === 'eq') { args.push(val); conds.push(`${col(k)} = $${args.length}`); }
+    else if (['lt', 'gt', 'lte', 'gte', 'neq'].includes(op)) { args.push(val); conds.push(`${col(k)} ${{ lt: '<', gt: '>', lte: '<=', gte: '>=', neq: '<>' }[op]} $${args.length}`); }
     else if (op === 'in') { const list = val.replace(/^\(|\)$/g, '').split(',').map(x => x.replace(/^"|"$/g, '')); args.push(list); conds.push(`${col(k)}::text = any($${args.length})`); }
     else throw new Error('filtro no soportado ' + k + '=' + v);
   }
@@ -58,7 +62,7 @@ async function rest(method, table, params, body, sub, headers) {
       return (await db.query(q, args)).rows;
     }
     if (method === 'PATCH') {
-      const sets = Object.keys(body).map(k => { args.push(JSONCOLS.has(k) ? JSON.stringify(body[k]) : body[k]); return `"${k}" = $${args.length}`; });
+      const sets = Object.keys(body).map(k => { args.push(JSONCOLS.has(k) || JSONB.has(k) || (body[k] !== null && typeof body[k] === 'object' && !Array.isArray(body[k])) ? JSON.stringify(body[k]) : body[k]); return `"${k}" = $${args.length}`; });
       return (await db.query(`update public.${table} set ${sets.join(', ')}` + where(params, args) + returning, args)).rows;
     }
     if (method === 'DELETE') return (await db.query(`delete from public.${table}` + where(params, args) + returning, args)).rows;
@@ -66,7 +70,7 @@ async function rest(method, table, params, body, sub, headers) {
       const rows = Array.isArray(body) ? body : [body]; const out = [];
       for (const r of rows) {
         const a = []; const cols = Object.keys(r);
-        const vals = cols.map(k => { a.push(JSONCOLS.has(k) ? JSON.stringify(r[k]) : r[k]); return `$${a.length}`; });
+        const vals = cols.map(k => { a.push(JSONCOLS.has(k) || JSONB.has(k) || (r[k] !== null && typeof r[k] === 'object' && !Array.isArray(r[k])) ? JSON.stringify(r[k]) : r[k]); return `$${a.length}`; });
         let q = `insert into public.${table} (${cols.map(c => `"${c}"`).join(', ')}) values (${vals.join(', ')})`;
         if (/merge-duplicates/.test(prefer)) q += ` on conflict (${PK[table].join(', ')}) do update set ${cols.map(c => `"${c}" = excluded."${c}"`).join(', ')}`;
         out.push(...(await db.query(q + returning, a)).rows);
@@ -77,7 +81,7 @@ async function rest(method, table, params, body, sub, headers) {
 }
 
 async function rpcCall(fn, body, sub) {
-  const { rows: defs } = await db.query(`select p.proargnames from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn]);
+  const { rows: defs } = await sq(`select p.proargnames from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn]);
   if (!defs.length) throw Object.assign(new Error(`Could not find the function public.${fn} in the schema cache`), { status: 404 });
   const names = defs[0].proargnames || [];
   const args = names.map(n => { const v = body[n]; return v !== null && typeof v === 'object' ? JSON.stringify(v) : v ?? null; });
@@ -97,19 +101,39 @@ createServer(async (req, res) => {
   try {
     // ---- auth ----
     if (url.pathname === '/auth/v1/signup') {
-      const { rows } = await db.query('select * from auth.users where email = $1', [body.email]);
+      const { rows } = await sq('select * from auth.users where email = $1', [body.email]);
       if (rows.length) return send(res, 422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' });
-      const u = { id: randomUUID(), email: body.email }; await db.query('insert into auth.users values ($1,$2,$3)', [u.id, u.email, body.password]);
+      const u = { id: randomUUID(), email: body.email }; await sq('insert into auth.users values ($1,$2,$3)', [u.id, u.email, body.password]);
       return send(res, 200, session(u));
     }
     if (url.pathname === '/auth/v1/token') {
-      if (url.searchParams.get('grant_type') === 'refresh_token') { const id = String(body.refresh_token).slice(2); const { rows } = await db.query('select * from auth.users where id::text = $1', [id]); return rows[0] ? send(res, 200, session(rows[0])) : send(res, 400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token' }); }
-      const { rows } = await db.query('select * from auth.users where email = $1 and password = $2', [body.email, body.password]);
+      if (url.searchParams.get('grant_type') === 'refresh_token') { const id = String(body.refresh_token).slice(2); const { rows } = await sq('select * from auth.users where id::text = $1', [id]); return rows[0] ? send(res, 200, session(rows[0])) : send(res, 400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token' }); }
+      const { rows } = await sq('select * from auth.users where email = $1 and password = $2', [body.email, body.password]);
       if (!rows[0]) return send(res, 400, { error: 'invalid_grant', error_code: 'invalid_credentials', error_description: 'Invalid login credentials', msg: 'Invalid login credentials' });
       return send(res, 200, session(rows[0]));
     }
-    if (url.pathname === '/auth/v1/user') { const { rows } = await db.query('select * from auth.users where id::text = $1', [sub || '']); return rows[0] ? send(res, 200, userObj(rows[0])) : send(res, 401, { msg: 'invalid' }); }
+    if (url.pathname === '/auth/v1/user') { const { rows } = await sq('select * from auth.users where id::text = $1', [sub || '']); return rows[0] ? send(res, 200, userObj(rows[0])) : send(res, 401, { msg: 'invalid' }); }
     if (url.pathname === '/auth/v1/logout') return send(res, 204);
+    // Enlace de un solo uso (QR de Nexo): token_hash = 'tok-<id del usuario>'
+    if (url.pathname === '/auth/v1/verify') {
+      const id = String(body.token_hash || '').replace(/^tok-/, ''); const { rows } = await sq('select * from auth.users where id::text = $1', [id]);
+      return rows[0] ? send(res, 200, session(rows[0])) : send(res, 403, { msg: 'Token has expired or is invalid' });
+    }
+    // Función «nexo» mínima: enviar (chat web) y aprobar QR. La lógica real se prueba en nexoedge2.mjs.
+    if (url.pathname === '/functions/v1/nexo') {
+      if (req.method === 'GET') return send(res, 200, { ok: true, push: null });
+      if (!sub) return send(res, 401, { ok: false, error: 'Inicia sesión.' });
+      if (body.action === 'qr-approve') { const r = await serial(() => db.query(`select public.nexo_qr_set($1, $2, $3) r`, [body.id, sub, 'tok-' + sub])); return r.rows[0].r ? send(res, 200, { ok: true }) : send(res, 410, { ok: false, error: 'El código venció.' }); }
+      if (body.action === 'send') {
+        const slug = url.searchParams.get('tienda');
+        const r = await serial(() => db.query(`select s.id, public.nexo_srv_role(s.id, $2) role from public.shops s where slug = $1`, [slug, sub]));
+        if (!r.rows[0]?.role) return send(res, 403, { ok: false, error: 'Sin permiso sobre esta tienda.' });
+        const m = await serial(() => db.query(`select public.nexo_srv_out($1, $2, 'out', $3, '', 'ok', $4, $5, $6) r`, [r.rows[0].id, body.thread, body.text, JSON.stringify({ by: body.by || 'Yo' }), sub, body.replyTo || null]));
+        return send(res, 200, { ok: true, message: m.rows[0].r, thread: body.thread });
+      }
+      if (body.action === 'ping') return send(res, 200, { ok: true });
+      return send(res, 400, { ok: false, error: 'acción' });
+    }
     // ---- rpc ----
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
     if (m) { stats.rpc[m[1]] = (stats.rpc[m[1]] || 0) + 1; return send(res, 200, await rpcCall(m[1], body, sub)); }

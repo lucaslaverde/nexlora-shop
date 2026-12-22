@@ -9,4 +9,6 @@ const root = fileURLToPath(new URL('.', import.meta.url))
   .replace(/^([a-z]):/, (m, d) => d.toUpperCase() + ':')
   .replace(/\/$/, '');
 
-export default defineConfig({ root, plugins: [react()], base: './' });
+// Dos páginas: la tienda/panel (index.html) y Nexo Web (nexo.html).
+export default defineConfig({ root, plugins: [react()], base: './',
+  build: { rollupOptions: { input: { main: root + '/index.html', nexo: root + '/nexo.html' } } } });
