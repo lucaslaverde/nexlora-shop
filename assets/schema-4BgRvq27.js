@@ -2158,7 +2158,7 @@ do $$ begin\r
 end $$;\r
 \r
 -- La base avisa a la Edge Function (avisos push e IA). Cambia el proyecto si usas otro.\r
--- La URL de las funciones NO va aquí: cada instalación pone la suya (en Nexlora ya está guardada).
--- Mientras falte, nexo_wake no llama a nadie. Para activarlo:
+-- La URL de las funciones NO va aquí: cada instalación pone la suya (en Nexlora ya está guardada).\r
+-- Mientras falte, nexo_wake no llama a nadie. Para activarlo:\r
 --   insert into public.nexo_settings (key, value) values ('functions_url', 'https://<proyecto>.supabase.co/functions/v1');\r
 `;export{e as default};
