@@ -164,7 +164,7 @@ export default function ChatWidget() {
         {!msgs.length && <div className="ch-quick">{(A.quick || ['¿Qué me recomiendas?', '¿Cuánto vale el envío?', '¿Tienen promociones?']).map(q => <button key={q} onClick={() => setText(q)}>{q}</button>)}</div>}
         {wa && <a className={'ch-wa' + (msgs.length ? ' strong' : '')} href={waHref} target="_blank" rel="noopener noreferrer" onClick={toWa}>
           <WaIcon />{msgs.length ? 'Seguir esta conversación por WhatsApp' : '¿Prefieres WhatsApp? Escríbenos'}</a>}
-        {live && session && <a className="ch-nexo" href={nexoClaimUrl(session)} target="_blank" rel="noopener">Seguir este chat en <b>Nexo</b> (desde cualquier aparato)</a>}
+        {live && session && nexoClaimUrl(session) && <a className="ch-nexo" href={nexoClaimUrl(session)} target="_blank" rel="noopener">Seguir este chat en <b>Nexo</b> (desde cualquier aparato)</a>}
         <form onSubmit={submit}>
           {live && upload && <><button type="button" className="ch-attach" onClick={() => fileRef.current?.click()} aria-label="Enviar foto o archivo">📎</button>
             <input ref={fileRef} type="file" hidden accept="image/*,application/pdf,audio/*,video/mp4" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(f); }} /></>}

@@ -1,5 +1,5 @@
 // Nexo · conexión con el servidor. Público (chat web de la tienda) y dueño (bandeja en vivo).
-import { getConfig, publicSlug, rpc, sb } from '../server/client.js';
+import { getConfig, publicSlug, rpc, sb, configFromUrl } from '../server/client.js';
 import { mineKey } from '../storefront/tools.js';
 
 export const NEXO = { name: 'Nexo', tagline: 'Atención al cliente de Nexlora' };
@@ -28,7 +28,7 @@ export async function chatUpload(s, file, caption = '') {
   return out;
 }
 // Seguir este chat en Nexo Web (con cuenta, desde cualquier aparato).
-export const nexoClaimUrl = s => `./nexo.html#/reclamar?s=${encodeURIComponent(publicSlug())}&h=${s.thread}&t=${encodeURIComponent(s.token)}`;
+export const nexoClaimUrl = s => (configFromUrl() || !/^[0-9a-f-]{36}$/.test(s?.thread || '') ? '' : `./nexo.html#/reclamar?s=${encodeURIComponent(publicSlug())}&h=${encodeURIComponent(s.thread)}&t=${encodeURIComponent(s.token)}`);
 
 // ---------- Dueño ----------
 export async function pullMessages(shopId, after = 0) {

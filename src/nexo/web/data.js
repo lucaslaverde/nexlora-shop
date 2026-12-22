@@ -116,7 +116,7 @@ export const meRead = thread => call('nexo_me_read', { p_thread: thread });
 export function localChat(thread, token) {
   try {
     for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i); if (!k?.startsWith('nx-nexo-chat|')) continue;
+      const k = localStorage.key(i); if (!k?.startsWith('nx-nexo-chat|' + (getConfig()?.url || '') + '|')) continue; // del mismo servidor
       const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && v.thread === thread && v.token === token) return v;
     }
   } catch { /* */ }

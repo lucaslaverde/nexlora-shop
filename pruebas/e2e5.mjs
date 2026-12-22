@@ -61,7 +61,8 @@ await shopper.evaluate(() => [...document.querySelectorAll('.nx-opt.app')][0]?.c
 await shopper.type('.ch-panel form input:not([type=file])', 'Hola, ¿envían a Medellín?'); await shopper.keyboard.press('Enter'); await sleep(2500);
 const chats = await sql(`select t.id, (select count(*)::int from chat_messages m where m.thread_id = t.id and m.dir = 'in') n from chat_threads t where t.channel = 'web'`);
 ok(chats.length === 1 && chats[0].n === 1, 'el mensaje del chat de la tienda llega a la base: ' + JSON.stringify(chats));
-ok(!!await shopper.$('.ch-attach') && /nexo\.html#\/reclamar\?s=cafe-aurora&h=[0-9a-f-]{36}&t=/.test(await shopper.$eval('.ch-nexo', a => a.getAttribute('href')).catch(() => '')), 'el chat ofrece enviar fotos y «Seguir en Nexo»');
+ok(!!await shopper.$('.ch-attach'), 'el chat ofrece enviar fotos');
+ok(!await shopper.$('.ch-nexo'), 'con el servidor en el enlace no ofrece «Seguir en Nexo» (Nexo Web usa solo el servidor publicado)');
 await shopper.screenshot({ path: OUT + 'f5-chat-tienda.png' });
 await shopper.click('.ch-panel header button'); await sleep(200);
 await shopper.goto(link.replace('#/tienda', '#/configuracion')); await sleep(800);

@@ -13,8 +13,15 @@ const isNexoApp = () => { try { return !!document.querySelector('meta[name="nx-a
 function urlServer() {
   const srv = params.get('srv') || ''; const k = params.get('k');
   if (!srv || !k || !publicSlug() || isNexoApp()) return null;
-  if (/^[a-z0-9]{20}$/.test(srv)) return `https://${srv}.supabase.co`;
-  if (/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(srv) || /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(srv)) return srv;
+  const url = /^[a-z0-9]{20}$/.test(srv) ? `https://${srv}.supabase.co` : srv;
+  // Solo servidores de confianza: el publicado en nx-config.js o el que el dueño guardó en este navegador.
+  // Cualquier otro podría servir una tienda con código que corre en este mismo sitio.
+  const trusted = [];
+  try { if (window.NX_SERVER?.url) trusted.push(window.NX_SERVER.url); } catch { /* */ }
+  try { const c = JSON.parse(localStorage.getItem('nx-server') || 'null'); if (c?.url) trusted.push(c.url); } catch { /* */ }
+  if (trusted.includes(url)) return url;
+  // Pruebas locales: localhost solo cuando el sitio también corre en localhost.
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(url)) return url;
   return null;
 }
 export const configFromUrl = () => !!urlServer();
