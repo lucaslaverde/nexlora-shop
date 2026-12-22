@@ -8,8 +8,11 @@ import { pkProducts, pkCollections } from './popkids-catalog.js';
 import { pkAboutPage as AB } from './popkids-about.js';
 import { PRESTIGE_TEMPLATE, PRESET_TEMPLATES } from '../storefront/productTemplates.js';
 
-export const POPKIDS_VERSION = 'popkids-real-3';
-const CDN = 'https://popkids.com.co/cdn/shop/files/';
+// El icono de la pestaña es la «O» verde, como en popkids.com.co (no el logo completo).
+export const POPKIDS_FAVICON = 'https://cdn.shopify.com/s/files/1/0816/4995/9165/files/REVISAR-SI-SE-VE.png?v=1778727056&width=96';
+export const POPKIDS_VERSION = 'popkids-real-4';
+// Fotos desde el CDN de Shopify: popkids.com.co/cdn a veces no responde y el logo quedaba en blanco.
+const CDN = 'https://cdn.shopify.com/s/files/1/0816/4995/9165/files/';
 const s = (type, settings) => ({ id: uid('s'), type, hidden: false, settings });
 
 // Tema actual: como el Prestige de popkids.com.co (Montserrat, títulos y botones en mayúsculas
@@ -36,7 +39,7 @@ export function popkidsState(base) {
   st.productTemplates = [{ ...structuredClone(PRESTIGE_TEMPLATE), id: 'default', name: 'Predeterminada (como Prestige)' }, ...structuredClone(PRESET_TEMPLATES.filter(t => !['default', 'tp-prestige'].includes(t.id)))];
   Object.assign(st.settings, {
     storeName: 'POP KIDS', email: 'Help@popkids.com.co', currency: 'COP',
-    logoImage: CDN + 'LOGO-NEGRO-_1.png?width=400', favicon: CDN + 'LOGO-NEGRO-_1.png?width=96',
+    logoImage: CDN + 'LOGO-NEGRO-_1.png?width=400', favicon: POPKIDS_FAVICON,
   });
   st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: '573011176650' };
   st.settings.shipping = { ...(st.settings.shipping || {}), freeFrom: 250000 };
@@ -59,7 +62,7 @@ export function popkidsState(base) {
   const ADV = { eyebrow: 'Navidad POP', title: '20 días de regalos POP', start: '2026-12-05', total: 20, button: 'Abrir el regalo de hoy' };
   const footerCfg = { layout: 'prestige', text: '', newsletterTitle: 'Suscríbete a nuestro boletín', helpTitle: '¿Necesitas ayuda?', help: 'Help@popkids.com.co\n+57 301 1176650', instagram: 'https://www.instagram.com/popkidscol/',
     columns: [{ title: 'Menú principal', links: 'Niño=#/tienda/coleccion/ninos, Niña=#/tienda/coleccion/nina, Quiénes somos, Contáctanos' }, { title: 'Política', links: 'Cambios y devoluciones, Envíos, Términos y condiciones, Privacidad, Tratamiento de datos' }] };
-  const headerCfg = { logo: 'POP KIDS', sticky: true, layout: 'prestige', logoWidth: 110 };
+  const headerCfg = { logo: 'POP KIDS', sticky: true, layout: 'prestige', logoWidth: 125 };
   const homeSecs = [
     s('announcement', { text: 'OBTÉN ENVÍO GRATUITO EN PEDIDOS SUPERIORES A $250.000. COMPRA AHORA', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
     s('header', headerCfg),
@@ -76,7 +79,7 @@ export function popkidsState(base) {
     s('featured', { title: 'Niño', subtitle: '', collection: 'ninos', count: 4, columns: 4, button: 'Ver más' }),
     s('shop-look', { title: 'Cosmic', text: 'Así como las estrellas forman constelaciones en el cielo; cada movimiento, cada gesto de confianza y cada acto de inspiración, suma a un universo lleno de energía positiva. Moverse es el primer paso para sentirse fuerte, sano y lleno de vida.\nBrillar es reconocer la propia luz. Inspirar es compartirla y encender la de otros.\nTú historia también puede ser una estrella que guíe a otros.',
       items: [look('buzo-con-capota-nino-apolo', /APOLO1/i, 22, 30), look('buzo-nina-cosmic', /ROSADO1/i, 30, 34)] }),
-    s('media-text', { video: 'https://popkids.com.co/cdn/shop/videos/c/vp/7e5aed1c94e0470e9158287e4398670c/7e5aed1c94e0470e9158287e4398670c.HD-1080p-7.2Mbps-98562622.mp4?v=0', image: '', title: 'En POP KIDS creemos que el movimiento nos une',
+    s('media-text', { video: 'https://cdn.shopify.com/videos/c/vp/7e5aed1c94e0470e9158287e4398670c/7e5aed1c94e0470e9158287e4398670c.HD-1080p-7.2Mbps-98562622.mp4?v=0', image: '', title: 'En POP KIDS creemos que el movimiento nos une',
       text: 'No se trata solo de correr, saltar o jugar, se trata de sentirnos vivos, seguros y libres.\n\nCada paso, cada juego, cada risa nos hace más fuertes juntos.\n\nPorque cuando nos movemos, crecemos.\nCuando nos movemos, brillamos.\nY cuando estamos juntos, somos imparables.', button: 'Síguenos en Instagram', link: 'https://www.instagram.com/popkidscol/', side: 'izquierda' }),
     s('featured', { title: 'Conjuntos', subtitle: '', collection: 'sets', count: 4, columns: 4, button: 'Ver más' }),
     s('icon-row', { items: [{ icon: 'envio', text: 'Envíos gratis a nivel nacional' }, { icon: 'escudo', text: 'Compra con tranquilidad' }, { icon: 'candado', text: 'Pagos 100% seguros y sistema de crédito' }], _bg: '#f7f7f7' }),

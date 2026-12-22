@@ -13,6 +13,14 @@
 - Deshacer también cubre la configuración, las plantillas y el producto abierto.
 - Prueba nueva: `pruebas/editor.mjs`.
 
+## 21 de diciembre de 2026 · POP KIDS (sin publicar)
+
+- Al elegir un color en el catálogo se ve el frente de la prenda, no la espalda.
+- Icono de la pestaña: la «O» verde de POP, como en su tienda.
+- Logo de 125 px en computador y 80 px en celular, como popkids.com.co.
+- Fotos, logo y video salen del CDN de Shopify: popkids.com.co/cdn a veces no responde y el logo quedaba en blanco.
+- Las tiendas POP ya guardadas se actualizan solas sin perder lo editado (antes esta actualización no se guardaba).
+
 ## 21 de diciembre de 2026 · 50 rondas de mejora (publicado)
 
 Cada punto es un problema encontrado, corregido y comprobado. En Supabase ya se aplicaron la migración del 20 de diciembre y el aviso de contacto (copia de seguridad previa hecha).

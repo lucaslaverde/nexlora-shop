@@ -80,18 +80,26 @@ function phase3Data() {
 
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    let raw = localStorage.getItem(KEY);
     // POP KIDS pasó de tienda de ejemplo a la copia de la tienda real: el ejemplo viejo se reemplaza.
     if (raw && STORE.template === 'popkids' && JSON.parse(raw)._template !== readyTemplate('popkids').version) {
-      const old = JSON.parse(raw);
+      // Versión 4: las fotos y videos salen del CDN de Shopify (popkids.com.co/cdn a veces no responde).
+      const old = JSON.parse(raw.replaceAll('https://popkids.com.co/cdn/shop/files/', 'https://cdn.shopify.com/s/files/1/0816/4995/9165/files/').replaceAll('https://popkids.com.co/cdn/shop/videos/', 'https://cdn.shopify.com/videos/'));
       // Desde la versión 2 se respeta lo que el dueño editó: solo se cambia la página Quiénes somos.
-      if (old._template === 'popkids-real-2') {
+      if (['popkids-real-2', 'popkids-real-3'].includes(old._template)) {
         const fresh = templateState('popkids', STORE.name);
-        const qs = fresh.pages.find(p => p.slug === 'quienes-somos');
-        old.pages = (old.pages || []).map(p => (p.slug === 'quienes-somos' && qs ? qs : p));
-        if (old.theme?.name === fresh.theme.name) old.theme.customCss = fresh.theme.customCss;
+        // Versión 4: icono verde de la pestaña y logo del tamaño de la tienda real (si el dueño no los cambió).
+        if (/LOGO-NEGRO-_1\.png/.test(old.settings?.favicon || '')) old.settings.favicon = fresh.settings.favicon;
+        for (const p of old.pages || []) for (const x of p.sections || []) if (x.type === 'header' && x.settings?.logoWidth === 110) x.settings.logoWidth = 125;
+        for (const p of old.pages || []) for (const x of p.published?.sections || []) if (x.type === 'header' && x.settings?.logoWidth === 110) x.settings.logoWidth = 125;
+        if (old._template === 'popkids-real-2') {
+          const qs = fresh.pages.find(p => p.slug === 'quienes-somos');
+          old.pages = (old.pages || []).map(p => (p.slug === 'quienes-somos' && qs ? qs : p));
+          if (old.theme?.name === fresh.theme.name) old.theme.customCss = fresh.theme.customCss;
+        }
         old._template = readyTemplate('popkids').version;
-        localStorage.setItem(KEY, JSON.stringify(old));
+        raw = JSON.stringify(old); // lo que sigue debe leer la versión ya actualizada
+        localStorage.setItem(KEY, raw);
       } else return templateState('popkids', STORE.name);
     }
     if (raw) {

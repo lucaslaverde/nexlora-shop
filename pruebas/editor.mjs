@@ -2,11 +2,13 @@
 import { correr, sleep } from './base.mjs';
 const hash = p => p.evaluate(() => location.hash);
 const clicEn = async (p, sel, txt = '') => {
+  await p.waitForFunction((s, t) => [...document.querySelectorAll(s)].some(e => e.offsetParent !== null && (!t || e.textContent.includes(t))), { timeout: 6000 }, sel, txt).catch(() => {});
   const h = await p.evaluateHandle((s, t) => [...document.querySelectorAll(s)].find(e => e.offsetParent !== null && (!t || e.textContent.includes(t))), sel, txt);
   const e = h.asElement(); if (!e) throw new Error('no está: ' + sel + ' ' + txt);
   await e.click(); await sleep(500);
 };
 const poner = async (p, label, v) => {
+  await p.waitForFunction(l => [...document.querySelectorAll('.ed-right .field, .ed-left .field')].some(f => f.textContent.includes(l)), { timeout: 6000 }, label).catch(() => {});
   const h = await p.evaluateHandle(l => [...document.querySelectorAll('.ed-right .field, .ed-left .field')].find(f => f.textContent.includes(l))?.querySelector('input,textarea'), label);
   const e = h.asElement(); if (!e) throw new Error('sin campo ' + label);
   await e.click({ count: 3 }); await e.type(v); await sleep(300);
@@ -30,7 +32,8 @@ await correr({
     await g.evaluate(e => e.scrollIntoView({ block: 'center' })); await sleep(300);
     const box = await g.evaluate(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width }; });
     await p.mouse.move(box.x + 120, box.y + 1); await sleep(400);
-    check(await g.evaluate(e => getComputedStyle(e.querySelector('button')).opacity) === '1', 'el «+» aparece al parar el mouse');
+    const visto = await p.waitForFunction(() => [...document.querySelectorAll('.ed-gap button')].some(b => getComputedStyle(b).opacity === '1'), { timeout: 4000 }).then(() => true, () => false);
+    check(visto, 'el «+» aparece al parar el mouse');
     await p.mouse.click(box.x + box.w / 2, box.y); await sleep(400);
     check(!!await p.$('.add-modal'), 'abre el catálogo de secciones');
     await clicEn(p, '.add-scroll button', 'Video');

@@ -105,7 +105,7 @@ function Header({ s }) {
       <header className={'sf-header pz-header' + (s.sticky ? ' sticky' : '')}>
         <div className="pz-header-in">
           <button className="pz-burger" onClick={() => setOpen(true)} aria-label="Abrir menú">{ic(<path d="M3 6h18M3 12h18M3 18h18" />)}</button>
-          <a href="#/tienda" className="pz-logo">{logoImg ? <img src={logoImg} alt={state.settings.storeName} style={{ width: s.logoWidth || 110 }} /> : <T k="logo" />}</a>
+          <a href="#/tienda" className="pz-logo">{logoImg ? <img src={logoImg} alt={state.settings.storeName} style={{ '--pz-logo-w': (s.logoWidth || 125) + 'px' }} /> : <T k="logo" />}</a>
           <nav className="pz-nav">{menu.map((m, i) => (
             <div key={i} className={'pz-nav-it' + (m.children?.length ? ' has' : '')}>
               <a href={m.link}>{m.label}</a>
@@ -176,11 +176,14 @@ export function ProductCard({ p }) {
   const cname = hasColorMedia(p) ? colorOptionName(p) : null;
   const colors = cname ? p.options.find(o => o.name === cname).values : [];
   const [color, setColor] = React.useState(null);
+  // Tras elegir un color se ve el frente de la prenda: la 2.ª foto (la espalda) no sale hasta que el mouse se va.
+  const [picked, setPicked] = React.useState(false);
+  const pick = c => { setColor(c); setPicked(true); };
   const shown = cname ? imagesForColor(p, color || colors[0]) : (p.images || []);
   const href = '#/tienda/producto/' + p.slug + (color ? '?color=' + encodeURIComponent(color) : '');
   const colorOut = c => p.variants.filter(v => v.options?.[cname] === c).every(v => v.stock <= 0);
   return (
-    <div className={'sf-card' + (stock <= 0 && L.dim ? ' sold-dim' : '')}>
+    <div className={'sf-card' + (stock <= 0 && L.dim ? ' sold-dim' : '') + (picked ? ' no-alt' : '')} onMouseLeave={() => picked && setPicked(false)}>
       <a href={href} className="sf-card-img">
         <Img src={sized(cname ? shown[0]?.src : p.image, 700)} widths={[320, 480, 700]} sizes="(max-width: 760px) 46vw, 300px" alt={p.title} />
         {shown[1]?.src && <img className="sf-card-alt" src={sized(shown[1].src, 700)} alt="" loading="lazy" />}
@@ -200,7 +203,7 @@ export function ProductCard({ p }) {
       ) : (
         <div className="sf-price">{from}{money(p.price, state.settings)} {showCompare && <s>{money(p.compareAt, state.settings)}</s>}</div>
       )}
-      {cname && colors.length > 0 && <div className="sf-card-sw" role="group" aria-label="Colores">{colors.slice(0, 7).map(c => <button key={c} className={(c === (color || colors[0]) ? 'on' : '') + (colorOut(c) ? ' out' : '')} onMouseEnter={() => setColor(c)} onClick={() => setColor(c)} title={c} aria-label={c}><img src={sized(swatchImage(p, c), 120)} alt="" loading="lazy" /></button>)}{colors.length > 7 && <a href={href}>+{colors.length - 7}</a>}</div>}
+      {cname && colors.length > 0 && <div className="sf-card-sw" role="group" aria-label="Colores">{colors.slice(0, 7).map(c => <button key={c} className={(c === (color || colors[0]) ? 'on' : '') + (colorOut(c) ? ' out' : '')} onMouseEnter={() => pick(c)} onClick={() => pick(c)} title={c} aria-label={c}><img src={sized(swatchImage(p, c), 120)} alt="" loading="lazy" /></button>)}{colors.length > 7 && <a href={href}>+{colors.length - 7}</a>}</div>}
       {hasVariants(p) && !cname && <div className="sf-var-hint">{p.options.filter(o => o.values.length).map(o => `${o.values.length} ${o.values.length === 1 ? o.name.toLowerCase() : o.name.toLowerCase().replace(/([aeiouáéíóú])$/, "$1s").replace(/([^aeiouáéíóús])$/, "$1es").replace(/ñoes$/, "ños")}`).join(' · ')}</div>}
       {L.low(stock) && <div className="sf-stock-hint" style={L.lowStyle}>{L.lowText(stock, '¡Quedan {n}!')}</div>}
       {hasVariants(p)

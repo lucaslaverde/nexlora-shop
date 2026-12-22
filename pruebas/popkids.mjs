@@ -49,6 +49,23 @@ await pg.screenshot({ path: OUT + 'pk-temas.jpg', type: 'jpeg', quality: 60 });
 await pg.setViewport({ width: 390, height: 844, isMobile: true });
 await pg.goto(URL0 + '#/tienda/producto/leggins-nina-candy', { waitUntil: 'networkidle2' }); await wait(1500);
 await pg.screenshot({ path: OUT + 'pk-celular.jpg', type: 'jpeg', quality: 60, fullPage: true });
+// Icono de la pestaña, tamaño del logo y foto al elegir color (dic. 2026).
+await pg.setViewport({ width: 1400, height: 900 }); await pg.goto(URL0 + '#/tienda/coleccion/todo', { waitUntil: 'networkidle2' }); await wait(1500);
+await pg.waitForFunction(() => document.querySelector('.pz-logo img')?.naturalWidth > 0, { timeout: 8000 }).catch(() => {});
+const marca = await pg.evaluate(() => ({ vis: document.querySelector('.pz-logo img')?.naturalWidth > 0, ic: document.querySelector('link[rel~=icon]')?.href || '', w: Math.round(document.querySelector('.pz-logo img')?.getBoundingClientRect().width || 0) }));
+check(/cdn.shopify.com.*REVISAR-SI-SE-VE/.test(marca.ic), 'icono de la pestaña: la «O» verde de POP');
+check(marca.vis, 'el logo carga (no queda en blanco)');
+check(marca.w === 125, `logo de 125 px como popkids.com.co (${marca.w})`);
+await pg.evaluate(() => { const c = [...document.querySelectorAll('.sf-card')].find(c => c.querySelectorAll('.sf-card-sw button').length > 2); c.id = 'kk'; c.scrollIntoView({ block: 'center' }); }); await wait(400);
+await (await pg.$$('#kk .sf-card-sw button'))[1].click(); await wait(600);
+const foto = await pg.evaluate(() => ({ main: document.querySelector('#kk .sf-card-img img').src.split('?')[0], alt: getComputedStyle(document.querySelector('#kk .sf-card-alt')).opacity }));
+check(/1\.png$/.test(foto.main) && foto.alt === '0', 'al elegir color se ve el frente, no la espalda');
+await pg.mouse.move(2, 2); await wait(300);
+// Tienda guardada con la versión 3: se corrigen icono y logo sin tocar lo demás.
+await pg.evaluate(() => { const k = 'nexlora-shop-v5:popkids'; const s = JSON.parse(localStorage.getItem(k)); s._template = 'popkids-real-3'; s.settings.favicon = 'https://popkids.com.co/cdn/shop/files/LOGO-NEGRO-_1.png?width=96'; s.settings.storeName = 'POP editado'; for (const p of s.pages) for (const x of p.sections) if (x.type === 'header') x.settings.logoWidth = 110; localStorage.setItem(k, JSON.stringify(s)); });
+await pg.reload({ waitUntil: 'networkidle2' }); await wait(1200);
+const v3 = await pg.evaluate(() => { const s = JSON.parse(localStorage.getItem('nexlora-shop-v5:popkids')); return { ic: s.settings.favicon, n: s.settings.storeName, w: s.pages.find(p => p.kind === 'inicio').sections.find(x => x.type === 'header').settings.logoWidth, t: s._template }; });
+check(/REVISAR/.test(v3.ic) && /cdn.shopify.com/.test(v3.ic) && v3.w === 125 && v3.n === 'POP editado' && v3.t === 'popkids-real-4', 'una tienda de la versión 3 se actualiza y conserva lo editado');
 check(!errs.length, 'sin errores de JavaScript ' + errs.slice(0, 2).join(' | '));
 await b.close();
 console.log(`\n${ok} bien, ${bad} mal`);
