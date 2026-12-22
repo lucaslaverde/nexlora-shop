@@ -226,9 +226,9 @@ function ProductEdit({ id }) {
             <div className="grid-3">
               <Field label="Precio"><input className="input" type="number" value={p.price} onChange={e => set('price', e.target.value)} /></Field>
               <Field label="Precio antes (tachado)"><input className="input" type="number" value={p.compareAt || ''} onChange={e => set('compareAt', e.target.value)} /></Field>
-              <Field label="Costo por artículo"><input className="input" type="number" value={p.cost} onChange={e => set('cost', e.target.value)} /></Field>
+              <Field label={p.costEstimated ? 'Costo por artículo (estimado)' : 'Costo por artículo'} hint={p.costEstimated ? <>Aún no viene de una factura. <button type="button" className="link" onClick={() => set('costEstimated', false)}>Ya es el costo real</button></> : null}><input className="input" type="number" value={p.cost} onChange={e => set('cost', e.target.value)} /></Field>
             </div>
-            <p className="muted sm">Margen: <b>{margin}%</b> · Ganancia: <b>{money(p.price - p.cost, S)}</b></p>
+            <p className="muted sm">Margen: <b>{margin}%</b> · Ganancia: <b>{money(p.price - p.cost, S)}</b>{p.costEstimated ? ' (con costo estimado)' : ''}</p>
           </Card>
           {(S.print3d || p.print) && <PrintCost p={p} setP={np => { setP(np); setSaved(false); }} />}
           <Card title="Inventario">

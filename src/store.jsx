@@ -123,6 +123,8 @@ function load() {
     if (raw && STORE.template === 'perfumes' && readyTemplate('perfumes')?.version && JSON.parse(raw)._template !== readyTemplate('perfumes').version) return templateState('perfumes', STORE.name);
     if (raw) {
       const st = { ...initialState(), ...JSON.parse(raw) };
+      // Ámbar: la primera compra llegó después de publicar el catálogo real; se agrega sin tocar lo demás.
+      if (STORE.template === 'perfumes' && !st.starterKit && readyTemplate('perfumes')) st.starterKit = templateState('perfumes', STORE.name).starterKit;
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.
       if (!st.settings.checkout) st.settings.checkout = structuredClone(seed.defaultCheckout);
       for (const [k, v] of Object.entries(phase3Settings())) if (!st.settings[k]) st.settings[k] = v;

@@ -13,6 +13,7 @@ import IndexFilters from './IndexFilters.jsx';
 import WaitList from './WaitList.jsx';
 import { logStock } from './Inventory.jsx';
 import Dropshipping from './Dropshipping.jsx';
+import StarterKit from './StarterKit.jsx';
 
 export const KIND = { nacional: 'Nacional', importacion: 'Importación', dropshipping: 'Dropshipping' };
 const PO_STATUS = { borrador: ['Borrador', 'gray'], enviada: ['Enviada', 'blue'], parcial: ['Recibida en parte', 'yellow'], recibida: ['Recibida', 'green'], cancelada: ['Cancelada', 'gray'] };
@@ -37,6 +38,7 @@ export function poMessage(state, po) {
 
 export default function Suppliers({ sub, id }) {
   if (sub === 'dropshipping') return <Dropshipping tab={id} />;
+  if (sub === 'primera-compra') return <StarterKit />;
   if (sub === 'ordenes' && id) return <PurchaseOrder key={id} id={id} />;
   if (sub && sub !== 'ordenes' && sub !== 'reponer') return <SupplierDetail key={sub} id={sub} />;
   const tab = sub || 'proveedores';

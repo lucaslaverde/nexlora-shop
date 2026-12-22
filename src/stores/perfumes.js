@@ -66,6 +66,18 @@ export const perfumesRuleta = g => ({
   codeDays: 15, minSubtotal: 0, stats: { views: 0, plays: 0, wins: 0, leads: 0, redeemed: 0, revenue: 0 },
 });
 
+// Primera compra (Proveedores → Primera compra): 5 árabes de alta rotación, 2 de cada uno = 10 frascos.
+// Se eligen porque se piden mucho en Medellín, cuestan poco por unidad (poco capital en riesgo) y se pueden
+// vender también en decant. El costo arranca ESTIMADO: se reemplaza por el de la cotización o factura.
+const STARTER = [['f1', 'el más pedido; unisex'], ['f2', 'el árabe de mujer que más se pide'], ['f3', 'para él, de noche'], ['f8', 'fresco, muy conocido'], ['f11', 'dulce, para él']];
+export function ambarStarter(products) {
+  return {
+    note: 'Propuesta para empezar: 5 árabes que se piden mucho y cuestan poco por unidad, 2 de cada uno. Elige el proveedor, pon el costo de tu cotización y mira si la ganancia te sirve antes de comprar.',
+    feePct: 0, feeFixed: 0, shipPerUnit: 0, freight: 0,
+    items: STARTER.map(([pid, why]) => { const p = products.find(x => x.id === pid); const v = p.variants.find(x => x.id === pid + 'v2'); return { productId: pid, variantId: v.id, qty: 2, cost: p.cost, sell: v.price, supplierId: '', realCost: false, why }; }),
+  };
+}
+
 // Colecciones automáticas por etiqueta (un perfume árabe de hombre sale en «Árabes» y en «Para él»).
 const COLS = [
   ['arabes', 'Árabes', 'Lattafa, Armaf, Afnan, Rasasi: los que se agotan.', 'arabes'],
@@ -89,6 +101,7 @@ export function perfumesState(base) {
   st.products = perfumesProducts();
   st.collections = COLS.map(([id, title, description, tag]) => ({ id, title, description, image: BAN(TILE[id]), rules: [{ field: 'tag', op: 'eq', value: tag }], match: 'all' }));
   st.suppliers = []; st.purchaseOrders = [];
+  st.starterKit = ambarStarter(st.products);
   // Ofertas: escalonado automático, 3x2 en decants, código de bienvenida y envío gratis.
   st.discounts = [
     { id: 'am-combo', code: '', title: 'Lleva 2 perfumes y ahorra', type: 'escalonado', automatic: true, active: true, collections: COLS.map(c => c[0]), tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }], combinable: true, uses: 0, limit: null },
