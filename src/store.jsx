@@ -86,12 +86,15 @@ function load() {
       // Versión 4: las fotos y videos salen del CDN de Shopify (popkids.com.co/cdn a veces no responde).
       const old = JSON.parse(raw.replaceAll('https://popkids.com.co/cdn/shop/files/', 'https://cdn.shopify.com/s/files/1/0816/4995/9165/files/').replaceAll('https://popkids.com.co/cdn/shop/videos/', 'https://cdn.shopify.com/videos/'));
       // Desde la versión 2 se respeta lo que el dueño editó: solo se cambia la página Quiénes somos.
-      if (['popkids-real-2', 'popkids-real-3'].includes(old._template)) {
+      if (['popkids-real-2', 'popkids-real-3', 'popkids-real-4'].includes(old._template)) {
         const fresh = templateState('popkids', STORE.name);
         // Versión 4: icono verde de la pestaña y logo del tamaño de la tienda real (si el dueño no los cambió).
         if (/LOGO-NEGRO-_1\.png/.test(old.settings?.favicon || '')) old.settings.favicon = fresh.settings.favicon;
         for (const p of old.pages || []) for (const x of p.sections || []) if (x.type === 'header' && x.settings?.logoWidth === 110) x.settings.logoWidth = 125;
         for (const p of old.pages || []) for (const x of p.published?.sections || []) if (x.type === 'header' && x.settings?.logoWidth === 110) x.settings.logoWidth = 125;
+        // Versión 5: la ruleta de bienvenida de POP (solo si la tienda aún tiene la ruleta de ejemplo apagada).
+        const pr = fresh.games?.find(x => x.type === 'ruleta');
+        if (pr) old.games = (old.games || []).map(x => (x.type === 'ruleta' && !x.active && x.prizes?.[0]?.color === '#7a3e1d' ? structuredClone(pr) : x));
         if (old._template === 'popkids-real-2') {
           const qs = fresh.pages.find(p => p.slug === 'quienes-somos');
           old.pages = (old.pages || []).map(p => (p.slug === 'quienes-somos' && qs ? qs : p));

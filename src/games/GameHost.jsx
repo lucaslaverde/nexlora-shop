@@ -27,36 +27,58 @@ function Confetti() {
 }
 
 // ---------- Ruleta ----------
-function Wheel({ game, prize, onDone, onStart }) {
+// Premio fijo por correo (como en Devier): con el mismo correo siempre sale lo mismo, así girar otra vez no sirve.
+export function pickPrizeFor(prizes, key) {
+  let h = 2166136261;
+  for (const ch of String(key || '').trim().toLowerCase()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const total = prizes.reduce((s, p) => s + Math.max(0, Number(p.weight) || 0), 0);
+  let r = (h / 4294967296) * total;
+  for (const p of prizes) { r -= Math.max(0, Number(p.weight) || 0); if (r < 0) return p; }
+  return prizes[prizes.length - 1];
+}
+const shade = (hex, k) => { const n = parseInt(String(hex || '#888').replace('#', '').padEnd(6, '0').slice(0, 6), 16); const f = c => Math.max(0, Math.min(255, Math.round(c + (k > 0 ? (255 - c) * k : c * k)))); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(f).map(x => x.toString(16).padStart(2, '0')).join(''); };
+const ink = hex => { const n = parseInt(String(hex || '#888').replace('#', '').slice(0, 6), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 160 ? '#1d1d1f' : '#fff'; };
+
+function Wheel({ game, prize, onDone, onStart, logo }) {
   const [angle, setAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const n = game.prizes.length; const seg = 360 / n;
-  const idx = game.prizes.findIndex(p => p.id === prize.id);
   const spin = () => {
     if (spinning) return;
-    onStart?.(); setSpinning(true);
+    const pz = onStart ? onStart() : prize;
+    if (!pz) return; // faltan datos
+    setSpinning(true);
+    const idx = game.prizes.findIndex(p => p.id === pz.id);
     // El centro del premio elegido termina bajo la flecha (arriba).
-    const target = 360 * 6 + (360 - (idx + 0.5) * seg) + (Math.random() - 0.5) * seg * 0.5;
-    setAngle(target);
-    setTimeout(onDone, 4700);
+    setAngle(360 * 7 + (360 - (idx + 0.5) * seg) + (Math.random() - 0.5) * seg * 0.5);
+    setTimeout(onDone, 5200);
   };
   const r = 100;
   const arcs = game.prizes.map((p, i) => {
     const a0 = (i * seg - 90) * Math.PI / 180; const a1 = ((i + 1) * seg - 90) * Math.PI / 180;
-    const large = seg > 180 ? 1 : 0;
-    const d = `M0 0 L${r * Math.cos(a0)} ${r * Math.sin(a0)} A${r} ${r} 0 ${large} 1 ${r * Math.cos(a1)} ${r * Math.sin(a1)} Z`;
+    const d = `M0 0 L${r * Math.cos(a0)} ${r * Math.sin(a0)} A${r} ${r} 0 ${seg > 180 ? 1 : 0} 1 ${r * Math.cos(a1)} ${r * Math.sin(a1)} Z`;
     const mid = (i + 0.5) * seg;
-    // En la mitad de abajo el texto se gira 180° para que nunca quede al revés.
     const flip = mid > 90 && mid < 270;
-    return <g key={p.id}><path d={d} fill={p.color || '#888'} stroke="#fff" strokeWidth="1.5" /><text transform={`rotate(${mid}) translate(0 -62)${flip ? ' rotate(180)' : ''}`} textAnchor="middle" dominantBaseline="middle" fill="#fff" fontSize="10.5" fontWeight="700" style={{ paintOrder: 'stroke', stroke: 'rgba(0,0,0,.35)', strokeWidth: 2 }}>{p.label}</text></g>;
+    const c = p.color || '#888';
+    return <g key={p.id}>
+      <defs><radialGradient id={'gmw' + game.id + i} cx="0" cy="0" r="100" gradientUnits="userSpaceOnUse"><stop offset=".2" stopColor={shade(c, -.25)} /><stop offset=".7" stopColor={c} /><stop offset="1" stopColor={shade(c, .25)} /></radialGradient></defs>
+      <path d={d} fill={`url(#gmw${game.id}${i})`} stroke="rgba(255,255,255,.85)" strokeWidth="1.2" />
+      <text transform={`rotate(${mid}) translate(0 -64)${flip ? ' rotate(180)' : ''}`} textAnchor="middle" dominantBaseline="middle" fill={ink(c)} fontSize={n > 8 ? 8.5 : 10.5} fontWeight="800" letterSpacing=".3">{p.label}</text>
+    </g>;
   });
+  const lights = Array.from({ length: 24 }, (_, i) => { const a = (i * 15) * Math.PI / 180; return <circle key={i} cx={106 * Math.cos(a)} cy={106 * Math.sin(a)} r="2.6" className={'gm-light' + (i % 2 ? ' b' : '')} />; });
   return (
-    <div className="gm-wheel">
-      <div className="gm-pointer" />
-      <svg viewBox="-105 -105 210 210" style={{ transform: `rotate(${angle}deg)`, transition: spinning ? 'transform 4.6s cubic-bezier(.12,.67,.12,1)' : 'none' }} role="img" aria-label="Ruleta de premios">
-        {arcs}<circle r="16" fill="#fff" /><circle r="9" fill={game.prizes[0]?.color || '#333'} />
+    <div className={'gm-wheel' + (spinning ? ' is-spinning' : '')}>
+      <svg className="gm-rim" viewBox="-115 -115 230 230" aria-hidden="true">
+        <defs><linearGradient id={'gmrim' + game.id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".5" stopColor="#d9d9d9" /><stop offset="1" stopColor="#9a9a9a" /></linearGradient></defs>
+        <circle r="112" fill={`url(#gmrim${game.id})`} /><circle r="101" fill="#111" opacity=".18" />{lights}
       </svg>
-      <button className="gm-btn" onClick={spin} disabled={spinning}>{spinning ? 'Girando…' : game.texts.cta || 'Girar'}</button>
+      <div className="gm-pointer" />
+      <svg className="gm-disc" viewBox="-101 -101 202 202" style={{ transform: `rotate(${angle}deg)`, transition: spinning ? 'transform 5s cubic-bezier(.12,.7,.08,1)' : 'none' }} role="img" aria-label="Ruleta de premios">
+        {arcs}
+      </svg>
+      <div className="gm-hub">{logo ? <img src={logo} alt="" /> : <span>🎁</span>}</div>
+      <button type="button" className="gm-btn gm-spin" onClick={spin} disabled={spinning}>{spinning ? 'Girando…' : game.texts.cta || 'Girar'}</button>
     </div>
   );
 }
@@ -126,7 +148,11 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const { state, mutate, server } = useStore();
   const [busy, setBusy] = useState(false);
   const S = state.settings;
-  const prize = useMemo(() => pickPrize(game.prizes), [game.id]);
+  // «antes» (como Devier): los datos se piden dentro de la ruleta y solo entonces gira; el premio sale del correo.
+  const before = game.type === 'ruleta' && game.ask === 'antes';
+  const [prize, setPrize] = useState(() => pickPrize(game.prizes));
+  const prizeRef = useRef(prize);
+  const [info, setInfo] = useState({ name: '', birthday: '', email: '', phone: '' });
   const [phase, setPhase] = useState('play'); // play → result → done
   const [answer, setAnswer] = useState(null);
   const [form, setForm] = useState({ contact: '', name: '', ok: true });
@@ -134,17 +160,18 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const [err, setErr] = useState('');
   const counted = useRef(false);
   const start = () => { if (counted.current || preview) return; counted.current = true; try { localStorage.setItem('nx-game-done-' + game.id, '1'); } catch { /* */ } mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.plays++; }); };
-  const won = prize.kind !== 'nada';
+  const won = prizeRef.current.kind !== 'nada';
   const rec = answer && state.products.find(p => p.id === answer.productId);
   const vars = s => (s || '').replace('{{premio}}', prizeText(prize, S)).replace('{{recomendacion}}', rec?.title || '');
 
-  const finish = (contact) => {
-    if (preview) { setCode('PREVIA-123'); setPhase('done'); return; }
+  const finish = (contact, extra = {}) => {
+    const prize = prizeRef.current; const won = prize.kind !== 'nada';
+    if (preview) { setCode(won ? 'PREVIA-123' : ''); setPhase('done'); return; }
     if (server.mode === 'public') {
       if (!contact) { setErr('Escribe tu WhatsApp o correo para recibir el código.'); return; }
       const isMail = contact.includes('@');
       setBusy(true);
-      rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_prize: won ? prize.id : (game.prizes.find(p => p.kind === 'nada') || prize).id, p_contact: { name: form.name, email: isMail ? contact : '', phone: isMail ? '' : contact, marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
+      rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_prize: won ? prize.id : (game.prizes.find(p => p.kind === 'nada') || prize).id, p_contact: { name: extra.name || form.name, email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
         .then(r => { const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
         .catch(e => setErr(e.message)).finally(() => setBusy(false));
       return;
@@ -155,12 +182,15 @@ export function GamePlayer({ game, onClose, preview = false }) {
       let c = null;
       if (contact) {
         const isMail = contact.includes('@');
-        c = ensureContact(st, { name: form.name || (isMail ? contact.split('@')[0] : 'Jugador'), email: isMail ? contact : '', phone: isMail ? '' : contact, source: game.name, tags: ['juego-' + game.type], marketing: form.ok });
+        c = ensureContact(st, { name: extra.name || form.name || (isMail ? contact.split('@')[0] : 'Jugador'), email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', source: game.name, tags: ['juego-' + game.type], marketing: form.ok });
         if (answer?.tag) addTag(st, c.id, answer.tag);
         g.stats.leads++;
         log(st, 'juego_jugado', c.id, { juego: game.name, premio: won ? prize.label : 'sin premio', respuesta: answer?.label });
       }
-      if (won) {
+      // Una sola vez por persona: si ya jugó, recibe el mismo código.
+      const prev = c && won && st.discounts.find(d => d.origin === 'juego:' + game.id && d.contactId === c.id);
+      if (prev) issued = prev.code;
+      else if (won) {
         issued = issueCode(st, { kind: prize.kind, value: prize.value, days: game.codeDays || 7, contactId: c?.id || null, origin: 'juego:' + game.id, minSubtotal: game.minSubtotal || 0, prefix: 'GANA' });
         g.stats.wins++;
         if (c) {
@@ -173,6 +203,16 @@ export function GamePlayer({ game, onClose, preview = false }) {
     try { sessionStorage.setItem('nx-code', issued); } catch { /* */ }
     setPhase('done');
   };
+  const okInfo = () => {
+    if (info.name.trim().length < 2) return 'Escribe tu nombre.';
+    if (!/^\S+@\S+\.\S+$/.test(info.email.trim())) return 'Escribe un correo válido.';
+    if (info.phone.replace(/\D/g, '').length < 10) return 'Escribe tu celular (10 dígitos).';
+    return '';
+  };
+  const spinStart = () => {
+    const e = okInfo(); if (e) { setErr(e + ' Así te enviamos tu premio.'); return null; }
+    setErr(''); const pz = pickPrizeFor(game.prizes, info.email); prizeRef.current = pz; setPrize(pz); start(); return pz;
+  };
   const submit = e => {
     e.preventDefault();
     const v = form.contact.trim();
@@ -182,12 +222,23 @@ export function GamePlayer({ game, onClose, preview = false }) {
   };
 
   return (
-    <div className="gm-card">
+    <div className={'gm-card' + (before && phase === 'play' ? ' is-before' : '')} style={game.spinColor ? { '--gm-spin': game.spinColor } : undefined}>
       <button className="gm-x" onClick={onClose} aria-label="Cerrar">×</button>
       {phase === 'play' && <>
         <h3 className="gm-title">{game.texts.title}</h3>
         {game.texts.subtitle && <p className="gm-sub">{game.texts.subtitle}</p>}
-        {game.type === 'ruleta' && <Wheel game={game} prize={prize} onStart={start} onDone={() => setPhase('result')} />}
+        <div className={before ? 'gm-before' : 'gm-plain'}>
+        {game.type === 'ruleta' && <Wheel game={game} prize={prize} logo={S.favicon || S.logoImage} onStart={before ? spinStart : () => { start(); return prize; }} onDone={() => (before ? finish(info.email.trim(), { name: info.name.trim(), phone: info.phone.trim(), birthday: info.birthday }) : setPhase('result'))} />}
+        {before && <form className="gm-form gm-data" onSubmit={e => e.preventDefault()}>
+          <input aria-label="Nombre" placeholder="Nombre" autoComplete="name" value={info.name} onChange={e => setInfo({ ...info, name: e.target.value })} />
+          <label className="gm-bday"><span>Fecha de nacimiento (opcional)</span><input type="date" aria-label="Fecha de nacimiento (opcional)" value={info.birthday} onChange={e => setInfo({ ...info, birthday: e.target.value })} /></label>
+          {game.texts.birthday && <p className="gm-hint">🎂 {game.texts.birthday}</p>}
+          <input aria-label="Correo" placeholder="Correo" type="email" autoComplete="email" value={info.email} onChange={e => setInfo({ ...info, email: e.target.value })} />
+          <input aria-label="Celular" placeholder="Celular" type="tel" autoComplete="tel" value={info.phone} onChange={e => setInfo({ ...info, phone: e.target.value })} />
+          <label className="gm-check"><input type="checkbox" checked={form.ok} onChange={e => setForm({ ...form, ok: e.target.checked })} /> Acepto recibir ofertas (puedo darme de baja cuando quiera)</label>
+          {err && <p className="gm-err" role="alert">{err}</p>}
+        </form>}
+        </div>
         {game.type === 'raspa' && <Scratch game={game} prize={prize} onStart={start} onDone={() => setPhase('result')} />}
         {game.type === 'caja' && <Boxes prize={prize} onStart={start} onDone={() => setPhase('result')} />}
         {game.type === 'quiz' && <Quiz game={game} onStart={start} onDone={o => { setAnswer(o); setPhase('result'); }} />}
@@ -209,10 +260,12 @@ export function GamePlayer({ game, onClose, preview = false }) {
         ) : <button className="gm-btn" onClick={() => (won ? finish(null) : onClose())}>{won ? (game.texts.claim || 'Ver mi código') : 'Seguir comprando'}</button>}
       </>}
       {phase === 'done' && <>
-        <div className="gm-big">✅</div>
+        {before && code && <Confetti />}
+        <div className="gm-big">{before ? (code ? '🎉' : '🙌') : '✅'}</div>
+        {before && <p className="gm-sub gm-won">{code ? vars(game.texts.win) : vars(game.texts.lose)}</p>}
         {code ? <>
           <h3 className="gm-title">Tu código: <span className="gm-code">{code}</span></h3>
-          <p className="gm-sub">{prizeText(prize, S)} · válido {game.codeDays || 7} días{game.minSubtotal ? ` desde ${money(game.minSubtotal, S)}` : ''}. Ya quedó listo para tu checkout.</p>
+          <p className="gm-sub">{prizeText(prizeRef.current, S)} · válido {game.codeDays || 7} días{game.minSubtotal ? ` desde ${money(game.minSubtotal, S)}` : ''}. Ya quedó listo para tu checkout.</p>
           {rec && <p className="gm-sub">Te recomendamos <a className="sf-link" href={'#/tienda/producto/' + rec.slug} onClick={onClose}>{rec.title}</a>.</p>}
           <div className="gm-row"><button className="gm-btn ghost" onClick={() => navigator.clipboard?.writeText(code)}>Copiar</button><button className="gm-btn" onClick={onClose}>Ir a comprar</button></div>
         </> : <>
@@ -226,39 +279,55 @@ export function GamePlayer({ game, onClose, preview = false }) {
 }
 
 // ---------- Anfitrión en la tienda: decide cuándo aparece cada juego ----------
+const ls = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+// ¿Puede abrirse solo? Una vez, o de nuevo a los 7 días si la cerraron sin jugar (como en Devier).
+const canAutoOpen = g => {
+  if (ls('nx-game-done-' + g.id)) return false;
+  const seen = ls(KEY(g.id));
+  if (!seen) return true;
+  return g.frequency === '7-dias' && Date.now() - Date.parse(seen) > 7 * 864e5;
+};
 export default function GameHost({ path }) {
   const { state, mutate } = useStore();
   const [open, setOpen] = useState(null);
-  const game = (state.games || []).find(g => g.active && (() => { try { return !localStorage.getItem(KEY(g.id)); } catch { return true; } })());
+  const [tz, setTz] = useState(0);
+  const game = (state.games || []).find(g => g.active && canAutoOpen(g));
   useEffect(() => {
     if (!game || open) return;
     const show = () => {
-      setOpen(game.id);
-      try { localStorage.setItem(KEY(game.id), new Date().toISOString()); } catch { /* */ }
+      setOpen(game.id); lsSet(KEY(game.id), new Date().toISOString());
       mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.views++; });
     };
     const t = game.trigger || {};
     const mobile = window.matchMedia('(max-width: 760px)').matches;
-    if (t.type === 'tiempo') { const id = setTimeout(show, (t.seconds ?? 6) * 1000); return () => clearTimeout(id); }
-    if (t.type === 'scroll') { const f = () => { if (scrollY / Math.max(1, document.body.scrollHeight - innerHeight) > 0.5) show(); }; addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); }
+    const offs = [];
+    const byScroll = pct => { const f = () => { if (scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight) >= pct) show(); }; addEventListener('scroll', f, { passive: true }); offs.push(() => removeEventListener('scroll', f)); };
+    if (t.type === 'tiempo' || t.type === 'tiempo-scroll') { const id = setTimeout(show, (t.seconds ?? 6) * 1000); offs.push(() => clearTimeout(id)); }
+    if (t.type === 'tiempo-scroll') byScroll((t.scroll ?? 40) / 100);
+    if (t.type === 'scroll') byScroll(0.5);
     if (t.type === 'salida') {
       // Intención de salida: en computador, el mouse sale por arriba; en teléfono, a los 25 s.
-      if (mobile) { const id = setTimeout(show, 25000); return () => clearTimeout(id); }
-      const f = e => { if (e.clientY <= 0) show(); }; document.addEventListener('mouseout', f); return () => document.removeEventListener('mouseout', f);
+      if (mobile) { const id = setTimeout(show, 25000); offs.push(() => clearTimeout(id)); } else { const f = e => { if (e.clientY <= 0) show(); }; document.addEventListener('mouseout', f); offs.push(() => document.removeEventListener('mouseout', f)); }
     }
+    return () => offs.forEach(f => f());
   }, [game?.id, open]);
+  // Los avisos de la página esperan mientras un juego está abierto.
+  useEffect(() => { document.documentElement.toggleAttribute('data-nx-game', !!open); return () => document.documentElement.removeAttribute('data-nx-game'); }, [open]);
   const g = open && state.games.find(x => x.id === open);
-  const [tz, setTz] = useState(0);
-  // Recordatorio: si vio el juego y lo cerró sin jugar, queda una píldora para volver a abrirlo.
-  const ls = k => { try { return localStorage.getItem(k); } catch { return null; } };
-  const teaser = !g && (state.games || []).find(x => x.active && ls(KEY(x.id)) && !ls('nx-game-done-' + x.id) && !ls('nx-game-tz-' + x.id));
+  // Botón de regalo flotante: queda mientras no haya jugado (se puede esconder en esta visita).
+  const teaser = !g && (state.games || []).find(x => x.active && !ls('nx-game-done-' + x.id) && (ls(KEY(x.id)) || x.floating) && !sessionStorage.getItem('nx-game-tz-' + x.id));
   if (!g) {
     if (!teaser) return null;
     const best = Math.max(0, ...teaser.prizes.filter(p => p.kind === 'porcentaje').map(p => p.value));
+    const label = teaser.texts.teaser || (best ? `Hasta ${best}%` : 'Tu regalo');
     return (
-      <div className="gm-teaser" key={tz}>
-        <button className="gm-teaser-open" onClick={() => setOpen(teaser.id)}>{teaser.texts.teaser || (best ? `¡Hasta ${best}% OFF!` : '¡Gana un premio!')}</button>
-        <button className="gm-teaser-x" aria-label="Cerrar" onClick={() => { try { localStorage.setItem('nx-game-tz-' + teaser.id, '1'); } catch { /* */ } setTz(tz + 1); }}>×</button>
+      <div className="gm-teaser gm-gift" key={tz}>
+        <button className="gm-teaser-open" onClick={() => setOpen(teaser.id)} aria-label={'Abrir ' + teaser.name + ': ' + label}>
+          <span className="gm-gift-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5" /></svg></span>
+          <span className="gm-gift-tag">{label}</span>
+        </button>
+        <button className="gm-teaser-x" aria-label="Esconder el regalo" onClick={() => { try { sessionStorage.setItem('nx-game-tz-' + teaser.id, '1'); } catch { /* */ } setTz(tz + 1); }}>×</button>
       </div>
     );
   }

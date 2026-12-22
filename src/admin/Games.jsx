@@ -6,7 +6,7 @@ import { GamePlayer, GAME_TYPES } from '../games/GameHost.jsx';
 import { themeVars } from '../sections/registry.jsx';
 import { Card, Badge, PageHead, Btn, Field, Toggle, Empty } from '../ui.jsx';
 
-const TRIGGER_NAMES = { tiempo: 'A los X segundos', salida: 'Cuando va a salir', scroll: 'Al bajar la mitad de la página' };
+const TRIGGER_NAMES = { tiempo: 'A los X segundos', 'tiempo-scroll': 'A los X segundos o al bajar la página (lo que pase primero)', salida: 'Cuando va a salir', scroll: 'Al bajar la mitad de la página' };
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
 export default function Games({ id }) {
@@ -69,15 +69,18 @@ function GameEditor({ id }) {
             <div className="grid-2">
               <Field label="Nombre interno"><input className="input" value={g.name} onChange={e => edit(x => { x.name = e.target.value; })} /></Field>
               <Field label="Cuándo aparece"><select className="input" value={g.trigger.type} onChange={e => edit(x => { x.trigger.type = e.target.value; })}>{Object.entries(TRIGGER_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-              {g.trigger.type === 'tiempo' && <Field label="Segundos"><input className="input" type="number" min="0" value={g.trigger.seconds} onChange={e => edit(x => { x.trigger.seconds = +e.target.value; })} /></Field>}
+              {g.trigger.type === 'tiempo-scroll' && <Field label="Al bajar (% de la página)"><input className="input" type="number" min="10" max="90" value={g.trigger.scroll ?? 40} onChange={e => edit(x => { x.trigger.scroll = +e.target.value; })} /></Field>}
+              {['tiempo', 'tiempo-scroll'].includes(g.trigger.type) && <Field label="Segundos"><input className="input" type="number" min="0" value={g.trigger.seconds} onChange={e => edit(x => { x.trigger.seconds = +e.target.value; })} /></Field>}
               <Field label="Dónde se ve"><select className="input" value={g.position} onChange={e => edit(x => { x.position = e.target.value; })}><option value="centro">Centrado (ventana)</option><option value="derecha">Tarjeta a la derecha</option><option value="abajo">Hoja desde abajo</option></select></Field>
-              <Field label="Pedir WhatsApp o correo"><select className="input" value={g.ask} onChange={e => edit(x => { x.ask = e.target.value; })}><option value="despues">Al final, para entregar el código (recomendado)</option><option value="nunca">No pedir (código directo)</option></select></Field>
+              <Field label="Pedir WhatsApp o correo"><select className="input" value={g.ask} onChange={e => edit(x => { x.ask = e.target.value; })}>{g.type === 'ruleta' && <option value="antes">Antes de girar: nombre, cumpleaños, correo y celular (como Devier)</option>}<option value="despues">Al final, para entregar el código (recomendado)</option><option value="nunca">No pedir (código directo)</option></select></Field>
+              {g.type === 'ruleta' && <Field label="Color del botón Girar"><input type="color" value={g.spinColor || '#111111'} onChange={e => edit(x => { x.spinColor = e.target.value; })} /></Field>}
+              <Field label="Si la cierran sin jugar"><select className="input" value={g.frequency || 'una-vez'} onChange={e => edit(x => { x.frequency = e.target.value; })}><option value="una-vez">No vuelve a salir sola</option><option value="7-dias">Vuelve a salir a los 7 días</option></select></Field>
               <Field label="El código dura (días)"><input className="input" type="number" min="1" value={g.codeDays} onChange={e => edit(x => { x.codeDays = +e.target.value; })} /></Field>
               <Field label="Compra mínima para usarlo"><input className="input" type="number" min="0" value={g.minSubtotal} onChange={e => edit(x => { x.minSubtotal = +e.target.value; })} /></Field>
             </div>
           </Card>
           <Card title="Textos">
-            <div className="grid-2">{tx('title', 'Título')}{tx('subtitle', 'Subtítulo')}{g.type === 'ruleta' && tx('cta', 'Botón para jugar')}{tx('win', 'Si gana ({{premio}})')}{tx('lose', 'Si no gana')}{tx('claim', 'Botón para recibir el código')}</div>
+            <div className="grid-2">{tx('title', 'Título')}{tx('subtitle', 'Subtítulo')}{g.type === 'ruleta' && tx('cta', 'Botón para jugar')}{tx('win', 'Si gana ({{premio}})')}{tx('lose', 'Si no gana')}{tx('claim', 'Botón para recibir el código')}{g.ask === 'antes' && tx('birthday', 'Aviso bajo la fecha de nacimiento')}{tx('teaser', 'Botón flotante (ej. «Hasta 25%»)')}</div>
           </Card>
           {g.type === 'quiz' && (
             <Card title="Respuestas (cada una pone una etiqueta al contacto)">

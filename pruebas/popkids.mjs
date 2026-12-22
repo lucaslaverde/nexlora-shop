@@ -65,7 +65,7 @@ await pg.mouse.move(2, 2); await wait(300);
 await pg.evaluate(() => { const k = 'nexlora-shop-v5:popkids'; const s = JSON.parse(localStorage.getItem(k)); s._template = 'popkids-real-3'; s.settings.favicon = 'https://popkids.com.co/cdn/shop/files/LOGO-NEGRO-_1.png?width=96'; s.settings.storeName = 'POP editado'; for (const p of s.pages) for (const x of p.sections) if (x.type === 'header') x.settings.logoWidth = 110; localStorage.setItem(k, JSON.stringify(s)); });
 await pg.reload({ waitUntil: 'networkidle2' }); await wait(1200);
 const v3 = await pg.evaluate(() => { const s = JSON.parse(localStorage.getItem('nexlora-shop-v5:popkids')); return { ic: s.settings.favicon, n: s.settings.storeName, w: s.pages.find(p => p.kind === 'inicio').sections.find(x => x.type === 'header').settings.logoWidth, t: s._template }; });
-check(/REVISAR/.test(v3.ic) && /cdn.shopify.com/.test(v3.ic) && v3.w === 125 && v3.n === 'POP editado' && v3.t === 'popkids-real-4', 'una tienda de la versión 3 se actualiza y conserva lo editado');
+check(/REVISAR/.test(v3.ic) && /cdn.shopify.com/.test(v3.ic) && v3.w === 125 && v3.n === 'POP editado' && v3.t === 'popkids-real-5', 'una tienda de la versión 3 se actualiza y conserva lo editado');
 check(!errs.length, 'sin errores de JavaScript ' + errs.slice(0, 2).join(' | '));
 await b.close();
 console.log(`\n${ok} bien, ${bad} mal`);

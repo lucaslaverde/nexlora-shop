@@ -10,7 +10,22 @@ import { PRESTIGE_TEMPLATE, PRESET_TEMPLATES } from '../storefront/productTempla
 
 // El icono de la pestaña es la «O» verde, como en popkids.com.co (no el logo completo).
 export const POPKIDS_FAVICON = 'https://cdn.shopify.com/s/files/1/0816/4995/9165/files/REVISAR-SI-SE-VE.png?v=1778727056&width=96';
-export const POPKIDS_VERSION = 'popkids-real-4';
+// Ruleta de POP (19 dic 2026): azul turquesa, blanco y verde POP, a los 6 s o al bajar el 40 %.
+export const popRuleta = g => ({
+  ...g, name: 'Ruleta de bienvenida POP', active: true, ask: 'antes', spinColor: '#298421', frequency: '7-dias', position: 'centro',
+  trigger: { type: 'tiempo-scroll', seconds: 6, scroll: 40 },
+  texts: { title: 'Gira y gana', subtitle: 'Déjanos tus datos y descubre tu descuento', cta: 'Girar', win: '¡Ganaste {{premio}}!', lose: 'Esta vez no salió, pero tienes envío gratis desde $250.000.', claim: 'Recibir mi código', birthday: 'Tendrás un regalo en tu mes de cumpleaños', teaser: 'Hasta 25%' },
+  prizes: [
+    { id: 'p1', label: '10 % OFF', kind: 'porcentaje', value: 10, weight: 50, color: '#4fb6d3' },
+    { id: 'p2', label: '15 % OFF', kind: 'porcentaje', value: 15, weight: 25, color: '#ffffff' },
+    { id: 'p3', label: '25 % OFF', kind: 'porcentaje', value: 25, weight: 25, color: '#298421' },
+    { id: 'p4', label: '10 % OFF', kind: 'porcentaje', value: 10, weight: 0, color: '#4fb6d3' },
+    { id: 'p5', label: '15 % OFF', kind: 'porcentaje', value: 15, weight: 0, color: '#ffffff' },
+    { id: 'p6', label: '25 % OFF', kind: 'porcentaje', value: 25, weight: 0, color: '#298421' },
+  ],
+  codeDays: 15, minSubtotal: 0, stats: { views: 0, plays: 0, wins: 0, leads: 0, redeemed: 0, revenue: 0 },
+});
+export const POPKIDS_VERSION = 'popkids-real-5';
 // Fotos desde el CDN de Shopify: popkids.com.co/cdn a veces no responde y el logo quedaba en blanco.
 const CDN = 'https://cdn.shopify.com/s/files/1/0816/4995/9165/files/';
 const s = (type, settings) => ({ id: uid('s'), type, hidden: false, settings });
@@ -47,7 +62,8 @@ export function popkidsState(base) {
   st.giftCards = [];
   // Sin datos inventados: la tienda empieza limpia.
   for (const k of ['orders', 'customers', 'conversations', 'deals', 'tasks', 'events', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend', 'suppliers', 'purchaseOrders', 'formSubmissions']) st[k] = [];
-  st.games = (st.games || []).map(g => ({ ...g, active: false }));
+  // Ruleta de bienvenida como la de popkids.com.co: datos dentro de la ruleta, 10/15/25 % y regalo flotante.
+  st.games = (st.games || []).map(g => (g.type === 'ruleta' ? popRuleta(g) : { ...g, active: false }));
   // Nada de popups con descuentos que POP KIDS no ofrece (se activan desde Marketing si los quieren).
   st.forms = (st.forms || []).map(f => ({ ...f, active: false }));
   const sub = (label, items) => ({ label, link: '#/tienda/coleccion/' + items[0][1], children: items.slice(1).map(([l, h]) => ({ label: l, link: '#/tienda/coleccion/' + h })) });
