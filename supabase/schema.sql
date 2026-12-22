@@ -1548,6 +1548,20 @@ alter table public.chat_threads add constraint chat_threads_tags_check check (ca
 create unique index if not exists chat_threads_customer on public.chat_threads (shop_id, customer_id) where customer_id is not null and channel = 'web';
 create index if not exists chat_threads_cust on public.chat_threads (customer_id, last_at desc) where customer_id is not null;
 
+-- Solo se asigna a alguien del equipo de esa tienda (dueño o miembro).
+create or replace function public.nexo_assignee_check() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.assignee is not null and new.assignee is distinct from old.assignee
+     and not exists (select 1 from public.shops where id = new.shop_id and owner_id = new.assignee)
+     and not exists (select 1 from public.shop_members where shop_id = new.shop_id and user_id = new.assignee) then
+    raise exception 'Solo puedes asignar el chat a alguien del equipo';
+  end if;
+  return new;
+end $$;
+drop trigger if exists nexo_assignee_check on public.chat_threads;
+create trigger nexo_assignee_check before update of assignee on public.chat_threads for each row execute function public.nexo_assignee_check();
+
 -- El equipo solo cambia lo de atención (nunca de tienda, canal, dirección ni cliente).
 revoke insert, update, delete on public.chat_threads from authenticated;
 grant update (name, contact, status, assignee, tags, pinned, unread) on public.chat_threads to authenticated;
@@ -2059,7 +2073,8 @@ begin
     'answered', exists (select 1 from public.chat_messages where thread_id = t.id and id > m.id and dir in ('out', 'bot')),
     'ai_today', (select count(*) from public.chat_messages where thread_id = t.id and meta ? 'ai' and created_at > now() - interval '1 day'),
     'ai_shop_today', (select count(*) from public.chat_messages where shop_id = s.id and meta ? 'ai' and created_at > now() - interval '1 day'),
-    'history', (select coalesce(jsonb_agg(jsonb_build_object('dir', h.dir, 'body', h.body) order by h.id), '[]') from (select id, dir, body from public.chat_messages where thread_id = t.id and dir <> 'note' and id <= m.id order by id desc limit 14) h),
+    -- Las respuestas que calculó el navegador del visitante NO cuentan como de la tienda (no son confiables).
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('dir', h.dir, 'body', h.body) order by h.id), '[]') from (select id, dir, body from public.chat_messages where thread_id = t.id and dir <> 'note' and not (dir = 'bot' and coalesce((meta->>'browser')::boolean, false)) and id <= m.id order by id desc limit 14) h),
     'store', jsonb_build_object('name', coalesce(pub->'settings'->>'storeName', s.name), 'url', coalesce(pub->'settings'->>'storeUrl', ''),
       'currency', coalesce(pub->'settings'->>'currency', 'COP'),
       'products', (select coalesce(jsonb_agg(jsonb_build_object('t', p->>'title', 'p', p->>'price', 's', p->>'slug', 'q', p->>'stock', 'd', left(regexp_replace(coalesce(p->>'description', ''), '<[^>]+>', ' ', 'g'), 160))), '[]')

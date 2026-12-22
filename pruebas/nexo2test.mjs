@@ -68,6 +68,7 @@ ok(!!(await as(AGE, () => err(() => q(`insert into public.chat_messages (shop_id
 th = (await one(AGE, 'select unread from public.chat_threads where id = $1', [st.thread]));
 ok(th.unread === 0, 'al responder se limpian los no leídos');
 await as(AGE, () => q(`update public.chat_threads set status = 'cerrado', assignee = $2, tags = '{vip}' where id = $1`, [st.thread, AGE]));
+ok(/equipo/.test(await as(AGE, () => err(() => q(`update public.chat_threads set assignee = $2 where id = $1`, [st.thread, OTRO])))), 'no se puede asignar un chat a alguien de afuera');
 ok(!!(await as(AGE, () => err(() => q(`update public.chat_threads set customer_id = $2 where id = $1`, [st.thread, OTRO])))), 'el equipo no puede pasar un chat a otra cuenta');
 ok(!!(await as(AGE, () => err(() => q(`update public.chat_threads set shop_id = $2 where id = $1`, [st.thread, shopB.id])))), 'el equipo no puede mover un chat a otra tienda');
 await as('anon', () => q(`select public.chat_post('nexlora-3d', $1, $2, 'Otra pregunta', null)`, [st.thread, st.token]));

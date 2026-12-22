@@ -66,12 +66,14 @@ const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', '
 const mimeBase = (m: string) => String(m || '').split(';')[0].trim().toLowerCase();
 const kindOf = (mime: string) => mime.startsWith('image/') ? 'image' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('video/') ? 'video' : 'document';
 const KIND_TEXT: Record<string, string> = { image: '📷 Foto', audio: '🎤 Nota de voz', video: '🎥 Video' };
+const encPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+const FILE_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}$/;
 async function storagePut(path: string, bytes: Uint8Array, mime: string) {
-  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/nexo-media/${path}`, { method: 'POST', body: bytes, headers: { ...H, 'Content-Type': mime, 'x-upsert': 'false' } });
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/nexo-media/${encPath(path)}`, { method: 'POST', body: bytes, headers: { ...H, 'Content-Type': mime, 'x-upsert': 'false' } });
   if (!r.ok) throw new Error('storage ' + r.status + ' ' + (await r.text()).slice(0, 120));
 }
 async function storageSign(path: string, days = 30) {
-  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/nexo-media/${path}`, { method: 'POST', headers: H, body: JSON.stringify({ expiresIn: days * 86400 }) });
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/nexo-media/${encPath(path)}`, { method: 'POST', headers: H, body: JSON.stringify({ expiresIn: days * 86400 }) });
   const out = await r.json().catch(() => ({}));
   if (!r.ok || !out.signedURL) throw new Error('firma de archivo ' + r.status);
   return `${SUPABASE_URL}/storage/v1${out.signedURL}`;
@@ -282,8 +284,8 @@ async function send(req: Request, slug: string, b: any) {
   // Archivo ya subido por el equipo al Storage de ESTE chat.
   let media: (Media & { path: string; size?: number; kind: string }) | undefined;
   if (b.media?.path) {
-    const path = String(b.media.path); const mime = mimeBase(b.media.mime);
-    if (!path.startsWith(`${shop.id}/${th.id}/`) || path.includes('..') || !MIME_OK.test(mime)) return json({ ok: false, error: 'Archivo no válido' }, 400);
+    const path = String(b.media.path); const mime = mimeBase(b.media.mime); const seg = path.split('/');
+    if (seg.length !== 3 || seg[0] !== shop.id || seg[1] !== th.id || !FILE_RE.test(seg[2]) || seg[2].includes('..') || !MIME_OK.test(mime)) return json({ ok: false, error: 'Archivo no válido' }, 400);
     media = { path, mime, name: String(b.media.name || '').slice(0, 120), size: Number(b.media.size) || undefined, kind: kindOf(mime), url: await storageSign(path) };
   }
   if (!msgText && !b.template && !media) return json({ ok: false, error: 'Mensaje vacío' }, 400);
@@ -396,7 +398,7 @@ async function internal(req: Request) {
     return json({ ok: true, pushed });
   }
   const who = t.name ? t.name.split(' ')[0] : 'Un cliente';
-  const pushed = await pushTo(t.assignee ? [t.assignee] : ev.staff, { title: `${who} · ${CH_NAME[t.channel] || 'Chat'} · ${s.name}`, body: m.body.slice(0, 140), url: `${WEB_URL}#/chat/${t.id}`, tag: t.id });
+  const pushed = await pushTo(t.assignee && ev.staff.includes(t.assignee) ? [t.assignee] : ev.staff, { title: `${who} · ${CH_NAME[t.channel] || 'Chat'} · ${s.name}`, body: m.body.slice(0, 140), url: `${WEB_URL}#/chat/${t.id}`, tag: t.id });
   const ai = await aiReply(ev);
   return json({ ok: true, pushed, ai });
 }
