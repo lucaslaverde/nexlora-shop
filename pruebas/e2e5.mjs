@@ -102,12 +102,20 @@ await owner.screenshot({ path: OUT + 'f5-pedido-llego.png' });
 await shopper.evaluate(() => { localStorage.removeItem('nx-game-done-g1'); });
 await shopper.goto(link); await sleep(1500);
 ok(await shopper.$('.gm-teaser-open') !== null, 'píldora del juego en la tienda real');
+// Si en ese momento salió el formulario emergente de la tienda, se cierra primero (si no, el clic lo cierra a él).
+if (await shopper.$('.sf-form-layer')) { await shopper.mouse.click(8, 8); await sleep(500); }
 await shopper.click('.gm-teaser-open'); await sleep(500);
-await click(shopper, '.gm-wheel .gm-btn', 'Girar'); await sleep(5200);
-const isWin = await shopper.$('.gm-form');
+// En la tienda real los datos van ANTES de jugar: sin datos el servidor no sortea (no hay tiquetes anónimos).
+await shopper.waitForSelector('.gm-card', { timeout: 10000 }).catch(() => {}); await sleep(800);
+const askOk = await shopper.$('.gm-form input[aria-label="WhatsApp o correo"]') !== null && !(await shopper.$('.gm-wheel'));
+if (!askOk) console.log('  juego:', await shopper.evaluate(() => document.querySelector('.gm-card')?.innerText.slice(0, 200)));
+ok(askOk, 'pide los datos antes de jugar');
+await setVal(shopper, '.gm-form input[aria-label="Tu nombre"]', 'Pedro'); await setVal(shopper, '.gm-form input[aria-label="WhatsApp o correo"]', '3201234567');
+await click(shopper, '.gm-form button', 'Jugar'); await shopper.waitForSelector('.gm-wheel .gm-btn', { timeout: 20000 }).catch(() => {});
+ok((await sql(`select count(*)::int n from game_plays where phone = '3201234567'`))[0].n === 1, 'el servidor sorteó y guardó la jugada al recibir los datos');
+await click(shopper, '.gm-wheel .gm-btn', 'Girar'); await sleep(5600); await shopper.waitForSelector('.gm-code, .gm-won', { timeout: 15000 }).catch(() => {});
+const isWin = await shopper.$('.gm-code');
 if (isWin) {
-  await setVal(shopper, '.gm-form input[aria-label="Tu nombre"]', 'Pedro'); await setVal(shopper, '.gm-form input[aria-label="WhatsApp o correo"]', '3201234567');
-  await click(shopper, '.gm-form button', ''); await sleep(1500);
   const code = await shopper.evaluate(() => document.querySelector('.gm-code')?.textContent);
   ok(/^GANA-/.test(code || ''), 'premio: código emitido por el servidor ' + code);
   ok((await sql(`select count(*)::int n from codes where code = '${code}' and data->>'contactKey' = '3201234567'`))[0].n === 1, 'el código quedó personal para ese WhatsApp');

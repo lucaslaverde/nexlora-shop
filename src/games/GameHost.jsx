@@ -156,29 +156,34 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const [prize, setPrize] = useState(() => pickPrize(game.prizes));
   const prizeRef = useRef(prize);
   const [info, setInfo] = useState({ name: '', birthday: '', email: '', phone: '' });
-  const [phase, setPhase] = useState('play'); // play → result → done
+  const live0 = server.mode === 'public' && !preview;
+  // Tienda real: sin datos no hay jugada (un tiquete anónimo se podría pedir muchas veces hasta sacar el premio mayor).
+  // Ruleta «antes»: datos dentro de la ruleta. Raspa, caja y ruleta normal: paso previo. Cuestionario: datos al final.
+  const askFirst = live0 && !before && game.type !== 'quiz';
+  const [phase, setPhase] = useState(askFirst ? 'ask' : 'play'); // (ask →) play → result → done
+  const [again, setAgain] = useState(false);
   const [answer, setAnswer] = useState(null);
   const [form, setForm] = useState({ contact: '', name: '', ok: true });
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const counted = useRef(false);
-  // En la tienda real el premio lo elige el servidor (play_game). Datos antes: premio + código al girar.
-  // Datos después: al abrir llega un tiquete con el premio y se cobra con claim_prize.
-  const live = server.mode === 'public' && !preview;
-  const [ticket, setTicket] = useState(null);
-  const [ready, setReady] = useState(!live || before);
+  // En la tienda real el premio lo sortea el servidor (play_game) cuando llegan los datos, y lo guarda por persona.
+  const live = live0;
+  const [ready, setReady] = useState(!askFirst);
   const takePrize = id => {
     const pz = game.prizes.find(p => p.id === id)
       || (id == null ? game.prizes.find(p => p.kind !== 'nada') : game.prizes.find(p => p.kind === 'nada'))
       || prizeRef.current;
     prizeRef.current = pz; setPrize(pz); return pz;
   };
-  useEffect(() => {
-    if (!live || before) return;
-    rpc('play_game', { p_slug: publicSlug(), p_game: game.id, p_contact: null })
-      .then(r => { setTicket(r.ticket); takePrize(r.prize); setReady(true); })
-      .catch(e => setErr(e.message));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Jugada en el servidor con los datos de la persona: devuelve el premio (y el código si ganó).
+  const playLive = p_contact => {
+    setBusy(true); setErr('');
+    return rpc('play_game', { p_slug: publicSlug(), p_game: game.id, p_contact })
+      .then(r => { const pz = takePrize(r?.prize); const c = r?.code || ''; setCode(c); setAgain(!!r?.again); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } return pz; })
+      .catch(er => { setErr(er.message); return null; })
+      .finally(() => setBusy(false));
+  };
   const start = () => { if (counted.current || preview) return; counted.current = true; try { localStorage.setItem('nx-game-done-' + game.id, '1'); } catch { /* */ } mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.plays++; }); };
   const won = prizeRef.current.kind !== 'nada';
   const rec = answer && state.products.find(p => p.id === answer.productId);
@@ -187,14 +192,11 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const finish = (contact, extra = {}) => {
     const prize = prizeRef.current; const won = prize.kind !== 'nada';
     if (preview) { setCode(won ? 'PREVIA-123' : ''); setPhase('done'); return; }
-    if (live && before) { setPhase('done'); return; } // ya se cobró al girar
+    if (live && (before || askFirst)) { setPhase('done'); return; } // ya se jugó en el servidor
     if (live) {
       if (!contact) { setErr('Escribe tu WhatsApp o correo para recibir el código.'); return; }
       const isMail = contact.includes('@');
-      setBusy(true);
-      rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_ticket: ticket, p_contact: { name: extra.name || form.name, email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
-        .then(r => { if (r && 'prize' in r) takePrize(r.prize); const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
-        .catch(e => setErr(e.message)).finally(() => setBusy(false));
+      playLive({ name: extra.name || form.name, email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' }).then(pz => { if (pz) setPhase('done'); });
       return;
     }
     let issued = '';
@@ -234,11 +236,7 @@ export function GamePlayer({ game, onClose, preview = false }) {
     const e = okInfo(); if (e) { setErr(e + ' Así te enviamos tu premio.'); return null; }
     setErr('');
     if (live) {
-      setBusy(true);
-      return rpc('play_game', { p_slug: publicSlug(), p_game: game.id, p_contact: { name: info.name.trim(), email: info.email.trim(), phone: info.phone.trim(), birthday: info.birthday || '', marketing: form.ok } })
-        .then(r => { const pz = takePrize(r.prize); const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } start(); return pz; })
-        .catch(er => { setErr(er.message); return null; })
-        .finally(() => setBusy(false));
+      return playLive({ name: info.name.trim(), email: info.email.trim(), phone: info.phone.trim(), birthday: info.birthday || '', marketing: form.ok }).then(pz => { if (pz) start(); return pz; });
     }
     const pz = pickPrizeFor(game.prizes, info.email); prizeRef.current = pz; setPrize(pz); start(); return pz;
   };
@@ -249,16 +247,34 @@ export function GamePlayer({ game, onClose, preview = false }) {
     if (!okMail && !okPhone) return setErr('Escribe un WhatsApp (10 dígitos) o un correo válido.');
     setErr(''); finish(v);
   };
+  const askSubmit = e => {
+    e.preventDefault();
+    const v = form.contact.trim(); const isMail = /^\S+@\S+\.\S+$/.test(v);
+    if (!isMail && v.replace(/\D/g, '').length < 10) return setErr('Escribe un WhatsApp (10 dígitos) o un correo válido.');
+    playLive({ name: form.name, email: isMail ? v : '', phone: isMail ? '' : v, marketing: form.ok }).then(pz => { if (pz) { setReady(true); setPhase('play'); } });
+  };
 
   return (
     <div className={'gm-card' + (before && phase === 'play' ? ' is-before' : '')} style={game.spinColor ? { '--gm-spin': game.spinColor } : undefined}>
       <button className="gm-x" onClick={onClose} aria-label="Cerrar">×</button>
+      {phase === 'ask' && <>
+        <h3 className="gm-title">{game.texts.title}</h3>
+        {game.texts.subtitle && <p className="gm-sub">{game.texts.subtitle}</p>}
+        <form className="gm-form" onSubmit={askSubmit}>
+          <p className="gm-sub">Déjanos tus datos para jugar: ahí te enviamos tu premio.</p>
+          <input aria-label="Tu nombre" placeholder="Tu nombre" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+          <input aria-label="WhatsApp o correo" placeholder="WhatsApp o correo" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} />
+          <label className="gm-check"><input type="checkbox" checked={form.ok} onChange={e => setForm({ ...form, ok: e.target.checked })} /> Acepto recibir ofertas (puedo darme de baja cuando quiera)</label>
+          {err && <p className="gm-err" role="alert">{err}</p>}
+          <button className="gm-btn" disabled={busy}>{busy ? 'Un momento…' : 'Jugar'}</button>
+        </form>
+      </>}
       {phase === 'play' && <>
         <h3 className="gm-title">{game.texts.title}</h3>
         {game.texts.subtitle && <p className="gm-sub">{game.texts.subtitle}</p>}
         <div className={before ? 'gm-before' : 'gm-plain'}>
         {!ready && <p className="gm-sub" role="status">{err || 'Preparando tu juego…'}</p>}
-        {ready && game.type === 'ruleta' && <Wheel game={game} prize={prize} logo={S.favicon || S.logoImage} onStart={before ? spinStart : () => { start(); return prizeRef.current; }} onDone={() => (before ? finish(info.email.trim(), { name: info.name.trim(), phone: info.phone.trim(), birthday: info.birthday }) : setPhase('result'))} />}
+        {ready && game.type === 'ruleta' && <Wheel game={game} prize={prize} logo={S.favicon || S.logoImage} onStart={before ? spinStart : () => { start(); return prizeRef.current; }} onDone={() => (before ? finish(info.email.trim(), { name: info.name.trim(), phone: info.phone.trim(), birthday: info.birthday }) : setPhase(askFirst ? 'done' : 'result'))} />}
         {before && <form className="gm-form gm-data" onSubmit={e => e.preventDefault()}>
           <input aria-label="Nombre" placeholder="Nombre" autoComplete="name" value={info.name} onChange={e => setInfo({ ...info, name: e.target.value })} />
           <label className="gm-bday"><span>Fecha de nacimiento (opcional)</span><input type="date" aria-label="Fecha de nacimiento (opcional)" value={info.birthday} onChange={e => setInfo({ ...info, birthday: e.target.value })} /></label>
@@ -269,18 +285,18 @@ export function GamePlayer({ game, onClose, preview = false }) {
           {err && <p className="gm-err" role="alert">{err}</p>}
         </form>}
         </div>
-        {ready && game.type === 'raspa' && <Scratch game={game} prize={prize} onStart={start} onDone={() => setPhase('result')} />}
-        {ready && game.type === 'caja' && <Boxes prize={prize} onStart={start} onDone={() => setPhase('result')} />}
+        {ready && game.type === 'raspa' && <Scratch game={game} prize={prize} onStart={start} onDone={() => setPhase(askFirst ? 'done' : 'result')} />}
+        {ready && game.type === 'caja' && <Boxes prize={prize} onStart={start} onDone={() => setPhase(askFirst ? 'done' : 'result')} />}
         {ready && game.type === 'quiz' && <Quiz game={game} onStart={start} onDone={o => { setAnswer(o); setPhase('result'); }} />}
       </>}
       {phase === 'result' && <>
-        {won && <Confetti />}
-        <div className="gm-big">{won ? '🎉' : '🙌'}</div>
-        <h3 className="gm-title">{won ? vars(game.texts.win) : vars(game.texts.lose)}</h3>
-        {won && game.minSubtotal > 0 && <p className="gm-sub">Válido en compras desde {money(game.minSubtotal, S)}.</p>}
+        {won && !live && <Confetti />}
+        <div className="gm-big">{live ? '✨' : won ? '🎉' : '🙌'}</div>
+        <h3 className="gm-title">{live ? '¡Gracias por responder!' : won ? vars(game.texts.win) : vars(game.texts.lose)}</h3>
+        {won && !live && game.minSubtotal > 0 && <p className="gm-sub">Válido en compras desde {money(game.minSubtotal, S)}.</p>}
         {(won || game.type === 'quiz') && (game.ask !== 'nunca' || server.mode === 'public') ? (
           <form className="gm-form" onSubmit={submit}>
-            <p className="gm-sub">¿A dónde te enviamos {won ? 'tu código' : 'la recomendación'}?</p>
+            <p className="gm-sub">¿A dónde te enviamos {live ? 'tu resultado' : won ? 'tu código' : 'la recomendación'}?</p>
             <input aria-label="Tu nombre" placeholder="Tu nombre" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
             <input aria-label="WhatsApp o correo" placeholder="WhatsApp o correo" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} />
             <label className="gm-check"><input type="checkbox" checked={form.ok} onChange={e => setForm({ ...form, ok: e.target.checked })} /> Acepto recibir ofertas (puedo darme de baja cuando quiera)</label>
@@ -290,9 +306,10 @@ export function GamePlayer({ game, onClose, preview = false }) {
         ) : <button className="gm-btn" onClick={() => (won ? finish(null) : onClose())}>{won ? (game.texts.claim || 'Ver mi código') : 'Seguir comprando'}</button>}
       </>}
       {phase === 'done' && <>
-        {before && code && <Confetti />}
-        <div className="gm-big">{before ? (code ? '🎉' : '🙌') : '✅'}</div>
-        {before && <p className="gm-sub gm-won">{code ? vars(game.texts.win) : vars(game.texts.lose)}</p>}
+        {(before || live) && code && <Confetti />}
+        <div className="gm-big">{before || live ? (code ? '🎉' : '🙌') : '✅'}</div>
+        {(before || live) && <p className="gm-sub gm-won">{code ? vars(game.texts.win) : vars(game.texts.lose)}</p>}
+        {again && <p className="gm-sub">Ya habías jugado: te guardamos tu resultado.</p>}
         {code ? <>
           <h3 className="gm-title">Tu código: <span className="gm-code">{code}</span></h3>
           <p className="gm-sub">{prizeText(prizeRef.current, S)} · válido {game.codeDays || 7} días{game.minSubtotal ? ` desde ${money(game.minSubtotal, S)}` : ''}. Ya quedó listo para tu checkout.</p>

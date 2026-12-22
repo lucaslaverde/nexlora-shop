@@ -76,6 +76,35 @@ await correr({
     check(d && d.value === 10 && d.limit === 1, 'el código es personal, de 1 uso y del 10 %');
     check(!p.errs.length, 'sin errores: ' + p.errs.join(' | '));
   },
+  'Primera compra (5 perfumes)': async ({ abrir, check, sleep }) => {
+    const p = await abrir({ store: 'perfumes' }); await sinRuleta(p);
+    await p.ir('/proveedores/primera-compra'); await sleep(1200);
+    const rows = await p.$$eval('.kit-table tbody tr', r => r.length);
+    check(rows === 5, 'trae 5 perfumes para empezar (' + rows + ')');
+    check(await p.$$eval('.kit-table .badge', b => b.length) === 5, 'los 5 costos salen marcados «estimado»');
+    check(/estimado/i.test(await p.$eval('.kit-warn', e => e.innerText).catch(() => '')), 'avisa que la ganancia no es real hasta poner la factura');
+    // Costo real de factura del Khamrah y comisión del 3 %: la ganancia se recalcula.
+    const costIn = (await p.$$('.kit-table tbody tr'))[0];
+    const inp = await costIn.$('input[aria-label="Costo de factura"]'); await inp.click({ count: 3 }); await inp.type('80000'); await sleep(300);
+    const fee = await p.$('.kit-costs input'); await fee.click({ count: 3 }); await fee.type('3'); await sleep(500);
+    let st = await p.estado(); const k0 = st.starterKit.items[0];
+    const esperado = Number(k0.sell) - 80000 - Math.round(Number(k0.sell) * 0.03);
+    const txt = await (await p.$$('.kit-table tbody tr'))[0].evaluate(e => e.innerText.replace(/\./g, ''));
+    check(txt.includes(String(esperado)), `ganancia del Khamrah con costo real y 3 % de comisión: $${esperado}`);
+    check(await p.$$eval('.kit-table .badge', b => b.length) === 4, 'ese costo deja de ser «estimado»');
+    // Proveedor nuevo para todos (se crea desde el selector) y órdenes de compra.
+    for (let i = 0; i < 5; i++) { const c = (await p.$$('.kit-table tbody tr'))[i]; const pi = await c.$('.picker input'); await pi.click(); await pi.type(i ? 'Distribuidora Medellín' : 'Distribuidora Medellín'); await sleep(250); await p.keyboard.press('Enter'); await sleep(350); }
+    st = await p.estado();
+    check(st.suppliers.filter(x => x.name === 'Distribuidora Medellín').length === 1 && st.starterKit.items.every(i => i.supplierId), 'el proveedor se crea una vez y queda en las 5 líneas');
+    await p.clic('button', 'Crear órdenes de compra'); await sleep(900);
+    st = await p.estado(); const po = st.purchaseOrders.find(x => x.notes === 'Primera compra');
+    check(po && po.status === 'borrador' && po.items.reduce((a, i) => a + i.qty, 0) === 10, 'crea 1 orden de compra en borrador con los 10 frascos');
+    await p.ir('/proveedores/primera-compra'); await sleep(800);
+    await p.clic('button', 'Guardar costos en los productos'); await sleep(900);
+    st = await p.estado(); const kh = st.products.find(x => x.id === 'f1');
+    check(kh.cost === 80000 && kh.costEstimated === false, 'el costo real queda guardado en el producto');
+    check(!p.errs.length, 'sin errores: ' + p.errs.join(' | '));
+  },
   'Avisos en la página': async ({ abrir, check, sleep }) => {
     const p = await abrir({ store: 'perfumes' }); await sinRuleta(p);
     await p.ir('/tienda'); await sleep(24000);
