@@ -2,7 +2,7 @@
 
 ## 22 de diciembre de 2026 · Ruleta más segura
 
-- El servidor decide el premio de la ruleta: sale del correo con la misma fórmula que ve el cliente y nunca acepta premios con peso 0. La tienda muestra el premio que confirma el servidor. Migración lista en `supabase/migraciones/2026-12-22-ruleta-premio-servidor.sql` (con su archivo para deshacer); falta aplicarla en Supabase con el permiso de Lucas.
+- El servidor elige el premio de todos los juegos (ruleta, raspa, cajas): al azar según el peso, guardado en `game_plays`. La página ya no manda el premio. Si los datos se piden antes de girar, `play_game` entrega premio y código; si se piden después, entrega un tiquete que se cobra con `claim_prize`. Una jugada por persona y juego: el mismo celular **o** el mismo correo recibe el mismo premio. Reemplaza la versión «premio por correo», que nunca se aplicó: con esa fórmula se podía calcular qué correo saca el premio mayor. Migración `supabase/migraciones/2026-12-22-ruleta-en-servidor.sql` (y su deshacer).
 
 ## 21 de diciembre de 2026 · Lo de Devier en Nexlora Shop + Ámbar Perfumería (sin publicar)
 

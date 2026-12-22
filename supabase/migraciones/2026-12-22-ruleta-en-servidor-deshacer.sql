@@ -1,4 +1,11 @@
--- Deshace 2026-12-22-ruleta-premio-servidor.sql: vuelve claim_prize a como estaba.
+-- Deshace 2026-12-22-ruleta-en-servidor.sql: vuelve la función claim_prize de antes (el navegador manda el premio).
+-- La tabla game_plays NO se borra (guarda las jugadas); queda sin uso.
+drop function if exists public.play_game(text, text, jsonb);
+drop function if exists public.nx_settle_play(uuid, jsonb, text, text, text, jsonb);
+drop function if exists public.nx_prev_play(uuid, text, text, text);
+drop function if exists public.nx_active_game(uuid, text);
+drop function if exists public.nx_pick_prize(jsonb);
+drop function if exists public.claim_prize(text, text, text, jsonb);
 create or replace function public.claim_prize(p_slug text, p_game text, p_prize text, p_contact jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare s public.shops; doc jsonb; g jsonb; pz jsonb; key text; prev jsonb; v_code text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; n int;
@@ -34,4 +41,6 @@ begin
       'answer', left(coalesce(p_contact->>'answer', ''), 80), 'tag', left(coalesce(p_contact->>'tag', ''), 40), 'at', now()));
   return jsonb_build_object('code', v_code);
 end $$;
-drop function if exists public.nx_pick_prize(jsonb, text);
+
+revoke execute on function public.claim_prize(text, text, text, jsonb) from public;
+grant execute on function public.claim_prize(text, text, text, jsonb) to anon, authenticated;
