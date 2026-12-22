@@ -312,3 +312,6 @@
   .sf-glass:has(.ch-bubble.ch-right) .sf-preview-bar { bottom: 220px !important; }
   .sf:has(.sf-mbar):has(.ch-bubble.ch-right) .sf-wa-fab { bottom: 228px !important; }
 }
+
+/* Pago a cuotas (aviso tipo Addi) */
+.sf-cuotas { margin: 6px 0 0; font-size: 14px; font-weight: 400; color: var(--sf-muted, rgba(60,60,67,.75)); }

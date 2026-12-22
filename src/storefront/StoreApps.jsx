@@ -218,3 +218,19 @@ export function SmartBadge({ p }) {
     : cfg.ship && freeFrom && p.price >= freeFrom ? ['Envío gratis', 'ship'] : null;
   return b ? <span className={'sf-smart ' + b[1]}>{b[0]}</span> : null;
 }
+
+// ---------- Pago a cuotas (aviso tipo Addi) ----------
+export function cuotaText(state, price) {
+  if (!on(state, 'cuotas')) return '';
+  const cfg = state.apps.cuotas || {};
+  const n = Math.min(24, Math.max(2, Number(cfg.n) || 4));
+  if (!(price > 0) || price < (Number(cfg.min) || 0)) return '';
+  const valor = money(Math.ceil(price / n), state.settings);
+  return (cfg.text || 'O págalo en {{n}} cuotas de {{valor}} con {{entidad}}')
+    .replaceAll('{{n}}', String(n)).replaceAll('{{valor}}', valor).replaceAll('{{entidad}}', cfg.provider || 'Addi');
+}
+export function Cuotas({ price }) {
+  const { state } = useStore();
+  const t = cuotaText(state, price);
+  return t ? <p className="sf-cuotas">{t}</p> : null;
+}

@@ -32,7 +32,7 @@ import { searchProducts } from '../commerce/search.js';
 import { deliveryRange, minutesToCutoff, shipDay, savedDept, saveDept } from '../commerce/delivery.js';
 import { CIUDADES, deptOfCity } from '../commerce/ciudades.js';
 import { LegalPage, ContactPage, AboutPage, NotFound, Breadcrumbs, useSeo } from './Pages.jsx';
-import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
+import { Cuotas, Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
 
 const UTM_KEY = 'nx-utm';
 const stockOf = p => (Number.isFinite(Number(p?.stock)) && p?.stock !== null && p?.stock !== '' ? Math.max(0, Number(p.stock)) : Infinity);
@@ -384,7 +384,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
     title: () => <div className="sf-title-row"><h1 className="sf-h2">{p.title}</h1><FavHeart p={p0} big /></div>,
     rating: () => <Stars productId={p.id} />,
-    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline" style={L.offerInline}>{activeOffer(p0)}</span>}</div>,
+    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline" style={L.offerInline}>{activeOffer(p0)}</span>}<Cuotas price={tier?.price ?? p.price} /></div>,
     photoNote: () => /makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>,
     options: () => (p0.options || []).filter(o => o.values.length).map(o => (
       <div key={o.name} className="sf-opt">
