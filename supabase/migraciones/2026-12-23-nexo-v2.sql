@@ -32,6 +32,17 @@ end $$;
 alter table public.shops alter column code set default public.nx_new_code();
 alter table public.shops alter column code set not null;
 create unique index if not exists shops_code on public.shops (code);
+alter table public.shops drop constraint if exists shops_code_check;
+alter table public.shops add constraint shops_code_check check (code ~ '^[A-HJ-NP-Z2-9]{6}$');
+-- El código lo pone el servidor y no cambia (nadie puede copiar el de otra tienda).
+create or replace function public.nx_code_lock() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then new.code := public.nx_new_code();
+  elsif new.code is distinct from old.code then raise exception 'El código de la tienda no se puede cambiar'; end if;
+  return new;
+end $$;
+drop trigger if exists nx_code_lock on public.shops;
+create trigger nx_code_lock before insert or update on public.shops for each row execute function public.nx_code_lock();
 
 -- ---------- Equipo ----------
 create table if not exists public.shop_members (
@@ -78,6 +89,7 @@ create table if not exists public.shop_invites (
   used_by uuid references auth.users(id) on delete set null,
   used_at timestamptz
 );
+alter table public.shop_invites add column if not exists created_by uuid default auth.uid() references auth.users(id) on delete cascade;
 alter table public.shop_invites enable row level security;
 revoke all on public.shop_invites from anon, authenticated;
 
@@ -113,7 +125,7 @@ create unique index if not exists chat_threads_customer on public.chat_threads (
 create index if not exists chat_threads_cust on public.chat_threads (customer_id, last_at desc) where customer_id is not null;
 
 -- El equipo solo cambia lo de atención (nunca de tienda, canal, dirección ni cliente).
-revoke insert, update on public.chat_threads from authenticated;
+revoke insert, update, delete on public.chat_threads from authenticated;
 grant update (name, contact, status, assignee, tags, pinned, unread) on public.chat_threads to authenticated;
 
 -- ---------- Mensajes: notas internas, quién envió, respuesta citada, reacciones ----------
@@ -122,7 +134,7 @@ alter table public.chat_messages add constraint chat_messages_dir_check check (d
 alter table public.chat_messages add column if not exists sender uuid default auth.uid() references auth.users(id) on delete set null;
 alter table public.chat_messages add column if not exists reply_to bigint;
 alter table public.chat_messages add column if not exists reaction text not null default '' check (length(reaction) <= 16);
-revoke insert, update on public.chat_messages from authenticated;
+revoke insert, update, delete on public.chat_messages from authenticated;
 grant insert (shop_id, thread_id, dir, body, meta, status, reply_to) on public.chat_messages to authenticated;
 grant update (reaction) on public.chat_messages to authenticated;
 
@@ -357,7 +369,8 @@ language sql stable security definer set search_path = public as $$
 create or replace function public.nexo_shop_by_code(p_code text) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('slug', slug, 'name', name, 'code', code) from public.shops
-  where code = upper(btrim(coalesce(p_code, ''))) or slug = lower(btrim(coalesce(p_code, ''))) limit 1 $$;
+  where code = upper(btrim(coalesce(p_code, ''))) or slug = lower(btrim(coalesce(p_code, '')))
+  order by (code = upper(btrim(coalesce(p_code, '')))) desc limit 1 $$;
 
 create or replace function public.nexo_team(p_shop uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -405,6 +418,8 @@ begin
   select * into i from public.shop_invites where token_hash = public.nx_sha(p_token) and used_at is null and expires_at > now() and length(coalesce(p_token, '')) >= 32 for update;
   if i.id is null then raise exception 'La invitación venció o ya se usó. Pide una nueva.'; end if;
   if exists (select 1 from public.shops where id = i.shop_id and owner_id = auth.uid()) then raise exception 'Ya eres el dueño de esta tienda'; end if;
+  -- Quien invitó debe seguir siendo dueño o administrador (si lo sacaron, su invitación no vale).
+  if i.created_by is not null and public.nexo_srv_role(i.shop_id, i.created_by) not in ('dueño', 'admin') then raise exception 'La invitación venció o ya se usó. Pide una nueva.'; end if;
   select email into em from auth.users where id = auth.uid();
   insert into public.shop_members (shop_id, user_id, role, name, email) values (i.shop_id, auth.uid(), i.role, i.name, coalesce(em, ''))
     on conflict (shop_id, user_id) do update set role = excluded.role;
@@ -430,6 +445,7 @@ begin
   if target is null then return false; end if;
   if not (p_user = auth.uid() or me = 'dueño' or (me = 'admin' and target = 'agente')) then raise exception 'Sin permiso'; end if;
   delete from public.shop_members where shop_id = p_shop and user_id = p_user;
+  delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null;
   update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user;
   return true;
 end $$;
@@ -446,7 +462,8 @@ language plpgsql volatile security definer set search_path = public as $$
 declare s public.shops; tid uuid; em text; nm text; n int;
 begin
   if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
-  select * into s from public.shops where code = upper(btrim(coalesce(p_code, ''))) or slug = lower(btrim(coalesce(p_code, ''))) limit 1;
+  select * into s from public.shops where code = upper(btrim(coalesce(p_code, ''))) or slug = lower(btrim(coalesce(p_code, '')))
+    order by (code = upper(btrim(coalesce(p_code, '')))) desc limit 1;
   if s.id is null then raise exception 'No encontramos una tienda con ese código'; end if;
   select id into tid from public.chat_threads where shop_id = s.id and customer_id = auth.uid() and channel = 'web';
   if tid is not null then return tid; end if;
@@ -498,7 +515,8 @@ begin
     return other;
   end if;
   select email into em from auth.users where id = auth.uid();
-  update public.chat_threads set customer_id = auth.uid(), contact = contact || jsonb_build_object('account', true, 'email', coalesce(em, '')) where id = t.id;
+  -- El token del navegador deja de servir: desde ahora el chat solo se abre con la cuenta.
+  update public.chat_threads set customer_id = auth.uid(), secret_hash = null, contact = contact || jsonb_build_object('account', true, 'email', coalesce(em, '')) where id = t.id;
   return t.id;
 end $$;
 
@@ -568,5 +586,98 @@ do $$ begin
     execute 'grant select on public.nexo_internal, public.nexo_push, public.shop_members, public.nexo_profiles, public.chat_quick to service_role';
     execute 'grant delete on public.nexo_push to service_role';
     execute 'grant select, insert, update on public.chat_threads, public.chat_messages to service_role';
+  end if;
+end $$;
+
+-- ---------- Solo para la Edge Function (llave de servicio) ----------
+create or replace function public.nexo_srv_role(p_shop uuid, p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(case when exists (select 1 from public.shops where id = p_shop and owner_id = p_user) then 'dueño'
+    else (select role from public.shop_members where shop_id = p_shop and user_id = p_user) end, '') $$;
+
+create or replace function public.nexo_srv_internal_ok(p_key text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.nexo_internal where id = 1 and secret = p_key and length(coalesce(p_key, '')) >= 32) $$;
+
+-- Hilo para subir un archivo: visitante web (token) o cliente con cuenta (p_user). Frena abusos.
+create or replace function public.nexo_srv_upload_thread(p_slug text, p_thread uuid, p_token text, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare t public.chat_threads; n int;
+begin
+  if p_user is not null then select * into t from public.chat_threads where id = p_thread and customer_id = p_user;
+  else t := public.nx_chat_thread(p_slug, p_thread, p_token); end if;
+  if t.id is null then return null; end if;
+  select count(*) into n from public.chat_messages where thread_id = t.id and dir = 'in' and meta ? 'media' and created_at > now() - interval '10 minutes';
+  if n >= 10 then raise exception 'Enviaste muchos archivos seguidos. Espera unos minutos.'; end if;
+  return jsonb_build_object('id', t.id, 'shop_id', t.shop_id, 'channel', t.channel);
+end $$;
+
+-- Todo lo que la función necesita saber cuando entra un mensaje (avisos push e IA).
+create or replace function public.nexo_srv_event(p_message bigint) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare m public.chat_messages; t public.chat_threads; s public.shops; pub jsonb;
+begin
+  select * into m from public.chat_messages where id = p_message;
+  if m.id is null then return null; end if;
+  select * into t from public.chat_threads where id = m.thread_id;
+  select * into s from public.shops where id = m.shop_id;
+  select data into pub from public.shop_public where shop_id = s.id;
+  return jsonb_build_object(
+    'message', jsonb_build_object('id', m.id, 'dir', m.dir, 'body', m.body, 'meta', m.meta),
+    'thread', jsonb_build_object('id', t.id, 'channel', t.channel, 'address', t.address, 'name', t.name, 'assignee', t.assignee, 'customer', t.customer_id is not null, 'last_in_at', t.last_in_at),
+    'shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name),
+    'staff', (select coalesce(jsonb_agg(u), '[]') from (select s.owner_id u union select user_id from public.shop_members where shop_id = s.id) x),
+    'human_recent', exists (select 1 from public.chat_messages where thread_id = t.id and dir = 'out' and not coalesce((meta->>'auto')::boolean, false) and created_at > now() - interval '30 minutes'),
+    'answered', exists (select 1 from public.chat_messages where thread_id = t.id and id > m.id and dir in ('out', 'bot')),
+    'ai_today', (select count(*) from public.chat_messages where thread_id = t.id and meta ? 'ai' and created_at > now() - interval '1 day'),
+    'ai_shop_today', (select count(*) from public.chat_messages where shop_id = s.id and meta ? 'ai' and created_at > now() - interval '1 day'),
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('dir', h.dir, 'body', h.body) order by h.id), '[]') from (select id, dir, body from public.chat_messages where thread_id = t.id and dir <> 'note' and id <= m.id order by id desc limit 14) h),
+    'store', jsonb_build_object('name', coalesce(pub->'settings'->>'storeName', s.name), 'url', coalesce(pub->'settings'->>'storeUrl', ''),
+      'currency', coalesce(pub->'settings'->>'currency', 'COP'),
+      'products', (select coalesce(jsonb_agg(jsonb_build_object('t', p->>'title', 'p', p->>'price', 's', p->>'slug', 'q', p->>'stock', 'd', left(regexp_replace(coalesce(p->>'description', ''), '<[^>]+>', ' ', 'g'), 160))), '[]')
+        from (select p from jsonb_array_elements(coalesce(pub->'products', '[]')) p where coalesce(p->>'status', 'active') in ('active', 'activo') limit 80) x)));
+end $$;
+
+create or replace function public.nexo_srv_subs(p_users uuid[]) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'endpoint', endpoint, 'p256dh', p256dh, 'auth', auth)), '[]') from public.nexo_push where user_id = any(p_users) $$;
+create or replace function public.nexo_srv_unsub(p_id bigint) returns boolean
+language sql volatile security definer set search_path = public as $$ delete from public.nexo_push where id = p_id returning true $$;
+
+create or replace function public.nexo_srv_set_media(p_message bigint, p_media jsonb) returns boolean
+language sql volatile security definer set search_path = public as $$
+  update public.chat_messages set meta = meta || jsonb_build_object('media', p_media) where id = p_message returning true $$;
+
+-- Envía y guarda un mensaje de la tienda (quién lo envió, respuesta citada y archivo).
+create or replace function public.nexo_srv_out(p_shop uuid, p_thread uuid, p_dir text, p_body text, p_ext text, p_status text, p_meta jsonb, p_sender uuid, p_reply bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare r public.chat_messages;
+begin
+  if p_dir not in ('out', 'bot') then raise exception 'dir'; end if;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, ext_id, status, meta, sender, reply_to)
+    values (p_shop, p_thread, p_dir, left(coalesce(nullif(btrim(p_body), ''), '📎 Archivo'), 4096), nullif(p_ext, ''), coalesce(p_status, 'ok'), coalesce(p_meta, '{}'), p_sender,
+      (select id from public.chat_messages where id = p_reply and thread_id = p_thread))
+    returning * into r;
+  return to_jsonb(r);
+end $$;
+
+create or replace function public.nexo_srv_in_media(p_thread uuid, p_body text, p_media jsonb, p_user uuid) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads; mid bigint;
+begin
+  select * into t from public.chat_threads where id = p_thread;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, sender) values (t.shop_id, t.id, 'in', left(coalesce(nullif(btrim(p_body), ''), '📎 Archivo'), 2000), jsonb_build_object('media', p_media), p_user)
+    returning id into mid;
+  return mid;
+end $$;
+
+revoke execute on function public.nexo_srv_role(uuid, uuid), public.nexo_srv_internal_ok(text), public.nexo_srv_upload_thread(text, uuid, text, uuid), public.nexo_srv_event(bigint),
+  public.nexo_srv_subs(uuid[]), public.nexo_srv_unsub(bigint), public.nexo_srv_set_media(bigint, jsonb), public.nexo_srv_out(uuid, uuid, text, text, text, text, jsonb, uuid, bigint),
+  public.nexo_srv_in_media(uuid, text, jsonb, uuid) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.nexo_srv_role(uuid, uuid), public.nexo_srv_internal_ok(text), public.nexo_srv_upload_thread(text, uuid, text, uuid), public.nexo_srv_event(bigint),
+      public.nexo_srv_subs(uuid[]), public.nexo_srv_unsub(bigint), public.nexo_srv_set_media(bigint, jsonb), public.nexo_srv_out(uuid, uuid, text, text, text, text, jsonb, uuid, bigint),
+      public.nexo_srv_in_media(uuid, text, jsonb, uuid) to service_role';
   end if;
 end $$;

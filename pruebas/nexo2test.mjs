@@ -34,6 +34,10 @@ await q(`insert into public.shop_admin (shop_id, data) values ($1, '{}'), ($2, '
 ok(/^[A-HJ-NP-Z2-9]{6}$/.test(shop.code) && shop.code !== shopB.code, 'cada tienda recibe un código corto distinto');
 ok((await one('anon', `select public.nexo_shop_by_code($1) r`, [shop.code.toLowerCase()])).r.slug === 'nexlora-3d', 'el código encuentra la tienda (sin importar mayúsculas)');
 
+ok(/no se puede cambiar/.test(await as(DUE, () => err(() => q(`update public.shops set code = $1 where id = $2`, [shopB.code, shop.id])))), 'un dueño no puede cambiar su código (ni copiar el de otra tienda)');
+await q(`insert into public.shops (owner_id, slug, name) values ('${DUE2}', $1, 'Impostora')`, [shop.code.toLowerCase()]).catch(() => {});
+ok((await one('anon', `select public.nexo_shop_by_code($1) r`, [shop.code])).r.name === 'Nexlora 3D', 'si otra tienda usa el código como dirección, gana el código real');
+
 // Equipo
 const tok = (await one(DUE, `select public.nexo_invite_create($1, 'agente', 'Ana') r`, [shop.id])).r;
 ok(tok.length === 64, 'el dueño crea una invitación');
@@ -77,6 +81,8 @@ const w = (await q(`select headers from net.salida where url like '%canal=intern
 ok(w && w.headers['x-nexo-internal']?.length === 64, 'cada mensaje de cliente despierta la función con el secreto interno');
 ok(!!(await as(DUE, () => err(() => q('select * from public.nexo_internal')))), 'nadie con sesión lee el secreto interno');
 
+ok(!!(await as(AGE, () => err(() => q('delete from public.chat_messages where thread_id = $1', [st.thread])))) && !!(await as(AGE, () => err(() => q('delete from public.chat_threads where id = $1', [st.thread])))), 'nadie del equipo puede borrar chats ni mensajes');
+
 // Tareas y respuestas rápidas
 await as(AGE, () => q(`insert into public.chat_tasks (shop_id, thread_id, title, due_at) values ($1, $2, 'Llamar a Pepe', now() + interval '1 day')`, [shop.id, st.thread]));
 ok((await one(DUE, 'select count(*)::int n from public.chat_tasks')).n === 1, 'el dueño ve la tarea que creó el asesor');
@@ -110,7 +116,8 @@ await as('anon', () => q(`select public.chat_post('otra', $1, $2, 'hola otra', n
 ok(!!(await as(CLI, () => err(() => q(`select public.chat_claim('otra', $1, $2)`, [st2.thread, 'x'.repeat(64)])))), 'sin el token del chat no se puede reclamar');
 await as(CLI, () => q(`select public.chat_claim('otra', $1, $2)`, [st2.thread, st2.token]));
 ok((await one(CLI, 'select public.nexo_me_threads() r')).r.length === 2, 'el chat de la tienda pasa a la cuenta del cliente');
-ok(/otra cuenta/.test(await as(OTRO, () => err(() => q(`select public.chat_claim('otra', $1, $2)`, [st2.thread, st2.token])))), 'un chat ya reclamado no se puede robar');
+ok(!(await one('anon', `select public.chat_poll('otra', $1, $2, 0) r`, [st2.thread, st2.token])).r, 'después de pasarlo a la cuenta, el enlace viejo del navegador ya no abre el chat');
+ok(/otra cuenta|no encontrado/.test(await as(OTRO, () => err(() => q(`select public.chat_claim('otra', $1, $2)`, [st2.thread, st2.token])))), 'un chat ya reclamado no se puede robar');
 
 // QR
 const qr = (await one('anon', `select public.nexo_qr_new('Chrome en Windows') r`)).r;
@@ -126,6 +133,15 @@ const got = (await one('anon', `select public.nexo_qr_poll($1, $2) r`, [qr.id, q
 ok(got.estado === 'listo' && got.token_hash === 'hash-uno', 'el computador recibe el enlace de un solo uso');
 ok((await one('anon', `select public.nexo_qr_poll($1, $2) r`, [qr.id, qr.secret])).r.estado === 'vencido', 'el enlace sale una sola vez');
 ok(!(await as('srv', () => q(`select public.nexo_qr_set($1, $2, 'otro') r`, [qr.id, OTRO]))).rows[0].r, 'un QR usado no se puede volver a aprobar');
+
+// Invitación de un admin que luego sacan
+const ADM = U('6'); await q(`insert into auth.users values ('${ADM}', 'adm@x.co')`);
+const tokA = (await one(DUE, `select public.nexo_invite_create($1, 'admin', 'Adm') r`, [shop.id])).r;
+await as(ADM, () => q(`select public.nexo_invite_accept($1)`, [tokA]));
+const tokX = (await one(ADM, `select public.nexo_invite_create($1, 'agente', 'X') r`, [shop.id])).r;
+ok(!!tokX, 'un admin puede invitar asesores');
+await as(DUE, () => q(`select public.nexo_member_remove($1, $2)`, [shop.id, ADM]));
+ok(!!(await as(OTRO, () => err(() => q(`select public.nexo_invite_accept($1)`, [tokX])))), 'si sacan al admin, sus invitaciones dejan de valer');
 
 // Salir del equipo
 ok(/permiso/i.test(await as(OTRO, () => err(() => q(`select public.nexo_member_remove($1, $2)`, [shop.id, AGE])))), 'alguien de afuera no puede sacar a nadie del equipo');
