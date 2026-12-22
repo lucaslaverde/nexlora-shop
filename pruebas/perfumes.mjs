@@ -41,7 +41,7 @@ await correr({
   'Ofertas: escalonado, 3x2 en decants y códigos': async ({ abrir, check, sleep }) => {
     const p = await abrir({ store: 'perfumes' }); await sinRuleta(p);
     // Carrito armado a mano: 2 frascos de 100 ml (escalonado 8 %) y 3 decants (3x2).
-    const prices = await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); const f = id => s.products.find(x => x.id === id); const v = (id, n) => f(id).variants.find(x => x.id === id + 'v' + n).price; return { a: v('f4', 2), b: v('f6', 2), d: ['f1', 'f2', 'f3'].map(id => v(id, 0)) }; }, p.key);
+    const prices = await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); const f = id => s.products.find(x => x.id === id); const v = (id, n) => f(id).variants.find(x => x.id === id + 'v' + n).price; return { a: v('f4', 2), b: v('f6', 2), d: ['f1', 'f2', 'f3'].map(id => f(id).variants.find(x => x.id === id + 'v0')?.price).filter(Boolean) }; }, p.key);
     await p.evaluate(() => { const k = 'nexlora-shop-cart:perfumes'; localStorage.setItem(k, JSON.stringify([{ productId: 'f4', variantId: 'f4v2', qty: 1 }, { productId: 'f6', variantId: 'f6v2', qty: 1 }])); });
     await p.ir('/tienda/checkout'); await sleep(1500);
     let t = await p.texto();
@@ -50,6 +50,17 @@ await correr({
     await p.escribir('.sf-code-row input', 'BIENVENIDA10'); await p.clic('.sf-code-row button'); await sleep(900);
     t = await p.texto();
     check(/BIENVENIDA10/.test(t) && !/no existe|no es válido/i.test(t), 'el código BIENVENIDA10 se acepta (pedido > $150.000)');
+    check(/no aplica a productos que ya tienen descuento|no se suma/i.test(t), 'avisa que el código no se suma al descuento por cantidad');
+    check(t.replace(/\./g, '').includes(String(prices.a + prices.b - tier)), `el total solo baja el 8 % por cantidad ($${tier})`);
+    // Con un solo frasco no hay descuento por cantidad: ahí el código sí rebaja.
+    await p.evaluate(() => { const k = 'nexlora-shop-cart:perfumes'; localStorage.setItem(k, JSON.stringify([{ productId: 'f4', variantId: 'f4v2', qty: 1 }])); });
+    await p.reload({ waitUntil: 'load' }); await sleep(1500);
+    await p.escribir('.sf-code-row input', 'BIENVENIDA10'); await p.clic('.sf-code-row button'); await sleep(900);
+    check((await p.texto()).replace(/\./g, '').includes(String(Math.round(prices.a * 0.1))), 'con un solo frasco el código sí descuenta el 10 %');
+    if (!prices.d.length) { // CON_DECANTS apagado: no se ofrecen en ninguna parte
+      for (const r of ['/tienda', '/tienda/coleccion/nicho']) { await p.ir(r); await sleep(1500); check(!/decant/i.test(await p.texto()), 'sin decants en ' + r); }
+      return;
+    }
     await p.evaluate(() => { const k = 'nexlora-shop-cart:perfumes'; localStorage.setItem(k, JSON.stringify([{ productId: 'f1', variantId: 'f1v0', qty: 1 }, { productId: 'f2', variantId: 'f2v0', qty: 1 }, { productId: 'f3', variantId: 'f3v0', qty: 1 }])); });
     // El 3x2 viene apagado en la plantilla (aún no distingue decants de frascos): la prueba lo enciende para revisar el cálculo.
     await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.discounts.find(d => d.code === 'DECANTS3X2').active = true; localStorage.setItem(k, JSON.stringify(s)); }, p.key);
