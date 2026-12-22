@@ -9,6 +9,7 @@ import { inCollection } from '../commerce/collections.js';
 import { Stars, FavHeart, FavLink, SmartBadge } from '../storefront/StoreApps.jsx';
 import { MORE_SECTIONS } from './more.jsx';
 import { PRESTIGE_SECTIONS } from './prestige.jsx';
+import { SCENT_SECTIONS } from './scent.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
@@ -761,7 +762,7 @@ export const SECTIONS = {
   },
 };
 
-Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS);
+Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS, SCENT_SECTIONS);
 
 // Plantillas de página completas: un clic y tienes la página armada. Cada sección puede venir con
 // contenido propio: ['tipo', { ajustes }].

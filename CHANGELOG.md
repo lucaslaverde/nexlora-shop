@@ -1,5 +1,14 @@
 # Cambios de Nexlora Shop
 
+## 21 de diciembre de 2026 · Lo de Devier en Nexlora Shop + Ámbar Perfumería (sin publicar)
+
+- Ruleta como la de Devier: los datos se piden antes de girar (nombre, cumpleaños opcional, correo, celular). Tiene aro con luces, logo en el centro y un premio fijo por correo. Se abre a los 6 s o al 40 % de la página, vuelve a salir a los 7 días y deja un botón flotante «Tu regalo».
+- Avisos en la página (app «Avisos»): carrito pendiente, cuánto falta para el envío gratis, último producto visto, pocas unidades, agotado con alternativa, código sin usar, regalo del calendario y novedades. Sale uno a la vez y nunca encima de la ruleta.
+- Tarjeta de sellos (app «Tarjeta de sellos»): 1 sello por compra pagada. Con 2 compras gana 10 %, con 4 gana 20 % y en la 7.ª lleva un regalo. Se ve en el carrito y en el pago, y el premio se aplica con un clic usando un código personal de 1 uso.
+- Sección «Encuesta: encuentra tu aroma»: 4 preguntas que recomiendan perfumes del catálogo. Los gustos quedan como etiquetas en el CRM (aroma:…, uso:…).
+- Calendario de adviento de POP: regalos dibujados con moño y una ventana bonita al abrirlos (foto, colores, tallas, código y agregar al carrito).
+- Tienda de prueba nueva, Ámbar Perfumería (reventa): 16 perfumes de casas de ejemplo con frascos dibujados, decants de 10 ml, ruleta, avisos, sellos y encuesta. Ofertas: escalonado 2 = 8 % y 3 = 12 %, BIENVENIDA10, ENVIOAMBAR y DECANTS3X2. Prueba: `pruebas/perfumes.mjs`.
+
 ## 21 de diciembre de 2026 · Editor nuevo (sin publicar)
 
 - Secciones en tres grupos: Encabezado, Plantilla y Pie de página, con filas compactas.

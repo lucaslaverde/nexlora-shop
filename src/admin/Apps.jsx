@@ -5,8 +5,9 @@ import { trialLeft, TRIAL_DAYS, PAID, togetherFor } from '../storefront/StoreApp
 import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
 import Forms from './Forms.jsx';
 import './discounts.css';
-import { FileText, Bell } from 'lucide-react';
+import { FileText, Bell, Stamp } from 'lucide-react';
 import { NUDGES } from '../storefront/Nudges.jsx';
+import { LOYALTY_DEFAULT } from '../commerce/loyalty.js';
 
 // Apps propias de Nexlora: se instalan con un clic y funcionan en la tienda sin código.
 export const NATIVE_APPS = [
@@ -14,6 +15,7 @@ export const NATIVE_APPS = [
   { id: 'whatsapp', icon: MessageCircle, name: 'Botón de WhatsApp', cat: 'Ventas', text: 'Botón flotante con un mensaje que incluye el producto que la persona está viendo.' },
   { id: 'social', icon: Users, name: 'Prueba social', cat: 'Conversión', text: 'Avisos discretos con compras reales recientes («Laura de Medellín compró…»). Solo nombre y ciudad.' },
   { id: 'avisos', icon: Bell, name: 'Avisos en la página', cat: 'Conversión', text: 'Tarjetitas tipo notificación arriba a la derecha: carrito olvidado, cuánto falta para el envío gratis, lo último que miró, agotados, pocas unidades, regalo del día y códigos sin usar. Uno a la vez y nunca encima de la ruleta.' },
+  { id: 'sellos', icon: Stamp, name: 'Tarjeta de sellos', cat: 'Fidelización', text: 'La tarjeta de fidelidad en digital: 1 sello por compra pagada. Con 2 compras gana 10 %, con 4 gana 20 % y en la 7.ª lleva un regalo. Se ve en el carrito y en el pago, y el premio se usa con un clic.' },
   { id: 'upsell', icon: ShoppingCart, name: 'Venta cruzada en el carrito', cat: 'Conversión', text: 'Sugiere un producto complementario dentro del carrito, con un clic para agregarlo.' },
   { id: 'wishlist', icon: Heart, name: 'Lista de deseos', cat: 'Conversión', text: 'Corazón en cada producto y una página «Mis favoritos». Se guarda en el celular del cliente, sin crear cuenta.' },
   { id: 'recent', icon: History, name: 'Vistos recientemente', cat: 'Conversión', text: 'Debajo de cada producto, los últimos que la persona miró, para que vuelva a ellos sin buscar.' },
@@ -94,6 +96,30 @@ function Installed({ installed }) {
   );
 }
 
+function LoyaltySettings({ cfg, set }) {
+  const { state } = useStore();
+  const setR = (i, k, v) => set('rewards', cfg.rewards.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  return <>
+    <div className="grid-2">
+      <Field label="Nombre de la tarjeta"><input className="input" value={cfg.name} onChange={e => set('name', e.target.value)} /></Field>
+      <Field label="Color"><input type="color" value={cfg.color} onChange={e => set('color', e.target.value)} /></Field>
+      <Field label="Casillas (compras)"><input className="input" type="number" min="3" max="12" value={cfg.total} onChange={e => set('total', Math.max(3, Math.min(12, +e.target.value || 7)))} /></Field>
+      <Field label="Los sellos valen (meses desde la 1.ª compra)"><input className="input" type="number" min="1" value={cfg.months} onChange={e => set('months', Math.max(1, +e.target.value || 12))} /></Field>
+    </div>
+    <Field label="Colecciones que suman" hint="Vacío = toda compra suma. Lo de las demás colecciones no da sello ni recibe el descuento.">
+      <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>{state.collections.map(c => <label key={c.id} className="row" style={{ gap: 6 }}><input type="checkbox" checked={cfg.collections.includes(c.id)} onChange={e => set('collections', e.target.checked ? [...cfg.collections, c.id] : cfg.collections.filter(x => x !== c.id))} />{c.title}</label>)}</div>
+    </Field>
+    <h4 style={{ margin: '14px 0 6px' }}>Premios (para la compra siguiente)</h4>
+    {cfg.rewards.map((r, i) => <div key={i} className="row" style={{ gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+      <span className="muted sm">Con</span><input className="input" style={{ width: 70 }} type="number" min="1" value={r.after} onChange={e => setR(i, 'after', +e.target.value || 1)} aria-label="Compras" /><span className="muted sm">compras:</span>
+      <select className="input" style={{ width: 'auto' }} value={r.type} onChange={e => setR(i, 'type', e.target.value)} aria-label="Premio"><option value="porcentaje">% de descuento</option><option value="regalo">Lleva 2 y uno gratis</option></select>
+      {r.type === 'porcentaje' ? <input className="input" style={{ width: 80 }} type="number" min="1" max="90" value={r.value} onChange={e => setR(i, 'value', +e.target.value || 10)} aria-label="Porcentaje" /> : <input className="input" style={{ flex: 1, minWidth: 180 }} value={r.text || ''} onChange={e => setR(i, 'text', e.target.value)} aria-label="Texto del regalo" />}
+      <button className="icon-btn" aria-label="Quitar premio" onClick={() => set('rewards', cfg.rewards.filter((_, j) => j !== i))}><Trash2 size={15} /></button>
+    </div>)}
+    <Btn onClick={() => set('rewards', [...cfg.rewards, { after: (cfg.rewards.at(-1)?.after || 0) + 2, type: 'porcentaje', value: 10 }])}>Agregar premio</Btn>
+  </>;
+}
+
 function AppSettings({ a }) {
   const { state, mutate } = useStore();
   const cfg = state.apps[a.id] || {};
@@ -114,6 +140,7 @@ function AppSettings({ a }) {
         <Field label="Máximo de avisos por visita"><input className="input" type="number" min="1" max="9" value={cfg.max ?? 5} onChange={e => set('max', Math.max(1, +e.target.value || 1))} /></Field>
         <div className="stack" style={{ gap: 6 }}>{Object.entries(NUDGES).map(([k, l]) => <label key={k} className="row" style={{ gap: 8 }}><input type="checkbox" checked={!(cfg.off || []).includes(k)} onChange={e => set('off', e.target.checked ? (cfg.off || []).filter(x => x !== k) : [...(cfg.off || []), k])} /> {l}</label>)}</div>
       </>}
+      {a.id === 'sellos' && <LoyaltySettings cfg={{ ...LOYALTY_DEFAULT, ...cfg }} set={set} />}
       {a.id === 'upsell' && <div className="grid-2">
         <Field label="Producto que se sugiere"><select className="input" value={cfg.productId ?? 'p4'} onChange={e => set('productId', e.target.value)}>{state.products.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></Field>
         <Field label="Texto"><input className="input" value={cfg.text ?? 'Complétalo con'} onChange={e => set('text', e.target.value)} /></Field>

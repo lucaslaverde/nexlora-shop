@@ -33,6 +33,7 @@ import { deliveryRange, minutesToCutoff, shipDay, savedDept, saveDept } from '..
 import { CIUDADES, deptOfCity } from '../commerce/ciudades.js';
 import { LegalPage, ContactPage, AboutPage, NotFound, Breadcrumbs, useSeo } from './Pages.jsx';
 import PageNudges from './Nudges.jsx';
+import LoyaltyCard from './Loyalty.jsx';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
 
 const UTM_KEY = 'nx-utm';
@@ -789,6 +790,7 @@ function CartDrawer({ lines, setCart, close }) {
           })}
         </div>
         <Upsell lines={lines} />
+        {lines.length > 0 && <LoyaltyCard email={knownEmail()} compact />}
         <footer>
           {pr.discount > 0 && <div className="sf-sumrow"><span>Ahorras</span><b style={{ color: 'var(--sf-primary)' }}>−{money(pr.discount, S)}</b></div>}
           <div className="sf-sumrow"><span>Subtotal</span><b>{money(after, S)}</b></div>
@@ -810,6 +812,8 @@ const PAY_LABEL = { wompi: WOMPI_LABEL, contraentrega: 'Pago contra entrega', tr
 const fmtDay = d => d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' });
 const hoursOf = (S, state, lines) => lines.reduce((s, l) => s + itemHours(S, l.p0 || state.products.find(x => x.id === l.productId), l.variantId) * l.qty, 0);
 const DRAFT = 'nx-checkout', ME = 'nx-mis-datos';
+// Correo que la persona ya escribió en esta tienda (para su tarjeta de sellos en el carrito).
+function knownEmail() { for (const [s, k] of [[() => sessionStorage, DRAFT], [() => localStorage, ME]]) { try { const v = JSON.parse(s().getItem(mineKey(k))); if (v?.email) return v.email; } catch { /* */ } } try { return localStorage.getItem(mineKey('nx-sellos-correo')) || ''; } catch { return ''; } }
 const KEEP = ['name', 'email', 'phone', 'department', 'city', 'address', 'method', 'notes', 'remember'];
 const pickKeys = (o, ks) => Object.fromEntries(ks.filter(k => o?.[k] !== undefined && o[k] !== '').map(k => [k, o[k]]));
 function Checkout({ lines, setCart, onDone }) {
@@ -928,6 +932,7 @@ function Checkout({ lines, setCart, onDone }) {
       });
     });
     keepData(); saveDept(f.department);
+    try { localStorage.setItem(mineKey('nx-sellos-correo'), f.email.trim()); } catch { /* */ }
     onDone();
     location.hash = '#/tienda/gracias/' + number;
   };
@@ -1015,6 +1020,7 @@ function Checkout({ lines, setCart, onDone }) {
       <div className="sf-box">
         <h2 className="sf-h3" style={{ marginTop: 0 }}>Tu pedido</h2>
         {lines.map(l => <div key={l.key} className="sf-line"><img src={sized(l.p.image, 160)} alt="" /><div style={{ fontSize: 14 }}>{l.p.title} × {l.qty}</div><b>{money(l.p.price * l.qty - (pr.tierLines[l.key] || 0), S)}</b></div>)}
+        <LoyaltyCard email={/^\S+@\S+\.\S+$/.test(f.email) ? f.email : ''} onCode={c => { setCode(c); setF(x => ({ ...x, code: c })); }} />
         <div className="sf-row sf-code-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" aria-label="Código de descuento" value={f.code} onChange={set('code')} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } }} autoCapitalize="characters" autoComplete="off" /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={applyCode} disabled={!f.code.trim()}>Aplicar</button></div>
         <div aria-live="polite">
           {code && quoting && <p className="sf-muted sf-small">Revisando el código {code.toUpperCase()}…</p>}
