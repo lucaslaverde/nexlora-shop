@@ -575,6 +575,8 @@ begin\r
   if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
   g := public.nx_active_game(s.id, p_game);\r
   if g is null then raise exception 'Este juego ya terminó'; end if;\r
+  -- Ruleta con datos antes: sin datos no hay jugada (si no, se podrían pedir tiquetes hasta sacar el premio mayor).\r
+  if p_contact is null and g->>'type' = 'ruleta' and g->>'ask' in ('antes', 'before') then raise exception 'Escribe tus datos para girar.'; end if;\r
   if p_contact is not null then\r
     ph := coalesce(nullif(public.nx_phone(p_contact->>'phone'), ''), '');\r
     if length(ph) < 10 then ph := ''; end if;\r
@@ -598,7 +600,7 @@ end $$;\r
 drop function if exists public.claim_prize(text, text, text, jsonb);\r
 create or replace function public.claim_prize(p_slug text, p_game text, p_ticket text, p_contact jsonb) returns jsonb\r
 language plpgsql volatile security definer set search_path = public as $$\r
-declare s public.shops; g jsonb; prev jsonb; ph text; em text; pid text;\r
+declare s public.shops; g jsonb; prev jsonb; ph text; em text; pid text; gp public.game_plays;\r
 begin\r
   select * into s from public.shops where slug = lower(p_slug);\r
   if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
@@ -608,12 +610,15 @@ begin\r
   if length(ph) < 10 then ph := ''; end if;\r
   em := case when coalesce(p_contact->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then lower(btrim(p_contact->>'email')) else '' end;\r
   if ph = '' and em = '' then raise exception 'Escribe un WhatsApp (10 dígitos) o un correo válido.'; end if;\r
+  -- Primero el tiquete: sin uno vigente no se consulta nada.\r
+  select * into gp from public.game_plays where id = p_ticket and shop_id = s.id and game = p_game and created_at > now() - interval '1 day' for update;\r
+  if gp.id is null then raise exception 'Este premio ya no es válido. Vuelve a jugar.'; end if;\r
   -- Ya jugó: recibe lo mismo de la primera vez.\r
   perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'p' || ph)); perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'e' || em));\r
   prev := public.nx_prev_play(s.id, p_game, ph, em);\r
   if prev is not null then return prev; end if;\r
-  select id into pid from public.game_plays where id = p_ticket and shop_id = s.id and game = p_game and claimed_at is null and created_at > now() - interval '1 day' for update;\r
-  if pid is null then raise exception 'Este premio ya no es válido. Vuelve a jugar.'; end if;\r
+  if gp.claimed_at is not null then raise exception 'Este premio ya no es válido. Vuelve a jugar.'; end if;\r
+  pid := gp.id;\r
   return public.nx_settle_play(s.id, g, pid, ph, em, p_contact);\r
 end $$;\r
 \r
