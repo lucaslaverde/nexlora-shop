@@ -2,7 +2,7 @@
 // Asignación, estados (abierta / pendiente / cerrada), notas internas, respuestas rápidas con «/»,
 // enviar producto o formulario, plantillas cuando la ventana de 24 h de WhatsApp está cerrada.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageCircle, Instagram, Globe, Bot, UserCheck, Send, Check, Trash2, Sparkles, StickyNote, Package, FileText, Clock, CheckCircle2, RotateCcw, Zap, Plus, ShoppingBag, X } from 'lucide-react';
+import { MessageSquare, Mail, PenSquare, MessageCircle, Instagram, Globe, Bot, UserCheck, Send, Check, Trash2, Sparkles, StickyNote, Package, FileText, Clock, CheckCircle2, RotateCcw, Zap, Plus, ShoppingBag, X } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { pushMessage, log, render, addTag, createTask } from '../crm/engine.js';
 import { think, assistantMode } from '../assistant/brain.js';
@@ -12,8 +12,17 @@ import { hasKey } from '../ai/claude.js';
 import { useAi, AiButton } from '../ai/AiBits.jsx';
 import { window24, inboxStats, responseTimes, fmtDuration } from '../crm/metrics.js';
 import { rfmMap, RFM_GROUPS, profile, fmtDoc } from '../crm/fields.js';
+import { ownerSend } from '../nexo/api.js';
+import NewChat from '../nexo/NewChat.jsx';
 
-const CH = { whatsapp: { icon: MessageCircle, label: 'WhatsApp', color: '#25d366' }, instagram: { icon: Instagram, label: 'Instagram', color: '#e1306c' }, web: { icon: Globe, label: 'Chat web', color: '#0a84ff' } };
+const CH = { whatsapp: { icon: MessageCircle, label: 'WhatsApp', color: '#25d366' }, instagram: { icon: Instagram, label: 'Instagram', color: '#e1306c' }, web: { icon: Globe, label: 'Chat web', color: '#0a84ff' }, sms: { icon: MessageSquare, label: 'SMS', color: '#ff9f0a' }, email: { icon: Mail, label: 'Correo', color: '#5e5ce6' } };
+// Vistos como en WhatsApp: ✓ enviado, ✓✓ entregado, ✓✓ azul leído.
+export function Ticks({ m }) {
+  if (!m.srvId && !m.sending && !m.error) return null;
+  if (m.sending) return <span className="tick wait" title="Enviando…">🕓</span>;
+  if (m.status === 'failed' || m.error) return <span className="tick fail" title={m.error || 'No se entregó'}>⚠ no se entregó</span>;
+  return <span className={'tick' + (m.status === 'read' ? ' read' : '')} title={{ sent: 'Enviado', delivered: 'Entregado', read: 'Leído', ok: 'Enviado' }[m.status] || ''}>{m.status === 'delivered' || m.status === 'read' ? '✓✓' : '✓'}</span>;
+}
 export const DEFAULT_AGENTS = ['Yo', 'Asesor', 'Ventas mayoristas', 'Soporte'];
 export const DEFAULT_QUICK = [
   { key: 'hola', text: '¡Hola {{nombre}}! Gracias por escribirnos 😊 ¿En qué te ayudamos?' },
@@ -28,7 +37,8 @@ const ini = n => (n || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toU
 const stageOf = c => c.stage || 'abierta';
 
 export default function Inbox({ id }) {
-  const { state, mutate } = useStore();
+  const { state, mutate, server } = useStore();
+  const [newChat, setNewChat] = useState(false);
   const [view, setView] = useState('abiertas');
   const [chan, setChan] = useState('todos');
   const [q, setQ] = useState('');
@@ -55,7 +65,8 @@ export default function Inbox({ id }) {
   return (
     <div className="page wide">
       <PageHead title="Conversaciones" subtitle={`WhatsApp, Instagram y el chat de la tienda en un solo lugar. Asistente ${state.settings.assistant?.name || ''}: ${mode === 'automatico' ? 'responde solo' : 'sugiere y tú apruebas'}.`}
-        actions={<><a className="btn" href="#/analiticas/crm">Métricas</a><a className="btn" href="#/asistente"><Bot size={16} />Asistente</a></>} />
+        actions={<>{server?.mode === 'owner' && <Btn icon={PenSquare} variant="primary" onClick={() => setNewChat(true)}>Nueva conversación</Btn>}<a className="btn" href="#/configuracion/canales">Canales</a><a className="btn" href="#/analiticas/crm">Métricas</a><a className="btn" href="#/asistente"><Bot size={16} />Asistente</a></>} />
+      {newChat && <NewChat close={() => setNewChat(false)} />}
       <div className="ib-kpis">
         <div><span>Abiertas</span><b>{st.open}</b></div>
         <div className={st.waiting ? 'warn' : ''}><span>Esperan respuesta</span><b>{st.waiting}</b></div>
@@ -105,7 +116,9 @@ export default function Inbox({ id }) {
 }
 
 function Thread({ cv }) {
-  const { state, mutate } = useStore();
+  const { state, mutate, server } = useStore();
+  const live = server?.mode === 'owner' && cv.serverThread && server.shop;
+  const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
   const [mode, setMode] = useState('responder'); // responder | nota
   const [pick, setPick] = useState(null); // 'producto' | 'formulario' | 'plantilla' | null
@@ -127,8 +140,13 @@ function Thread({ cv }) {
     const { force, ...ex } = extra;
     setText('');
     if (mode === 'nota' && !force) { edit(c => { c.messages.push({ from: 'nota', text: t, at: new Date().toISOString(), by: 'Yo' }); }); return; }
-    edit((c, st) => { pushMessage(st, c, 'asesor', t, ex); c.status = 'humano'; if (!c.assignee) c.assignee = 'Yo'; if (stageOf(c) === 'cerrada') c.stage = 'abierta'; log(st, 'chat_respondido', c.contactId, { canal: c.channel }); });
+    edit((c, st) => { pushMessage(st, c, 'asesor', t, { ...ex, ...(live ? { sending: true, by: 'Yo' } : {}) }); c.status = 'humano'; if (!c.assignee) c.assignee = 'Yo'; if (stageOf(c) === 'cerrada') c.stage = 'abierta'; log(st, 'chat_respondido', c.contactId, { canal: c.channel }); });
+    if (live) deliver(t, { text: t, subject: cv.channel === 'email' ? subject : undefined });
   };
+  // Manda por el canal real y marca el mensaje con su id del servidor (o con el error).
+  const deliver = (t, payload) => ownerSend(server.shop, { thread: cv.serverThread, channel: cv.channel, by: 'Yo', ...payload })
+    .then(r => edit(c => { const m = [...c.messages].reverse().find(x => x.sending && x.text === t); if (m && r.message) { m.srvId = r.message.id; m.status = r.message.status; delete m.sending; } }))
+    .catch(e => edit(c => { const m = [...c.messages].reverse().find(x => x.sending && x.text === t); if (m) { m.error = e.message; m.status = 'failed'; delete m.sending; } }));
   const suggest = () => edit((c, st) => {
     const lastClient = [...c.messages].reverse().find(m => m.from === 'cliente');
     if (!lastClient) return;
@@ -143,7 +161,8 @@ function Thread({ cv }) {
       <div className="ib-th">
         <div className="ib-th-who">
           <b>{ct?.name}</b>
-          <span className="muted sm">{CH[cv.channel]?.label}{ct?.phone ? ` · ${ct.phone}` : ''}{ct?.handle ? ` · ${ct.handle}` : ''}</span>
+          <span className="muted sm">{CH[cv.channel]?.label}{ct?.phone ? ` · ${ct.phone}` : ''}{cv.channel === 'email' && cv.address ? ` · ${cv.address}` : ''}{ct?.handle ? ` · ${ct.handle}` : ''}{live ? ' · en vivo' : ''}</span>
+          {cv.claimed && <span className="muted sm" title="Datos escritos por el visitante en el chat: no están verificados">Dice ser: {[cv.claimed.phone, cv.claimed.email].filter(Boolean).join(' · ')} (sin verificar)</span>}
           {wa && <span className={'ib-win ' + (w.open ? 'open' : 'closed')}><Clock size={12} />{w.open ? `Ventana abierta: quedan ${fmtDuration(w.left)}` : 'Ventana de 24 h cerrada: solo plantillas aprobadas'}</span>}
         </div>
         <div className="row ib-th-act">
@@ -157,12 +176,15 @@ function Thread({ cv }) {
         {cv.messages.map((m, i) => (
           <div key={i} className={'bubble ' + m.from}>
             {m.from === 'sugerencia' && <div className="bubble-tag"><Sparkles size={12} /> Sugerencia del asistente</div>}
+            {m.browserBot && <div className="bubble-tag" title="El navegador del visitante generó esta respuesta: alguien podría escribir aquí lo que quiera">Respuesta automática enviada desde el navegador del visitante (sin verificar)</div>}
             {m.from === 'nota' && <div className="bubble-tag"><StickyNote size={12} /> Nota interna{m.by ? ` · ${m.by}` : ''} (el cliente no la ve)</div>}
             {m.from === 'tienda' && m.template && <div className="bubble-tag">Plantilla {m.template}{m.workflow ? ` · ${m.workflow}` : ''}</div>}
             {m.from === 'tienda' && !m.template && m.workflow && <div className="bubble-tag"><Zap size={11} /> {m.workflow}</div>}
             <span style={{ whiteSpace: 'pre-line' }}>{m.text}</span>
             {!!m.products?.length && <div className="bubble-prods">{m.products.map(pid => { const p = state.products.find(x => x.id === pid); return p && <span key={pid}>{p.title} · {money(p.price, S)}</span>; })}</div>}
-            <small>{fmtDate(m.at)}{m.from === 'asistente' ? ' · asistente' : m.from === 'asesor' ? ' · asesor' : ''}</small>
+            {m.media && <div className="bubble-tag">Adjunto ({m.media}): ábrelo en el celular de la tienda</div>}
+            <small>{fmtDate(m.at)}{m.from === 'asistente' ? ' · asistente' : m.from === 'asesor' ? ` · ${m.by || 'asesor'}` : ''} <Ticks m={m} /></small>
+            {m.error && <div className="bubble-err">{m.error} {m.text && <button className="link" onClick={() => { edit(c => { const x = c.messages[i]; x.sending = true; delete x.error; x.status = ''; }); deliver(m.text, { text: m.text }); }}>Reintentar</button>}</div>}
             {m.from === 'sugerencia' && <div className="row"><Btn icon={Check} variant="primary" onClick={() => edit(c => { c.messages[i].from = 'asistente'; c.messages = c.messages.filter(x => x.from !== 'aviso'); })}>Enviar</Btn><Btn icon={Trash2} onClick={() => edit(c => { c.messages.splice(i, 1); })}>Descartar</Btn></div>}
           </div>
         ))}
@@ -184,13 +206,14 @@ function Thread({ cv }) {
           {pick === 'producto' && <><input className="input sm" autoFocus placeholder="Buscar producto" value={pq} onChange={e => setPq(e.target.value)} />
             <div className="ib-pick-list">{state.products.filter(p => p.status === 'activo' && norm(p.title).includes(norm(pq))).slice(0, 6).map(p => <button key={p.id} onClick={() => { send(`${p.title} · ${money(p.price, S)}\n${link('producto/' + p.slug)}`, { products: [p.id], force: true }); setPick(null); }}><img src={p.image} alt="" />{p.title}<em>{money(p.price, S)}</em></button>)}</div></>}
           {pick === 'formulario' && <div className="ib-pick-list">{(state.forms || []).filter(f => f.active).map(f => <button key={f.id} onClick={() => { send(`${f.title}: ${link('f/' + f.id)}`, { form: f.id, force: true }); setPick(null); }}><FileText size={15} />{f.name}<em>{f.fields.length} campos</em></button>)}</div>}
-          {pick === 'plantilla' && <div className="ib-pick-list">{approved.map(t => <button key={t.id} onClick={() => { edit((c, st) => { pushMessage(st, c, 'tienda', render(t.body, { ...vars, codigo: '', enlace: link('') }), { template: t.name }); st.events.unshift({ id: 'e' + Date.now().toString(36), at: new Date().toISOString(), type: 'whatsapp_enviado', contactId: c.contactId, data: { plantilla: t.name } }); }); setPick(null); }}><MessageCircle size={15} />{t.name}<em>{t.category}</em></button>)}{!approved.length && <p className="muted sm">No hay plantillas aprobadas por Meta.</p>}</div>}
+          {pick === 'plantilla' && <div className="ib-pick-list">{approved.map(t => <button key={t.id} onClick={() => { const body = render(t.body, { ...vars, codigo: '', enlace: link('') }); if (live) deliver(body, { text: body, template: { name: t.metaName || t.name, lang: t.lang || 'es', params: (t.params || []).map(k => ({ ...vars, enlace: link('') })[k] || '') } }); edit((c, st) => { pushMessage(st, c, 'tienda', body, { template: t.name, ...(live ? { sending: true } : {}) }); st.events.unshift({ id: 'e' + Date.now().toString(36), at: new Date().toISOString(), type: 'whatsapp_enviado', contactId: c.contactId, data: { plantilla: t.name } }); }); setPick(null); }}><MessageCircle size={15} />{t.name}<em>{t.category}</em></button>)}{!approved.length && <p className="muted sm">No hay plantillas aprobadas por Meta.</p>}</div>}
         </div>}
         {slash.length > 0 && <div className="ib-pick ib-slash">{slash.map(r => <button key={r.key} onClick={() => setText(render(r.text, vars))}><b>/{r.key}</b><span>{render(r.text, vars)}</span></button>)}</div>}
         {locked ? (
           <div className="ib-locked"><Clock size={15} /> Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo deja enviar una <button className="link" onClick={() => setPick('plantilla')}>plantilla aprobada</button>; cuando responda, se abre de nuevo. <button className="link" onClick={() => setMode('nota')}>Escribir una nota interna</button></div>
         ) : (
           <div className="ib-in">
+            {cv.channel === 'email' && mode === 'responder' && <input className="input sm" value={subject} onChange={e => setSubject(e.target.value)} placeholder="Asunto (opcional)" aria-label="Asunto del correo" />}
             <textarea className="input" rows={2} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slash.length && text.length > 1 && slash[0]) { setText(render(slash[0].text, vars)); return; } send(); } }} placeholder={mode === 'nota' ? 'Nota para el equipo (el cliente no la ve)…' : 'Escribe… («/» para respuestas rápidas, Shift+Enter para otra línea)'} aria-label={mode === 'nota' ? 'Nota interna' : 'Respuesta'} />
             <div className="ib-send">
               <Btn icon={mode === 'nota' ? StickyNote : Send} variant="primary" onClick={() => send()}>{mode === 'nota' ? 'Guardar nota' : 'Enviar'}</Btn>

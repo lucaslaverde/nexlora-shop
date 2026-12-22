@@ -26,6 +26,7 @@ import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized, var
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
+import NewsBell from './NewsBell.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { cartKey, readCart, writeCart, cartFromLink, cartLink, mailHint, phoneError, useDialog, useScrollMemory, passMatches, mineKey } from './tools.js';
 import { searchProducts } from '../commerce/search.js';
@@ -154,6 +155,7 @@ export default function Storefront({ path, preview }) {
         {!preview && !inCheckout && parts[0] !== 'f' && <FormHost path={path} />}
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
+        {!preview && !inCheckout && <NewsBell path={path} />}
         {!preview && !inCheckout && <SocialProof />}
         {!preview && !inCheckout && <PageNudges path={path} lines={lines} drawer={drawer} openCart={() => setDrawer(true)} />}
         {live && <CookieBar />}

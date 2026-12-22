@@ -15,6 +15,7 @@ import SettingsPage, { TABS as SETTINGS_TABS } from './admin/Settings.jsx';
 import Community from './admin/Community.jsx';
 import Pqr from './admin/Pqr.jsx';
 import Inbox from './admin/Inbox.jsx';
+import News from './admin/News.jsx';
 import Pipelines from './admin/Pipelines.jsx';
 import Automations from './admin/Automations.jsx';
 import Games from './admin/Games.jsx';
@@ -42,6 +43,7 @@ const NAV = [
   { to: '/automatizaciones', label: 'Automatizaciones', icon: Zap, sub: [['/automatizaciones/plantillas', 'Plantillas de WhatsApp'], ['/automatizaciones/registro', 'Registro']] },
   { sep: 'Marketing' },
   { to: '/marketing', label: 'Campañas', icon: Megaphone },
+  { to: '/noticias', label: 'Noticias y avisos', icon: Bell },
   { to: '/juegos', label: 'Juegos y premios', icon: Gift },
   { sep: 'Canales de venta' },
   { to: '/tienda-online', label: 'Tienda online', icon: Store, sub: [['/tienda-online/secciones', 'Secciones de la página'], ['/tienda-online/temas', 'Temas'], ['/tienda-online/codigo', 'Editar código'], ['/tienda-online/paginas', 'Páginas'], ['/tienda-online/preferencias', 'Preferencias']] },
@@ -53,7 +55,7 @@ const NAV = [
 
 // Buscador de módulos del menú lateral: filtra módulos, submódulos y pestañas de Configuración.
 const fold = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const ALIASES = { '/tienda-online': 'tema editor diseño secciones popup ventanas', '/asistente': 'chat whatsapp bot', '/proveedores': 'dropshipping dropi stock', '/juegos': 'ruleta premios popup', '/apps': 'formularios popup integraciones', '/marketing': 'campañas correo whatsapp', '/descuentos': 'cupones codigos ofertas' };
+const ALIASES = { '/tienda-online': 'tema editor diseño secciones popup ventanas', '/asistente': 'chat whatsapp bot', '/proveedores': 'dropshipping dropi stock', '/juegos': 'ruleta premios popup', '/apps': 'formularios popup integraciones', '/marketing': 'campañas correo whatsapp', '/noticias': 'notificaciones novedades campana anuncios', '/conversaciones': 'nexo whatsapp sms correo chat bandeja', '/descuentos': 'cupones codigos ofertas' };
 function navMatches(q) {
   const f = fold(q).trim(); if (!f) return null;
   const out = [];
@@ -98,6 +100,7 @@ export default function AdminShell({ path }) {
     case 'pqr': page = <Pqr id={seg[1]} />; break;
     case 'pipelines': page = <Pipelines sub={seg[1]} />; break;
     case 'automatizaciones': page = <Automations sub={seg[1]} />; break;
+    case 'noticias': page = <News id={seg[1]} />; break;
     case 'juegos': page = <Games id={seg[1]} />; break;
     case 'asistente': page = <Assistant />; break;
     case 'configuracion': page = <SettingsPage tab={seg[1] || 'general'} />; break;
