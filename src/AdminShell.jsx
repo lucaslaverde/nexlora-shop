@@ -31,7 +31,7 @@ const NAV = [
   { to: '/', label: 'Inicio', icon: Home },
   { to: '/pedidos', label: 'Pedidos', icon: ShoppingBag, badge: 'orders', sub: [['/pedidos/borradores', 'Borradores'], ['/pedidos/abandonados', 'Checkouts abandonados']] },
   { to: '/productos', label: 'Productos', icon: Tag, sub: [['/productos/colecciones', 'Colecciones'], ['/productos/inventario', 'Inventario'], ['/productos/tarjetas', 'Tarjetas de regalo']] },
-  { to: '/proveedores', label: 'Proveedores', icon: Truck, sub: [['/proveedores/dropshipping', 'Dropshipping'], ['/proveedores/reponer', 'Por reponer'], ['/proveedores/ordenes', 'Órdenes de compra']] },
+  { to: '/proveedores', label: 'Proveedores', icon: Truck, sub: [['/proveedores/dropshipping', 'Dropshipping'], ['/proveedores/reponer', 'Por reponer'], ['/proveedores/ordenes', 'Órdenes de compra'], ['/proveedores/primera-compra', 'Primera compra']] },
   { to: '/clientes', label: 'Clientes', icon: Users, sub: [['/clientes/segmentos', 'Segmentos']] },
   { to: '/descuentos', label: 'Descuentos', icon: Percent, sub: [['/descuentos/escalonados', 'Escalonados'], ['/descuentos/personales', 'Códigos personales']] },
   { to: '/contenido', label: 'Contenido', icon: FileText, sub: [['/contenido/metaobjetos', 'Metaobjetos'], ['/contenido/archivos', 'Archivos'], ['/contenido/menus', 'Menús'], ['/contenido/blog', 'Blog']] },
