@@ -102,6 +102,35 @@ function Approve({ id }) {
   );
 }
 
+// ---------- Escribirle a una tienda (QR o código): primero confirmar qué datos verá ----------
+function StartShop({ code, me, onOpen }) {
+  const [shop, setShop] = useState(undefined); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { D.shopByCode(code).then(setShop).catch(e => setErr(e.message)); }, [code]);
+  const go = async () => { setBusy(true); try { await onOpen(await D.meStart(code)); } catch (e) { setErr(e.message); setBusy(false); } };
+  return (
+    <div className="nx-center"><div className="nx-card narrow"><Store size={36} />
+      {err ? <><h2>No se pudo</h2><p>{err}</p><a className="nx-btn" href="#/">Volver</a></> : shop === undefined ? <p>Buscando la tienda…</p> : !shop ? <><h2>No encontramos esa tienda</h2><p>Revisa el código e intenta otra vez.</p><a className="nx-btn" href="#/">Volver</a></>
+        : <><h2>¿Escribirle a {shop.name}?</h2><p>La tienda verá tu nombre (<b>{me.name || 'sin nombre'}</b>) y tu correo (<b>{me.email}</b>){me.phone ? <> y tu teléfono</> : null}, para poder atenderte.</p>
+          <div className="nx-inline center"><a className="nx-ghost" href="#/">Ahora no</a><button className="nx-btn" disabled={busy} onClick={go}>Abrir chat</button></div></>}
+    </div></div>
+  );
+}
+
+// ---------- Pasar el chat de la tienda a la cuenta (solo el de este navegador) ----------
+function ClaimChat({ slug, thread, token, onOpen }) {
+  const local = useMemo(() => D.localChat(thread, token), [thread, token]);
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { await onOpen(await D.claim(slug, thread, token)); } catch (e) { setErr(e.message); setBusy(false); } };
+  return (
+    <div className="nx-center"><div className="nx-card narrow"><MessageCircle size={36} />
+      {err ? <><h2>No se pudo</h2><p>{err}</p><a className="nx-btn" href="#/">Volver</a></>
+        : !local ? <><h2>Este chat no es de este navegador</h2><p>Solo puedes guardar en tu cuenta un chat que empezaste tú, en este mismo navegador. Abre el chat de la tienda aquí y toca «Seguir en Nexo».</p><a className="nx-btn" href="#/">Volver</a></>
+        : <><h2>¿Guardar este chat en tu cuenta?</h2><p>Vas a seguir la conversación con la tienda desde Nexo, en cualquier aparato. La tienda verá tu nombre y correo.</p>
+          <div className="nx-inline center"><a className="nx-ghost" href="#/">Ahora no</a><button className="nx-btn" disabled={busy} onClick={go}>Guardar en mi cuenta</button></div></>}
+    </div></div>
+  );
+}
+
 // ---------- Unirse a un equipo ----------
 function Join({ token, onJoined }) {
   const [info, setInfo] = useState(undefined); const [err, setErr] = useState('');
@@ -212,9 +241,6 @@ function App() {
     if (!me) return;
     const m = path.match(/^\/chat\/([0-9a-f-]{36})$/);
     if (m) { if (threads.some(t => t.id === m[1])) { setView('chats'); setOpenId(m[1]); } else if (mine.some(t => t.id === m[1])) { setView('mis'); setMyOpen(m[1]); } }
-    const s = path.match(/^\/tienda\/([A-Za-z0-9-]{3,41})$/);
-    if (s) D.meStart(s[1]).then(async id => { await reloadMine(); setView('mis'); setMyOpen(id); location.hash = '#/'; }).catch(e => { setErr(e.message); location.hash = '#/'; });
-    if (path === '/reclamar' && q.get('t')) D.claim(q.get('s'), q.get('h'), q.get('t')).then(async id => { await reloadMine(); setView('mis'); setMyOpen(id); location.hash = '#/'; }).catch(e => { setErr(e.message); location.hash = '#/'; });
   }, [path, me?.id, threads.length, mine.length]);
 
   const totalUnread = threads.reduce((n, t) => n + (t.unread > 0 ? 1 : 0), 0) + mine.reduce((n, t) => n + (t.unread > 0 ? 1 : 0), 0);
@@ -224,6 +250,10 @@ function App() {
   if (!sess) return path === '/vincular' || path === '/unirse' ? <><div className="nx-topnote">Inicia sesión para continuar.</div><Auth /></> : <>{err && <div className="nx-topnote">{err}</div>}<Auth /></>;
   if (path === '/vincular' && q.get('id')) return <Approve id={q.get('id')} />;
   if (path === '/unirse' && q.get('t')) return <Join token={q.get('t')} onJoined={loadAll} />;
+  const opened = async id => { await reloadMine(); setView('mis'); setMyOpen(id); location.hash = '#/'; };
+  const tienda = path.match(/^\/tienda\/([A-Za-z0-9-]{3,41})$/);
+  if (tienda && me) return <StartShop code={tienda[1]} me={me} onOpen={opened} />;
+  if (path === '/reclamar' && q.get('t') && me) return <ClaimChat slug={q.get('s')} thread={q.get('h')} token={q.get('t')} onOpen={opened} />;
   if (!me) return <div className="nx-center"><span className="nx-logo pulse">N</span></div>;
 
   const staff = shops.length > 0;

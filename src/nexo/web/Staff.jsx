@@ -146,11 +146,11 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose }) {
       <div className="nx-side-h"><b>Datos del cliente</b><button className="nx-icon" onClick={onClose} aria-label="Cerrar"><X size={18} /></button></div>
       <div className="nx-side-card center"><Avatar name={th.name || th.address} size={64} account={c.account} />
         <input className="nx-name" value={name} onChange={e => setName(e.target.value)} onBlur={() => name !== th.name && patch({ name: name.slice(0, 80) })} aria-label="Nombre del cliente" />
-        {c.account ? <span className="nx-chip ok"><ShieldCheck size={11} /> Cuenta Nexo verificada</span> : th.channel === 'web' ? <span className="nx-chip warn">Datos sin verificar («dice ser»)</span> : null}
+        {c.account ? <span className="nx-chip ok" title="El correo es el de su cuenta de Nexo. Nombre y teléfono los escribió el cliente."><ShieldCheck size={11} /> Correo verificado</span> : th.channel === 'web' ? <span className="nx-chip warn">Datos sin verificar («dice ser»)</span> : null}
       </div>
       <div className="nx-side-card">
         {(th.channel === 'whatsapp' || th.channel === 'sms') && <div className="nx-kv"><Phone size={14} /> +{th.address}</div>}
-        {c.phone && th.channel === 'web' && <div className="nx-kv"><Phone size={14} /> {c.phone}</div>}
+        {c.phone && th.channel === 'web' && <div className="nx-kv"><Phone size={14} /> {c.phone} <small className="nx-sub">(lo escribió el cliente)</small></div>}
         {(th.channel === 'email' ? th.address : c.email) && <div className="nx-kv"><Mail size={14} /> {th.channel === 'email' ? th.address : c.email}</div>}
         <div className="nx-kv"><Store size={14} /> {shop?.name} · <b>{shop?.code}</b></div>
         {c.page && <div className="nx-kv small">Escribió desde: {c.page}</div>}

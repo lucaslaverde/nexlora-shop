@@ -90,13 +90,17 @@ try {
   // 4) Carla (clienta, celular) abre el QR de la tienda → chat
   const carla = await person(true);
   await go(carla, `#/tienda/${shop.code}`);
-  await login(carla, 'carla@correo.co'); await sleep(1200);
-  ok((await text(carla)).includes('Nexlora 3D'), 'al escanear el QR de la tienda, la clienta llega al chat con ella');
+  await login(carla, 'carla@correo.co'); await sleep(1000);
+  const conf = await text(carla);
+  ok(conf.includes('¿Escribirle a Nexlora 3D?') && conf.includes('carla@correo.co'), 'antes de abrir el chat le dice qué datos verá la tienda');
+  ok((await sql(`select count(*)::int n from public.chat_threads`))[0].n === 0, 'y no crea nada hasta que ella confirme');
+  await clickText(carla, 'button', 'Abrir chat'); await sleep(1200);
+  ok((await text(carla)).includes('Nexlora 3D'), 'al confirmar, la clienta llega al chat con la tienda');
   ok(!await carla.$('.nx-rail button[aria-label="Chats de la tienda"]'), 'la clienta no ve nada del equipo');
   await carla.waitForSelector('.nx-composer textarea');
   await carla.type('.nx-composer textarea', 'Hola, ¿tienen la lámpara luna?'); await carla.keyboard.press('Enter'); await sleep(1200);
   const th = (await sql(`select id, unread, name, contact from public.chat_threads where customer_id = '${U.carla}'`))[0];
-  ok(th && th.unread === 1 && th.name === 'Carla Gómez' && th.contact.account === true, 'el mensaje llega a la tienda con nombre y cuenta verificada');
+  ok(th && th.unread === 1 && th.name === 'Carla Gómez' && th.contact.account === true, 'el mensaje llega a la tienda con nombre y correo verificado');
   await shot(carla, '03-clienta-celular');
 
   // 5) Ana atiende: abre, responde, nota interna, se asigna, etiqueta y tarea
@@ -127,6 +131,10 @@ try {
   const ct = await text(carla);
   ok(ct.includes('blanco y en madera') && !ct.includes('envío gratis'), 'Carla ve la respuesta y NO la nota interna');
   await shot(carla, '05-clienta-respuesta');
+
+  // 6b) Un enlace para «reclamar» un chat ajeno no se acepta
+  await go(carla, `#/reclamar?s=nexlora-3d&h=00000000-0000-4000-8000-000000000000&t=${'a'.repeat(48)}`);
+  ok((await text(carla)).includes('no es de este navegador'), 'no deja pasar a su cuenta un chat que empezó otra persona');
 
   // 7) Tareas del dueño
   await go(due); await clickText(due, '.nx-rail button', 'Tareas'); await clickText(due, '.nx-filters button', 'Todas');

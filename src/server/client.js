@@ -7,10 +7,12 @@
 
 const params = new URLSearchParams(location.search);
 
+// Nexo Web (nexo.html) maneja cuentas: nunca acepta un servidor desde el enlace (evita robo de sesión o clave).
+export const configFromUrl = () => !!(params.get('srv') && params.get('k')) && !/nexo\.html$/.test(location.pathname);
 export function getConfig() {
   // 1) En el enlace de la tienda (?srv=<proyecto>&k=<clave>), 2) lo que guardó el dueño, 3) nx-config.js publicado.
   const srv = params.get('srv'); const k = params.get('k');
-  if (srv && k) return { url: srv.startsWith('http') ? srv : `https://${srv}.supabase.co`, key: k };
+  if (srv && k && configFromUrl()) return { url: srv.startsWith('http') ? srv : `https://${srv}.supabase.co`, key: k };
   // Lo que el dueño conectó a mano en Configuración gana sobre el archivo publicado.
   try { const c = JSON.parse(localStorage.getItem('nx-server') || 'null'); if (c?.url && c?.key) return c; } catch { /* */ }
   try { const w = window.NX_SERVER; if (w?.url && w?.key) return w; } catch { /* */ }
@@ -36,7 +38,9 @@ export async function sb() {
   const c = getConfig();
   if (!c) throw new Error('Primero conecta el servidor (Configuración → Servidor).');
   const { createClient } = await import('@supabase/supabase-js');
-  client = createClient(c.url, c.key, { auth: { persistSession: true, storageKey: 'nx-auth', autoRefreshToken: true } });
+  // Un servidor que llega por el enlace (?srv=) es solo para la tienda pública: nunca recibe ni guarda la sesión del dueño.
+  const fromUrl = configFromUrl();
+  client = createClient(c.url, c.key, { auth: fromUrl ? { persistSession: false, storageKey: 'nx-auth-enlace', autoRefreshToken: false } : { persistSession: true, storageKey: 'nx-auth', autoRefreshToken: true } });
   return client;
 }
 

@@ -15,7 +15,15 @@ export async function signUp(email, password, name) {
   if (d.session && name) await saveProfile({ name });
   return d;
 }
-export async function signOut() { const c = await sb(); await c.auth.signOut(); }
+export async function signOut() {
+  const c = await sb();
+  try { // que este aparato deje de recibir avisos de la cuenta que sale
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration('./sw.js');
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await c.from('nexo_push').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  } catch { /* sin avisos */ }
+  await c.auth.signOut();
+}
 export async function profile() { const c = await sb(); const u = (await c.auth.getUser()).data.user; if (!u) return null; const p = must(await c.from('nexo_profiles').select('name, phone').eq('user_id', u.id).maybeSingle()); return { id: u.id, email: u.email, name: p?.name || u.user_metadata?.name || '', phone: p?.phone || '' }; }
 export async function saveProfile({ name, phone }) { const c = await sb(); const u = (await c.auth.getUser()).data.user; must(await c.from('nexo_profiles').upsert({ user_id: u.id, name: String(name || '').slice(0, 60), phone: String(phone || '').replace(/[^\d+]/g, '').slice(0, 20), updated_at: new Date().toISOString() })); }
 
@@ -112,6 +120,16 @@ export const meThreads = () => call('nexo_me_threads');
 export const meStart = code => call('nexo_me_start', { p_code: code });
 export const mePost = (thread, text, reply = null) => call('nexo_me_post', { p_thread: thread, p_text: text, p_reply: reply });
 export const meRead = thread => call('nexo_me_read', { p_thread: thread });
+// Solo se puede pasar a la cuenta un chat que empezó en ESTE navegador (lo guardó el chat de la tienda).
+export function localChat(thread, token) {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k?.startsWith('nx-nexo-chat|')) continue;
+      const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && v.thread === thread && v.token === token) return v;
+    }
+  } catch { /* */ }
+  return null;
+}
 export const claim = (slug, thread, token) => call('chat_claim', { p_slug: slug, p_thread: thread, p_token: token });
 export const shopByCode = code => call('nexo_shop_by_code', { p_code: code });
 export async function uploadCustomer(thread, file, caption = '') {
