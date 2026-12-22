@@ -204,3 +204,11 @@ a { color: var(--violet); }
   .nx-reply-btn { opacity: .55; } .nx-page { padding: 18px 16px 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .nx-logo.pulse, .nx-recdot { animation: none; } }
+
+/* Instalar como app */
+.nx-install { display: flex; align-items: center; gap: 12px; margin: 10px 12px 0; padding: 10px 12px; border-radius: 14px; background: linear-gradient(135deg, #16c79a1f, #6d5efc24); border: 1px solid #6d5efc40; }
+.nx-install .nx-logo.sm { margin: 0; flex: none; width: 36px; height: 36px; font-size: 19px; }
+.nx-install > span:nth-child(2) { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.nx-install small { color: var(--muted, #8a8fb0); font-size: 12px; }
+.nx-install .nx-btn { padding: 8px 14px; }
+.nx-steps.small { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }

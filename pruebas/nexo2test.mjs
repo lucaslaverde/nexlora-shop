@@ -16,6 +16,8 @@ await db.exec(`
 `);
 const SQL = readFileSync(ROOT + '/supabase/schema.sql', 'utf8');
 await db.exec(SQL); await db.exec(SQL); ok(true, 'el esquema con Nexo v2 se puede correr dos veces');
+ok((await db.query(`select value from public.nexo_settings where key = 'functions_url'`)).rows[0]?.value.endsWith('/functions/v1'), 'el esquema trae la URL de la función');
+await db.exec(`delete from public.nexo_settings; delete from net.salida;`); // el caso «sin URL» se prueba abajo
 const U = n => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n.repeat(12)}`;
 const DUE = U('1'), AGE = U('2'), CLI = U('3'), OTRO = U('4'), DUE2 = U('5');
 await db.exec(`insert into auth.users values ('${DUE}', 'lucas@x.co'), ('${AGE}', 'ana@x.co'), ('${CLI}', 'cliente@x.co'), ('${OTRO}', 'otro@x.co'), ('${DUE2}', 'b@x.co')`);

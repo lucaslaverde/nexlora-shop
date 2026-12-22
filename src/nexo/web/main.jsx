@@ -16,6 +16,36 @@ function useHash() {
 }
 const parseHash = h => { const [p, qs] = h.split('?'); return { path: p, q: new URLSearchParams(qs || '') }; };
 const isPhone = () => matchMedia('(max-width: 760px)').matches;
+// Instalar Nexo como app (PWA): el navegador avisa con «beforeinstallprompt» (Chrome, Edge, Android);
+// en iPhone se instala desde Safari → Compartir → «Agregar a inicio».
+let installEvt = null; const installSubs = new Set();
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; installSubs.forEach(f => f()); });
+addEventListener('appinstalled', () => { installEvt = null; installSubs.forEach(f => f()); });
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function useInstall() {
+  const [, tick] = useState(0);
+  useEffect(() => { const f = () => tick(n => n + 1); installSubs.add(f); return () => installSubs.delete(f); }, []);
+  const install = async () => { const e = installEvt; if (!e) return false; e.prompt(); const r = await e.userChoice.catch(() => null); installEvt = null; tick(n => n + 1); return r?.outcome === 'accepted'; };
+  return { installed: standalone(), canPrompt: !!installEvt, ios: isIOS(), install };
+}
+function InstallCard() {
+  const { installed, canPrompt, ios, install } = useInstall();
+  if (installed) return <p className="nx-ok">✅ Estás usando Nexo como app instalada.</p>;
+  return <>
+    <p className="nx-sub">Instálala como una app: ícono propio, ventana sin barra del navegador y avisos aunque esté cerrada.</p>
+    {canPrompt ? <button className="nx-btn" onClick={install}><Smartphone size={15} /> Instalar Nexo</button>
+      : ios ? <ol className="nx-steps small"><li>Abre esta página en <b>Safari</b>.</li><li>Toca <b>Compartir</b> (el cuadro con la flecha).</li><li>Elige <b>Agregar a inicio</b> y luego <b>Agregar</b>.</li></ol>
+      : <p className="nx-sub small">En Chrome o Edge: menú <b>⋮</b> → <b>Instalar Nexo</b> (o el ícono de instalar en la barra de direcciones). En Android: menú <b>⋮</b> → <b>Instalar app</b>.</p>}
+  </>;
+}
+function InstallBanner() {
+  const { installed, canPrompt, install } = useInstall();
+  const [hide, setHide] = useState(() => { try { return localStorage.getItem('nx-install-hide') === '1'; } catch { return false; } });
+  if (installed || hide || !canPrompt) return null;
+  const close = () => { setHide(true); try { localStorage.setItem('nx-install-hide', '1'); } catch { /* */ } };
+  return <div className="nx-install" role="region" aria-label="Instalar Nexo"><span className="nx-logo sm">N</span><span><b>Instala Nexo</b><small>Como app, con avisos en este dispositivo</small></span><button className="nx-btn" onClick={install}>Instalar</button><button className="nx-icon" onClick={close} aria-label="Ahora no"><X size={16} /></button></div>;
+}
 
 // ---------- Entrar: correo/clave o QR desde el celular ----------
 function Auth() {
@@ -164,6 +194,7 @@ function Settings({ me, setMe, shops, quick, setQuick }) {
           <div className="nx-inline"><button className="nx-btn" onClick={save}>Guardar</button><small>{saved}</small></div>
           <p className="nx-sub small">Cuenta: {me.email}</p>
         </div>
+        <div className="nx-card"><h3><Monitor size={16} /> App de Nexo</h3><InstallCard /></div>
         <div className="nx-card"><h3><Bell size={16} /> Avisos</h3>
           <p className="nx-sub">Recibe un aviso en este dispositivo cada vez que te escriban, aunque Nexo esté cerrado.</p>
           {push ? <p className="nx-ok">✅ Avisos activados en este dispositivo.</p> : <button className="nx-btn" onClick={enablePush} disabled={!D.pushSupported()}>Activar avisos aquí</button>}
@@ -239,6 +270,7 @@ function App() {
   // Enlaces: #/chat/<id>, #/tienda/<código>
   useEffect(() => {
     if (!me) return;
+    if (path === '/tareas' && shops.length) { setView('tareas'); location.hash = '#/'; }
     const m = path.match(/^\/chat\/([0-9a-f-]{36})$/);
     if (m) { if (threads.some(t => t.id === m[1])) { setView('chats'); setOpenId(m[1]); } else if (mine.some(t => t.id === m[1])) { setView('mis'); setMyOpen(m[1]); } }
   }, [path, me?.id, threads.length, mine.length]);
@@ -276,6 +308,7 @@ function App() {
         <button onClick={() => setView('ajustes')} title={me.email} aria-label="Mi perfil" className="nx-rail-me"><Avatar name={me.name || me.email} size={34} /></button>
       </nav>
       <main className="nx-main">
+        <InstallBanner />
         {err && <div className="nx-topnote">{err}<button onClick={() => setErr('')} aria-label="Cerrar"><X size={14} /></button></div>}
         {view === 'chats' && <Inbox me={me} shops={shops} threads={threads} setThreads={setThreads} quick={quick} tasks={tasks} setTasks={setTasks} teamOf={teamOf} openId={openId} setOpenId={setOpenId} />}
         {view === 'mis' && <MyChats me={me} list={mine} reload={reloadMine} openId={myOpen} setOpenId={setMyOpen} />}

@@ -2132,3 +2132,31 @@ do $$ begin
       public.nexo_srv_in_media(uuid, text, jsonb, uuid), public.nexo_srv_handoff(uuid) to service_role';
   end if;
 end $$;
+
+-- Funciones de disparador: nadie las llama por la API.
+revoke execute on function public.nexo_assignee_check(), public.nx_code_lock() from public, anon, authenticated;
+alter function public.nx_try_uuid(text) set search_path = public;
+
+-- Claves de avisos push (VAPID): las genera la Edge Function una vez y las guarda aquí (solo la llave de servicio).
+alter table public.nexo_internal add column if not exists vapid_public text;
+alter table public.nexo_internal add column if not exists vapid_private text;
+create or replace function public.nexo_srv_vapid() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('publicKey', vapid_public, 'privateKey', vapid_private) from public.nexo_internal where id = 1 $$;
+create or replace function public.nexo_srv_vapid_set(p_public text, p_private text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if p_public !~ '^[A-Za-z0-9_-]{80,90}$' or p_private !~ '^[A-Za-z0-9_-]{40,45}$' then raise exception 'claves'; end if;
+  update public.nexo_internal set vapid_public = p_public, vapid_private = p_private where id = 1 and vapid_public is null;
+  return public.nexo_srv_vapid();
+end $$;
+revoke execute on function public.nexo_srv_vapid(), public.nexo_srv_vapid_set(text, text) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.nexo_srv_vapid(), public.nexo_srv_vapid_set(text, text) to service_role';
+  end if;
+end $$;
+
+-- La base avisa a la Edge Function (avisos push e IA). Cambia el proyecto si usas otro.
+insert into public.nexo_settings (key, value) values ('functions_url', 'https://codgbsqzflloausfngkc.supabase.co/functions/v1')
+  on conflict (key) do nothing;

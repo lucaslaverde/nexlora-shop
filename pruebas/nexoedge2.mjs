@@ -235,5 +235,12 @@ j = await (await internal(reply)).json();
 ok(j.pushed === 1 && sent.push.at(-1).url.endsWith('cli') && decryptPush(Buffer.from(sent.push.at(-1).body)).body.includes('pedido'), 'el cliente con cuenta recibe aviso cuando la tienda le responde');
 ok(sent.push.length === nPush + 1, 'el aviso al cliente no le llega al equipo');
 
+// Sin secretos VAPID: la función genera sus claves una vez y las guarda en la base
+ENV.VAPID_PUBLIC = ''; ENV.VAPID_PRIVATE = '';
+await import(pathToFileURL(file).href + '?sin-secretos');
+const k1 = (await (await call('', { method: 'GET' })).json()).push;
+const k2 = (await (await call('', { method: 'GET' })).json()).push;
+const kdb = (await q('select vapid_public, vapid_private from public.nexo_internal')).rows[0];
+ok(/^[\w-]{87}$/.test(k1 || '') && k1 === k2 && kdb.vapid_public === k1 && /^[\w-]{43}$/.test(kdb.vapid_private), 'sin secretos, la función crea sus claves de avisos una vez y las guarda');
 console.log(fails ? `\n${fails} FALLARON` : '\nFUNCIÓN NEXO V2 OK');
 process.exit(fails ? 1 : 0);

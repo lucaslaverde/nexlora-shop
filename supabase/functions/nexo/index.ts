@@ -12,10 +12,26 @@
 // @ts-ignore: módulo JS compartido con el panel
 import { autoReplies } from '../_shared/auto.js';
 // @ts-ignore: módulo JS compartido
-import { sendPush } from '../_shared/push.js';
+import { sendPush, newVapidKeys } from '../_shared/push.js';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const VAPID = { publicKey: Deno.env.get('VAPID_PUBLIC') ?? '', privateKey: Deno.env.get('VAPID_PRIVATE') ?? '', subject: Deno.env.get('VAPID_SUBJECT') ?? 'mailto:soporte@nexlora.co' };
+// Claves de avisos push: de los secretos de la función o, si no hay, generadas una sola vez y guardadas en la base
+// (nexo_internal, solo la llave de servicio las lee). Así no hay que pegar nada a mano.
+let vapidReady: Promise<typeof VAPID> | null = null;
+function vapid(): Promise<typeof VAPID> {
+  if (VAPID.publicKey && VAPID.privateKey) return Promise.resolve(VAPID);
+  vapidReady ??= (async () => {
+    try {
+      let k = await rpc('nexo_srv_vapid', {});
+      if (!k?.publicKey) { const n = await newVapidKeys(); k = await rpc('nexo_srv_vapid_set', { p_public: n.publicKey, p_private: n.privateKey }); }
+      if (k?.publicKey && k?.privateKey) { VAPID.publicKey = k.publicKey; VAPID.privateKey = k.privateKey; }
+    } catch { /* sin avisos por ahora */ }
+    vapidReady = null;
+    return VAPID;
+  })();
+  return vapidReady;
+}
 const WEB_URL = Deno.env.get('NEXO_WEB_URL') ?? 'https://lucaslaverde.github.io/nexlora-shop/nexo.html';
 const AI_MODEL = Deno.env.get('NEXO_AI_MODEL') ?? 'claude-haiku-5-5';
 const PUBLIC_URL = `${SUPABASE_URL}/functions/v1/nexo`;
@@ -373,6 +389,7 @@ async function upload(req: Request) {
 
 // ---------- La base avisó de un mensaje: avisos push + IA ----------
 async function pushTo(users: string[], payload: unknown) {
+  await vapid();
   if (!VAPID.publicKey || !VAPID.privateKey || !users.length) return 0;
   const subs = await rpc('nexo_srv_subs', { p_users: users });
   let n = 0;
@@ -459,7 +476,7 @@ Deno.serve(async (req: Request) => {
         const want = shop?.cfg?.whatsapp?.verify;
         return want && same(want, url.searchParams.get('hub.verify_token') ?? '') ? text(url.searchParams.get('hub.challenge') ?? '') : text('token no coincide', 403);
       }
-      return json({ ok: true, info: 'Nexo · mensajería de Nexlora Shop', push: VAPID.publicKey || null });
+      return json({ ok: true, info: 'Nexo · mensajería de Nexlora Shop', push: (await vapid()).publicKey || null });
     }
     if (req.method !== 'POST') return text('método', 405);
     if (canal === 'interno') return await internal(req);
@@ -475,7 +492,7 @@ Deno.serve(async (req: Request) => {
         const shop = g.shop as Shop;
         return json({ ok: true, role: g.role, whatsapp: !!(shop.cfg?.whatsapp?.phoneId && await secret(shop.id, 'wa_token')), sms: !!(shop.cfg?.sms?.sid && await secret(shop.id, 'twilio_token')),
           email: !!(shop.mail?.fromEmail && await secret(shop.id, 'brevo_key')), messenger: !!((shop.cfg?.messenger?.pageId || shop.cfg?.instagram?.igId) && await secret(shop.id, 'fb_page_token')),
-          ai: !!(shop.cfg?.ai?.on && await secret(shop.id, 'ai_key')), push: !!VAPID.publicKey });
+          ai: !!(shop.cfg?.ai?.on && await secret(shop.id, 'ai_key')), push: !!(await vapid()).publicKey });
       }
       return json({ ok: false, error: 'acción' }, 400);
     }

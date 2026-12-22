@@ -161,6 +161,17 @@ try {
   const cols = await carla.evaluate(() => getComputedStyle(document.querySelector('.nx-app')).gridTemplateRows);
   ok(cols.split(' ').length === 2, 'en el celular la barra de secciones va abajo');
 
+  // 10) App instalable (PWA): manifiesto, íconos y service worker
+  const pwa = await due.evaluate(async () => {
+    const href = document.querySelector('link[rel=manifest]')?.href; const m = await (await fetch(href)).json();
+    const icons = await Promise.all(m.icons.map(async i => (await fetch(new URL(i.src, href))).ok));
+    const reg = await navigator.serviceWorker.getRegistration('./sw.js');
+    return { name: m.short_name, start: m.start_url, display: m.display, icons: icons.every(Boolean), maskable: m.icons.some(i => i.purpose === 'maskable'), big: m.icons.some(i => i.sizes === '512x512'), sw: !!reg?.active || !!reg?.installing || !!reg?.waiting };
+  });
+  ok(pwa.name === 'Nexo' && pwa.display === 'standalone' && pwa.icons && pwa.maskable && pwa.big && pwa.sw, 'Nexo es instalable como app (manifiesto, íconos y service worker): ' + JSON.stringify(pwa));
+  await go(due); await clickText(due, '.nx-rail button', 'Ajustes');
+  ok((await text(due)).includes('App de Nexo'), 'Ajustes explica cómo instalar Nexo');
+
   for (const [n, p] of [['dueño', due], ['Ana', ana], ['Carla', carla], ['computador', pc], ['celular', cel]]) ok(!p.errs.length, `sin errores (${n}): ${p.errs.slice(0, 3).join(' | ')}`);
 } catch (e) { ok(false, 'la prueba se cayó: ' + e.message); }
 await browser.close(); cleanup();

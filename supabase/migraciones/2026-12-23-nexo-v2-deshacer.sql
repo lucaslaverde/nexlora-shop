@@ -36,7 +36,7 @@ do $$ declare f record; begin
       'nexo_me_start','nexo_me_threads','nexo_member_remove','nexo_my_shops','nexo_qr_info','nexo_qr_new','nexo_qr_poll','nexo_qr_set',
       'nexo_shop_by_code','nexo_srv_event','nexo_srv_handoff','nexo_srv_in_media','nexo_srv_internal_ok','nexo_srv_out','nexo_srv_role',
       'nexo_srv_set_media','nexo_srv_subs','nexo_srv_unsub','nexo_srv_upload_thread','nexo_team','nexo_touch','nexo_wake','nx_can_chat',
-      'nx_code_lock','nx_my_thread','nx_new_code','nx_shop_role','nx_try_uuid','chat_claim','chat_poll','nexo_inbound','nexo_thread_for'])
+      'nx_code_lock','nx_my_thread','nexo_srv_vapid','nexo_srv_vapid_set','nx_new_code','nx_shop_role','nx_try_uuid','chat_claim','chat_poll','nexo_inbound','nexo_thread_for'])
   loop execute 'drop function if exists ' || f.sig || ' cascade'; end loop;
 end $$;
 
