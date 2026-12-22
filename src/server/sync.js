@@ -49,7 +49,10 @@ const totalOf = p => (p.variants?.length ? p.variants.reduce((a, v) => a + (v.st
 
 export function publicDoc(st) {
   // `notify` (tema privado de avisos) y la rentabilidad nunca salen al público.
-  const { profit, notify, nexo, ...settings } = st.settings; // nexo: canales y claves de mensajería (privado)
+  const { profit, notify, nexo, ...rest } = st.settings; // nexo: canales y claves de mensajería (privado)
+  // De Nexo solo sale si la IA del servidor contesta el chat web (así el asistente del navegador no responde doble).
+  const aiWeb = !!nexo?.ai?.on && (!nexo.ai.channels?.length || nexo.ai.channels.includes('web'));
+  const settings = { ...rest, nexoPublic: { ai: aiWeb } };
   // Con «solo piezas probadas», la tienda no muestra lo que aún no has impreso tú.
   const shown = p => p.status === 'activo' && !(settings.print3d?.onlyTested && p.print && p.physical !== false && !p.tested);
   const recent = st.orders.filter(o => o.payment === 'pagado' && Date.now() - new Date(o.createdAt) <= 30 * 864e5).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);

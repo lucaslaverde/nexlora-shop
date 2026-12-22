@@ -1,7 +1,7 @@
 // Pantallas del servidor: cargando, iniciar sesión, crear la tienda y errores.
 import React, { useState } from 'react';
 import { useStore, initialState } from '../store.jsx';
-import { sb, errText, setOwnerWanted } from './client.js';
+import { sb, errText, setOwnerWanted, signOutHere } from './client.js';
 import { Sync } from './sync.js';
 import { setCurrentShopId } from '../stores/registry.js';
 import { loadTemplate } from '../stores/templates.js';
@@ -125,7 +125,7 @@ function Setup() {
         {msg && <p className="ai-err">{msg}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Creando…' : 'Crear tienda'}</button>
       </form>
-      <div className="gate-links">{server.shop && <button onClick={server.cancelNew}>← Volver a {server.shop.name}</button>}<button onClick={async () => { await (await sb()).auth.signOut(); server.reload(); }}>Cerrar sesión</button></div>
+      <div className="gate-links">{server.shop && <button onClick={server.cancelNew}>← Volver a {server.shop.name}</button>}<button onClick={async () => { await signOutHere(); server.reload(); }}>Cerrar sesión</button></div>
     </Frame>
   );
 }

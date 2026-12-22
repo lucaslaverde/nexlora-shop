@@ -4,7 +4,7 @@
 import { ensureContact, log, moveDeal } from '../crm/engine.js';
 import { uid } from '../seed.js';
 
-export const CHANNEL_SOURCE = { web: 'Chat web', whatsapp: 'WhatsApp', sms: 'SMS', email: 'Correo' };
+export const CHANNEL_SOURCE = { web: 'Chat web', whatsapp: 'WhatsApp', sms: 'SMS', email: 'Correo', messenger: 'Messenger', instagram: 'Instagram' };
 const localPhone = a => String(a || '').replace(/\D/g, '').replace(/^57(?=3\d{9}$)/, '');
 
 function convFor(st, th) {

@@ -81,3 +81,30 @@
 
 /* Respuesta generada en el navegador del visitante (sin verificar) */
 .bubble.bot-web { align-self: flex-start; background: #f2f2f7; border: 1px dashed #c7c7cc; color: #3a3a3c; }
+
+/* Chat de la tienda con aire de WhatsApp: fondo con textura, globos con colita, hora y vistos */
+.ch-panel { border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.25); }
+.ch-panel header { padding: 10px 12px; }
+.ch-panel .ch-msgs { background-color: #efeae2; background-image: radial-gradient(rgba(0,0,0,.045) 1px, transparent 1.2px); background-size: 14px 14px; gap: 4px; padding: 12px 10px; }
+.ch-panel .ch-msg { position: relative; color: #111b21; box-shadow: 0 1px .5px rgba(11,20,26,.13); padding: 6px 9px 7px; border-radius: 8px; font-size: 14.2px; }
+.ch-panel .ch-msg.bot { background: #fff; border-top-left-radius: 0; border-bottom-left-radius: 8px; margin-left: 6px; }
+.ch-panel .ch-msg.me { background: #d9fdd3; color: #111b21; border-top-right-radius: 0; border-bottom-right-radius: 8px; margin-right: 6px; }
+.ch-panel .ch-msg.bot::before, .ch-panel .ch-msg.me::before { content: ''; position: absolute; top: 0; width: 8px; height: 10px; }
+.ch-panel .ch-msg.bot::before { left: -7px; background: linear-gradient(225deg, #fff 50%, transparent 50%); }
+.ch-panel .ch-msg.me::before { right: -7px; background: linear-gradient(135deg, #d9fdd3 50%, transparent 50%); }
+.ch-panel .ch-msg.note { background: #fff8c5; color: #54656f; box-shadow: none; border-radius: 8px; padding: 5px 10px; font-size: 12.5px; }
+.ch-panel .ch-msg.human { border-left: 0; }
+.ch-time { float: right; margin: 6px 0 -4px 10px; font-size: 11px; color: #667781; line-height: 1; white-space: nowrap; }
+.ch-time .tick { margin-left: 3px; }
+.ch-img { display: block; max-width: 100%; width: 240px; max-height: 260px; object-fit: cover; border-radius: 6px; margin: -2px -5px 4px; background: #ddd; }
+.ch-audio { width: 230px; max-width: 100%; height: 36px; display: block; margin-bottom: 2px; }
+.ch-doc { display: flex; gap: 8px; align-items: center; padding: 8px 10px; margin: -1px -4px 4px; background: rgba(0,0,0,.05); border-radius: 6px; color: inherit; text-decoration: none; font-weight: 600; font-size: 13px; word-break: break-all; }
+.ch-panel .ch-prods { margin-top: 6px; }
+.ch-nexo { display: block; padding: 7px 12px; font-size: 12px; text-align: center; color: #54656f; background: #f0f2f5; text-decoration: none; border-top: 1px solid rgba(0,0,0,.06); }
+.ch-nexo b { color: #6d5efc; }
+.ch-nexo:hover { background: #e9ebef; }
+.ch-panel form { background: #f0f2f5; border-top: 0; align-items: center; }
+.ch-panel form input { background: #fff; border: 0; color: #111b21; }
+.ch-panel form button:last-child { background: #00a884; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.ch-attach { width: 36px !important; height: 36px; border-radius: 50%; border: 0; background: transparent !important; color: #54656f !important; font-size: 19px !important; cursor: pointer; flex: none; }
+.ch-attach:hover { background: rgba(0,0,0,.06) !important; }

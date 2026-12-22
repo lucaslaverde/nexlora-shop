@@ -15,7 +15,7 @@ import { rfmMap, RFM_GROUPS, profile, fmtDoc } from '../crm/fields.js';
 import { ownerSend } from '../nexo/api.js';
 import NewChat from '../nexo/NewChat.jsx';
 
-const CH = { whatsapp: { icon: MessageCircle, label: 'WhatsApp', color: '#25d366' }, instagram: { icon: Instagram, label: 'Instagram', color: '#e1306c' }, web: { icon: Globe, label: 'Chat web', color: '#0a84ff' }, sms: { icon: MessageSquare, label: 'SMS', color: '#ff9f0a' }, email: { icon: Mail, label: 'Correo', color: '#5e5ce6' } };
+const CH = { whatsapp: { icon: MessageCircle, label: 'WhatsApp', color: '#25d366' }, instagram: { icon: Instagram, label: 'Instagram', color: '#e1306c' }, messenger: { icon: MessageCircle, label: 'Messenger', color: '#0084ff' }, web: { icon: Globe, label: 'Chat web', color: '#0a84ff' }, sms: { icon: MessageSquare, label: 'SMS', color: '#ff9f0a' }, email: { icon: Mail, label: 'Correo', color: '#5e5ce6' } };
 // Vistos como en WhatsApp: ✓ enviado, ✓✓ entregado, ✓✓ azul leído.
 export function Ticks({ m }) {
   if (!m.srvId && !m.sending && !m.error) return null;

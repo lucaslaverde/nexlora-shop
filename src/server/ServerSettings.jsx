@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Database, Copy, LogOut, ShieldCheck, ExternalLink, Check } from 'lucide-react';
 import { useStore } from '../store.jsx';
-import { getConfig, saveConfig, setOwnerWanted, sb, publicLink, errText } from './client.js';
+import { getConfig, saveConfig, setOwnerWanted, sb, publicLink, errText, signOutHere } from './client.js';
 import { Card, Btn, Field, Badge } from '../ui.jsx';
 
 export default function ServerSettings() {
@@ -38,7 +38,7 @@ export default function ServerSettings() {
             <Field label="Enlace de tu tienda para clientes"><div className="row"><input className="input" readOnly value={link} onFocus={e => e.target.select()} /><Btn icon={Copy} onClick={() => navigator.clipboard?.writeText(link)}>Copiar</Btn></div></Field>
             <p className="muted sm">Los pedidos, juegos y reseñas de ese enlace llegan aquí solos (se revisa cada 15 segundos).</p>
             <div className="row">
-              <Btn icon={LogOut} onClick={async () => { await (await sb()).auth.signOut(); location.reload(); }}>Cerrar sesión</Btn>
+              <Btn icon={LogOut} onClick={async () => { await signOutHere(); location.reload(); }}>Cerrar sesión</Btn>
               <Btn onClick={() => { setOwnerWanted(false); location.reload(); }}>Usar el modo demo en este navegador</Btn>
             </div>
           </>

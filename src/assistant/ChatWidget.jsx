@@ -4,7 +4,7 @@ import { ShopCtx } from '../sections/registry.jsx';
 import { ensureContact, conversationFor, pushMessage, log, moveDeal } from '../crm/engine.js';
 import { think, assistantMode } from './brain.js';
 import { uid } from '../seed.js';
-import { visitorSession, saveVisitor, chatStart, chatPost, chatPoll } from '../nexo/api.js';
+import { visitorSession, saveVisitor, chatStart, chatPost, chatPoll, chatUpload, nexoClaimUrl } from '../nexo/api.js';
 import '../nexo/nexo.css';
 
 const KEY = 'nx-chat-contact';
@@ -71,7 +71,7 @@ function useLiveChat(open) {
   };
   useEffect(() => { if (!s) return; poll(); const t = setInterval(poll, open ? 4000 : 25000); return () => clearInterval(t); }, [s?.thread, open, after]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && after) { setSeen(after); saveVisitor({ ...visitorSession(), seen: after }); } }, [open, after]);
-  const msgs = [...rows.map(m => ({ from: FROM[m.dir], text: m.body, at: m.at, products: m.products || [] })), ...pending.map(t => ({ from: 'cliente', text: t, sending: true }))];
+  const msgs = [...rows.map(m => ({ from: FROM[m.dir], text: m.body, at: m.at, products: m.products || [], media: m.media, status: m.status })), ...pending.map(t => ({ from: 'cliente', text: t, sending: true }))];
   const send = async t => {
     setError(''); setPending(p => [...p, t]);
     try {
@@ -79,7 +79,7 @@ function useLiveChat(open) {
       if (!s) setS(cur);
       // Respuesta instantánea del asistente (si está en automático); queda guardada como «bot».
       let bot = [];
-      if (state.settings.assistant?.enabled && assistantMode(state) === 'automatico' && !rows.some(m => m.dir === 'out' && Date.now() - new Date(m.at) < 30 * 6e4)) {
+      if (!state.settings.nexoPublic?.ai && state.settings.assistant?.enabled && assistantMode(state) === 'automatico' && !rows.some(m => m.dir === 'out' && Date.now() - new Date(m.at) < 30 * 6e4)) {
         const st = structuredClone(state); const conv = { id: 'web', channel: 'web', status: 'abierta', messages: msgs.map(m => ({ ...m })), updatedAt: new Date().toISOString() };
         bot = think(st, conv, t).slice(0, 3);
       }
@@ -88,8 +88,25 @@ function useLiveChat(open) {
     } catch (e) { setError(e.message); }
     finally { setPending(p => p.filter((x, i) => i !== p.indexOf(t))); }
   };
+  const upload = async file => {
+    setError(''); const label = file.type.startsWith('image/') ? '📷 Foto' : '📎 ' + file.name;
+    setPending(p => [...p, label]);
+    try { const cur = visitorSession() || await chatStart('', {}); if (!s) setS(cur); await chatUpload(cur, file); await poll(); }
+    catch (e) { setError(e.message); }
+    finally { setPending(p => p.filter((x, i) => i !== p.indexOf(label))); }
+  };
   const unread = rows.filter(m => m.dir !== 'in' && m.id > seen).length;
-  return { msgs, send, toWa: () => {}, unread, error };
+  return { msgs, send, upload, toWa: () => {}, unread, error, session: s };
+}
+
+// Foto, audio, video o documento dentro del chat (la URL la firma el servidor).
+function ChatMedia({ m }) {
+  const url = /^https:\/\//.test(m.url) ? m.url : '';
+  if (!url) return null;
+  if (m.kind === 'image') return <a href={url} target="_blank" rel="noopener noreferrer"><img className="ch-img" src={url} alt={m.name || 'Foto'} loading="lazy" /></a>;
+  if (m.kind === 'audio') return <audio className="ch-audio" src={url} controls preload="none" />;
+  if (m.kind === 'video') return <video className="ch-img" src={url} controls preload="metadata" />;
+  return <a className="ch-doc" href={url} target="_blank" rel="noopener noreferrer">📄 {m.name || 'Documento'}</a>;
 }
 
 // Burbuja de chat en la tienda: el cliente elige WhatsApp o el chat aquí mismo.
@@ -104,7 +121,8 @@ export default function ChatWidget() {
   const [text, setText] = useState('');
   const live = server?.mode === 'public';
   const demo = useDemoChat(); const lv = useLiveChat(open);
-  const { msgs, send, toWa, unread, error } = live ? lv : demo;
+  const { msgs, send, upload, toWa, unread, error, session } = live ? lv : demo;
+  const fileRef = useRef(null);
   const choose = wa && (A.launcher || 'elegir') === 'elegir';
   const [mode, setMode] = useState(''); // '' = elegir, 'chat'
   const boxRef = useRef(null);
@@ -131,7 +149,9 @@ export default function ChatWidget() {
           <div className="ch-msg bot">{A.greeting}</div>
           {msgs.map((m, i) => (
             <div key={i} className={'ch-msg ' + (m.from === 'cliente' ? 'me' : m.from === 'aviso' ? 'note' : 'bot') + (m.sending ? ' sending' : '') + (m.from === 'asesor' ? ' human' : '')}>
-              <span style={{ whiteSpace: 'pre-line' }}>{m.text}</span>
+              {m.media?.url && <ChatMedia m={m.media} />}
+              {!(m.media?.url && /^(📷|🎤|🎬|📄)/.test(m.text || '')) && <span style={{ whiteSpace: 'pre-line' }}>{m.text}</span>}
+              {m.at && <time className="ch-time">{new Date(m.at).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}{m.from === 'cliente' && <span className={'tick' + (m.status === 'read' ? ' read' : '')}>{m.status === 'read' || m.status === 'delivered' ? '✓✓' : '✓'}</span>}</time>}
               {!!m.links?.length && <div className="ch-links">{m.links.map(([label, href]) => <a key={href} href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{label}</a>)}</div>}
               {!!m.products?.length && <div className="ch-prods">{m.products.map(id => { const p = state.products.find(x => x.id === id); return p && (
                 <div key={id} className="ch-prod"><img src={p.image} alt="" /><div><b>{p.title}</b><small>{money(p.price, state.settings)}</small></div>
@@ -144,7 +164,11 @@ export default function ChatWidget() {
         {!msgs.length && <div className="ch-quick">{(A.quick || ['¿Qué me recomiendas?', '¿Cuánto vale el envío?', '¿Tienen promociones?']).map(q => <button key={q} onClick={() => setText(q)}>{q}</button>)}</div>}
         {wa && <a className={'ch-wa' + (msgs.length ? ' strong' : '')} href={waHref} target="_blank" rel="noopener noreferrer" onClick={toWa}>
           <WaIcon />{msgs.length ? 'Seguir esta conversación por WhatsApp' : '¿Prefieres WhatsApp? Escríbenos'}</a>}
-        <form onSubmit={submit}><input value={text} onChange={e => setText(e.target.value)} placeholder="Escribe tu mensaje…" aria-label="Mensaje" maxLength={2000} /><button aria-label="Enviar">➤</button></form>
+        {live && session && <a className="ch-nexo" href={nexoClaimUrl(session)} target="_blank" rel="noopener">Seguir este chat en <b>Nexo</b> (desde cualquier aparato)</a>}
+        <form onSubmit={submit}>
+          {live && upload && <><button type="button" className="ch-attach" onClick={() => fileRef.current?.click()} aria-label="Enviar foto o archivo">📎</button>
+            <input ref={fileRef} type="file" hidden accept="image/*,application/pdf,audio/*,video/mp4" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(f); }} /></>}
+          <input value={text} onChange={e => setText(e.target.value)} placeholder="Escribe tu mensaje…" aria-label="Mensaje" maxLength={2000} /><button aria-label="Enviar">➤</button></form>
       </>}
     </div>
   );

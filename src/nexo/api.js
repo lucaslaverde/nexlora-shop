@@ -18,6 +18,17 @@ export async function chatStart(name = '', contact = {}) {
 }
 export const chatPost = (s, text, bot = []) => rpc('chat_post', { p_slug: publicSlug(), p_thread: s.thread, p_token: s.token, p_text: text, p_bot: bot.map(b => ({ text: b.text, products: b.products || [] })) });
 export const chatPoll = (s, after = 0) => rpc('chat_poll', { p_slug: publicSlug(), p_thread: s.thread, p_token: s.token, p_after: after });
+// Foto o archivo del visitante: pasa por la Edge Function (revisa tipo, tamaño y el token del chat).
+export async function chatUpload(s, file, caption = '') {
+  const f = new FormData(); f.set('file', file); f.set('slug', publicSlug()); f.set('thread', s.thread); f.set('token', s.token); if (caption) f.set('caption', caption);
+  let r; try { r = await fetch(`${functionsUrl()}?canal=subir`, { method: 'POST', headers: { apikey: getConfig().key }, body: f }); }
+  catch { throw new Error('No se pudo enviar el archivo. Revisa tu conexión.'); }
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.ok) throw new Error(out.error || 'No se pudo enviar el archivo');
+  return out;
+}
+// Seguir este chat en Nexo Web (con cuenta, desde cualquier aparato).
+export const nexoClaimUrl = s => `./nexo.html#/reclamar?s=${encodeURIComponent(publicSlug())}&h=${s.thread}&t=${encodeURIComponent(s.token)}`;
 
 // ---------- Dueño ----------
 export async function pullMessages(shopId, after = 0) {

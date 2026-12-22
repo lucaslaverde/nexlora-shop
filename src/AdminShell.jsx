@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift, Truck , Scale } from 'lucide-react';
+import { Smartphone, Home, ShoppingBag, Tag, Users, Megaphone, Percent, FileText, BarChart3, Store, Puzzle, Settings, Search, ExternalLink, Bot, Bell, Code2, MessagesSquare, KanbanSquare, Zap, Gift, Truck , Scale } from 'lucide-react';
 import { useStore } from './store.jsx';
 import Dashboard from './admin/Dashboard.jsx';
 import Orders from './admin/Orders.jsx';
@@ -38,6 +38,7 @@ const NAV = [
   { to: '/analiticas', label: 'Analíticas', icon: BarChart3, sub: [['/analiticas/tableros', 'Tableros'], ['/analiticas/informes', 'Informes'], ['/analiticas/resumen', 'Resumen y preguntas'], ['/analiticas/anuncios', 'Anuncios y atribución'], ['/analiticas/crm', 'CRM, WhatsApp y juegos'], ['/analiticas/utm', 'Enlaces con UTM']] },
   { sep: 'CRM y ventas por chat' },
   { to: '/conversaciones', label: 'Conversaciones', icon: MessagesSquare, badge: 'chats' },
+  { to: '/nexo-web', ext: './nexo.html', label: 'Nexo Web (equipo)', icon: Smartphone },
   { to: '/pqr', label: 'PQR y reclamos', icon: Scale, badge: 'pqr' },
   { to: '/pipelines', label: 'Pipelines y tareas', icon: KanbanSquare, badge: 'tasks', sub: [['/pipelines/chat', 'Ventas por chat'], ['/pipelines/leads', 'Leads'], ['/pipelines/post', 'Postventa'], ['/pipelines/tareas', 'Tareas']] },
   { to: '/automatizaciones', label: 'Automatizaciones', icon: Zap, sub: [['/automatizaciones/plantillas', 'Plantillas de WhatsApp'], ['/automatizaciones/registro', 'Registro']] },
@@ -128,14 +129,14 @@ export default function AdminShell({ path }) {
           onKeyDown={e => { if (e.key === 'Enter') { const m = navMatches(navQ)?.[0]; if (m) { location.hash = '#' + (m.subs?.[0]?.[0] && !fold(m.label).includes(fold(navQ)) ? m.subs[0][0] : m.to); setNavQ(''); } } if (e.key === 'Escape') setNavQ(''); }} />{navQ && <button onClick={() => setNavQ('')} aria-label="Borrar búsqueda">×</button>}</div>
         {navQ ? <nav className="nav-results">
           {navMatches(navQ).map(n => <React.Fragment key={n.to}>
-            <a href={'#' + n.to} onClick={() => setNavQ('')}><n.icon size={18} />{n.label}</a>
+            <a href={n.ext || '#' + n.to} {...(n.ext ? { target: '_blank', rel: 'noopener' } : {})} onClick={() => setNavQ('')}><n.icon size={18} />{n.label}</a>
             {!!n.subs?.length && <div className="nav-sub">{n.subs.map(([to, label]) => <a key={to} href={'#' + to} onClick={() => setNavQ('')}>{label}</a>)}</div>}
           </React.Fragment>)}
           {!navMatches(navQ).length && <p className="muted sm" style={{ padding: '6px 12px' }}>Ningún módulo se llama así. Prueba con «tema», «envíos» o «WhatsApp».</p>}
         </nav> : <nav>
           {NAV.map((n, i) => n.sep ? <div key={i} className="nav-sep">{n.sep}</div> : (
             <React.Fragment key={n.to}>
-              <a href={'#' + n.to} className={active(n.to) && !(n.sub || []).some(([to]) => path.startsWith(to)) ? 'on' : active(n.to) ? 'on-parent' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}{n.badge === 'pqr' && pqrs > 0 && <em className="warn">{pqrs}</em>}</a>
+              <a href={n.ext || '#' + n.to} {...(n.ext ? { target: '_blank', rel: 'noopener' } : {})} className={active(n.to) && !(n.sub || []).some(([to]) => path.startsWith(to)) ? 'on' : active(n.to) ? 'on-parent' : ''}><n.icon size={18} />{n.label}{n.badge === 'orders' && pending > 0 && <em>{pending}</em>}{n.badge === 'community' && review > 0 && <em>{review}</em>}{n.badge === 'chats' && chats > 0 && <em>{chats}</em>}{n.badge === 'tasks' && tasks > 0 && <em>{tasks}</em>}{n.badge === 'pqr' && pqrs > 0 && <em className="warn">{pqrs}</em>}</a>
               {active(n.to) && n.sub && <div className="nav-sub">{n.sub.map(([to, label]) => <a key={to} href={'#' + to} className={path.startsWith(to) ? 'on' : ''}>{label}</a>)}</div>}
             </React.Fragment>
           ))}

@@ -1,5 +1,5 @@
 // Nexo Web · datos. Misma sesión que el panel (Supabase Auth). Todo pasa por RLS o funciones del servidor.
-import { getConfig, sb, errText } from '../../server/client.js';
+import { getConfig, sb, errText, signOutHere } from '../../server/client.js';
 import { functionsUrl } from '../api.js';
 
 const must = ({ data, error }) => { if (error) throw new Error(errText(error)); return data; };
@@ -15,15 +15,7 @@ export async function signUp(email, password, name) {
   if (d.session && name) await saveProfile({ name });
   return d;
 }
-export async function signOut() {
-  const c = await sb();
-  try { // que este aparato deje de recibir avisos de la cuenta que sale
-    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration('./sw.js');
-    const sub = reg && await reg.pushManager.getSubscription();
-    if (sub) { await c.from('nexo_push').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
-  } catch { /* sin avisos */ }
-  await c.auth.signOut();
-}
+export const signOut = () => signOutHere();
 export async function profile() { const c = await sb(); const u = (await c.auth.getUser()).data.user; if (!u) return null; const p = must(await c.from('nexo_profiles').select('name, phone').eq('user_id', u.id).maybeSingle()); return { id: u.id, email: u.email, name: p?.name || u.user_metadata?.name || '', phone: p?.phone || '' }; }
 export async function saveProfile({ name, phone }) { const c = await sb(); const u = (await c.auth.getUser()).data.user; must(await c.from('nexo_profiles').upsert({ user_id: u.id, name: String(name || '').slice(0, 60), phone: String(phone || '').replace(/[^\d+]/g, '').slice(0, 20), updated_at: new Date().toISOString() })); }
 

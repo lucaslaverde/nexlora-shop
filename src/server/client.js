@@ -7,12 +7,21 @@
 
 const params = new URLSearchParams(location.search);
 
-// Nexo Web (nexo.html) maneja cuentas: nunca acepta un servidor desde el enlace (evita robo de sesión o clave).
-export const configFromUrl = () => !!(params.get('srv') && params.get('k')) && !/nexo\.html$/.test(location.pathname);
+// El servidor que llega en el enlace (?srv=&k=) solo vale para la tienda pública (?tienda=) y solo si es un
+// proyecto de Supabase (o localhost para pruebas). Nunca en Nexo Web (<meta name="nx-app" content="nexo">), que maneja cuentas.
+const isNexoApp = () => { try { return !!document.querySelector('meta[name="nx-app"][content="nexo"]'); } catch { return true; } };
+function urlServer() {
+  const srv = params.get('srv') || ''; const k = params.get('k');
+  if (!srv || !k || !publicSlug() || isNexoApp()) return null;
+  if (/^[a-z0-9]{20}$/.test(srv)) return `https://${srv}.supabase.co`;
+  if (/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(srv) || /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(srv)) return srv;
+  return null;
+}
+export const configFromUrl = () => !!urlServer();
 export function getConfig() {
   // 1) En el enlace de la tienda (?srv=<proyecto>&k=<clave>), 2) lo que guardó el dueño, 3) nx-config.js publicado.
-  const srv = params.get('srv'); const k = params.get('k');
-  if (srv && k && configFromUrl()) return { url: srv.startsWith('http') ? srv : `https://${srv}.supabase.co`, key: k };
+  const fromUrl = urlServer();
+  if (fromUrl) return { url: fromUrl, key: params.get('k') };
   // Lo que el dueño conectó a mano en Configuración gana sobre el archivo publicado.
   try { const c = JSON.parse(localStorage.getItem('nx-server') || 'null'); if (c?.url && c?.key) return c; } catch { /* */ }
   try { const w = window.NX_SERVER; if (w?.url && w?.key) return w; } catch { /* */ }
@@ -42,6 +51,17 @@ export async function sb() {
   const fromUrl = configFromUrl();
   client = createClient(c.url, c.key, { auth: fromUrl ? { persistSession: false, storageKey: 'nx-auth-enlace', autoRefreshToken: false } : { persistSession: true, storageKey: 'nx-auth', autoRefreshToken: true } });
   return client;
+}
+
+// Cerrar sesión en este aparato: también deja de recibir los avisos de Nexo de esa cuenta.
+export async function signOutHere() {
+  const c = await sb();
+  try {
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration('./sw.js');
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await c.from('nexo_push').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  } catch { /* sin avisos */ }
+  await c.auth.signOut();
 }
 
 // Mensaje entendible a partir de un error de Supabase.

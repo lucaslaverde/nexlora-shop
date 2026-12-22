@@ -55,6 +55,15 @@ const shopper = await mk(cctx);
 await shopper.goto(BASE); await shopper.evaluate(() => { localStorage.clear(); for (const id of ['g1', 'g2', 'g3', 'g4']) { localStorage.setItem('nx-game-' + id, '1'); localStorage.setItem('nx-game-done-' + id, '1'); } });
 await shopper.goto(link.replace('#/tienda', '#/tienda/producto/cafe-huila')); await sleep(1500);
 ok((await body(shopper)).includes('Café de origen Huila'), 'el cliente ve la tienda desde el servidor');
+// Chat de la tienda (Nexo): escribir, que llegue a la base y ofrezca fotos y «Seguir en Nexo»
+await shopper.click('.ch-bubble'); await sleep(400);
+await shopper.evaluate(() => [...document.querySelectorAll('.nx-opt.app')][0]?.click()); await sleep(300);
+await shopper.type('.ch-panel form input:not([type=file])', 'Hola, ¿envían a Medellín?'); await shopper.keyboard.press('Enter'); await sleep(2500);
+const chats = await sql(`select t.id, (select count(*)::int from chat_messages m where m.thread_id = t.id and m.dir = 'in') n from chat_threads t where t.channel = 'web'`);
+ok(chats.length === 1 && chats[0].n === 1, 'el mensaje del chat de la tienda llega a la base: ' + JSON.stringify(chats));
+ok(!!await shopper.$('.ch-attach') && /nexo\.html#\/reclamar\?s=cafe-aurora&h=[0-9a-f-]{36}&t=/.test(await shopper.$eval('.ch-nexo', a => a.getAttribute('href')).catch(() => '')), 'el chat ofrece enviar fotos y «Seguir en Nexo»');
+await shopper.screenshot({ path: OUT + 'f5-chat-tienda.png' });
+await shopper.click('.ch-panel header button'); await sleep(200);
 await shopper.goto(link.replace('#/tienda', '#/configuracion')); await sleep(800);
 ok(!(await body(shopper)).includes('Servidor y cuenta') && (await body(shopper)).includes('Café Aurora'), 'el cliente NO puede abrir el panel (lo manda a la tienda)');
 const cost = await shopper.evaluate(() => JSON.stringify(window.__nx || '') + document.documentElement.innerHTML);

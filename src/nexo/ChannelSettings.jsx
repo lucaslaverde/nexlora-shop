@@ -1,7 +1,7 @@
 // Configuración → Canales: WhatsApp (botón con tu número u oficial con la API de Meta), SMS (Twilio),
 // correo (Brevo) y respuestas automáticas. Los tokens se guardan solo en el servidor (shop_secrets).
 import React, { useEffect, useState } from 'react';
-import { MessageCircle, MessageSquare, Mail, Bot, Copy, KeyRound, CheckCircle2, AlertTriangle, Plus, Trash2, Globe } from 'lucide-react';
+import { MessageCircle, MessageSquare, Mail, Bot, Copy, KeyRound, CheckCircle2, AlertTriangle, Plus, Trash2, Globe, Users, Sparkles, MessagesSquare, ExternalLink } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { rpc, errText } from '../server/client.js';
 import { Card, Field, Toggle, Btn, Badge } from '../ui.jsx';
@@ -44,7 +44,9 @@ export default function ChannelSettings() {
   const check = () => owner && channelStatus(owner).then(setPing).catch(e => setPing({ error: e.message }));
   useEffect(() => { reload(); check(); }, [owner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!N.whatsapp?.verify) set(n => { n.whatsapp = { ...(n.whatsapp || {}), verify: rand(24) }; }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const W = N.whatsapp || {}; const T = N.sms || {}; const E = N.email || {};
+  const W = N.whatsapp || {}; const T = N.sms || {}; const E = N.email || {}; const FB = N.messenger || {}; const IG = N.instagram || {};
+  const AI = N.ai || {}; const setAI = fn => set(n => { n.ai = { ...(n.ai || {}) }; fn(n.ai); });
+  const AI_CH = [['web', 'Chat de la tienda'], ['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'], ['instagram', 'Instagram']];
   const auto = N.auto || DEFAULT_AUTO;
   const setAuto = fn => set(n => { n.auto = structuredClone(n.auto || DEFAULT_AUTO); fn(n.auto); });
   const waNumber = String(S.checkout?.whatsapp || state.apps?.whatsapp?.phone || '');
@@ -91,6 +93,49 @@ export default function ChannelSettings() {
           <Field label="Token de verificación (pégalo en Meta)"><CopyBox value={W.verify || ''} label="Token de verificación" /></Field>
         </> : <p className="muted sm">Para conectar WhatsApp oficial, primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
         <p className="muted sm">Reglas de WhatsApp que {NEXO.name} ya respeta: texto libre solo hasta 24 h después del último mensaje del cliente; después, plantillas aprobadas (<a href="#/automatizaciones/plantillas">Plantillas de WhatsApp</a>; en cada una pon el nombre exacto que tiene en Meta). Las conversaciones que inicia el cliente son gratis; las plantillas de marketing tienen costo según Meta.</p>
+      </Card>
+
+      <Card title={<span className="row" style={{ gap: 6 }}><Users size={16} /> Nexo Web · tu equipo y tus clientes</span>}>
+        <p className="muted sm">Nexo Web es la app tipo WhatsApp Web: tú y tu equipo atienden todos los chats juntos (asignar, notas internas, etiquetas, tareas, difusiones), y tus clientes ven ahí todas sus conversaciones con tu tienda. Funciona en el computador y en el celular (se puede instalar como app) y avisa cada mensaje nuevo.</p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <a className="btn primary" href="./nexo.html" target="_blank" rel="noopener"><ExternalLink size={15} /> Abrir Nexo Web</a>
+          {owner?.code && <span className="badge">Código de tu tienda: <b className="mono">{owner.code}</b></span>}
+        </div>
+        {owner?.code && <Field label="Enlace para que los clientes te escriban (también como QR en Nexo Web → Equipo)"><CopyBox value={`${location.origin}${location.pathname.replace(/[^/]*$/, '')}nexo.html#/tienda/${owner.code}`} label="Enlace al chat de la tienda" /></Field>}
+        <p className="muted sm">Para sumar asesores: Nexo Web → <b>Equipo y tienda</b> → crear invitación (enlace o QR de un solo uso, vence en 7 días). En el computador puedes entrar escaneando un QR con tu celular, sin escribir la clave.</p>
+      </Card>
+
+      <Card title={<span className="row" style={{ gap: 6 }}><MessagesSquare size={16} /> Messenger e Instagram <Ok on={ping?.messenger} /></span>}>
+        <p className="muted sm">Los mensajes de tu página de Facebook y de tu Instagram profesional entran a la misma bandeja y respondes desde {NEXO.name}. Usa la misma app de Meta que WhatsApp.</p>
+        <ol className="muted sm nx-steps">
+          <li>En tu app de Meta agrega los productos <b>Messenger</b> e <b>Instagram</b> (la cuenta de Instagram debe ser profesional y estar unida a tu página).</li>
+          <li>Genera un <b>token de página</b> (permisos <span className="mono">pages_messaging</span> e <span className="mono">instagram_manage_messages</span>) y pégalo abajo.</li>
+          <li>En Webhooks de Messenger e Instagram usa la <b>misma URL y token de verificación</b> de WhatsApp y suscríbete a <span className="mono">messages</span>.</li>
+        </ol>
+        <div className="grid-2">
+          <Field label="Identificador de la página de Facebook"><input className="input mono" value={FB.pageId || ''} onChange={e => set(n => { n.messenger = { ...n.messenger, pageId: e.target.value.replace(/\D/g, '') }; })} placeholder="1234567890" /></Field>
+          <Field label="Identificador de la cuenta de Instagram"><input className="input mono" value={IG.igId || ''} onChange={e => set(n => { n.instagram = { ...n.instagram, igId: e.target.value.replace(/\D/g, '') }; })} placeholder="17841400000000000" /></Field>
+        </div>
+        {owner ? <Secret shop={owner} name="fb_page_token" label="Token de la página" placeholder="EAAG…" hint="Se guarda solo en el servidor." status={status} reload={() => { reload(); check(); }} />
+          : <p className="muted sm">Primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
+      </Card>
+
+      <Card title={<span className="row" style={{ gap: 6 }}><Sparkles size={16} /> IA de {NEXO.name} (Claude) <Ok on={ping?.ai} text="Activa" /></span>}>
+        <p className="muted sm">Contesta sola cuando nadie del equipo está atendiendo, con tu catálogo publicado (precios y existencias). Si el cliente pide una persona o la IA no sabe, marca el chat como <b>pendiente</b> con la etiqueta «asesor» y te avisa. Cuando alguien del equipo responde, la IA se calla en ese chat.</p>
+        <Row title="Activar la IA" text="Necesita una clave de Claude (console.anthropic.com → API keys). Cuesta poco por mensaje y tú pones los límites." checked={!!AI.on} onChange={v => setAI(a => { a.on = v; })} />
+        {AI.on && <>
+          <Field label="En qué canales contesta"><div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>{AI_CH.map(([k, l]) => { const cur = AI.channels?.length ? AI.channels : AI_CH.map(x => x[0]); return <label key={k} className="row" style={{ gap: 6 }}><input type="checkbox" checked={cur.includes(k)} onChange={e => setAI(a => { const c = new Set(cur); e.target.checked ? c.add(k) : c.delete(k); a.channels = [...c]; })} /> {l}</label>; })}</div></Field>
+          <Field label="Instrucciones para la IA" hint="Cómo hablar, qué ofrecer, qué no prometer. Ej.: «Tutea, sé breve, ofrece envío gratis desde $150.000, no des descuentos».">
+            <textarea className="input" rows={4} maxLength={2000} value={AI.instructions || ''} onChange={e => setAI(a => { a.instructions = e.target.value; })} />
+          </Field>
+          <div className="grid-2">
+            <Field label="Máximo de respuestas por chat al día"><input className="input" type="number" min={1} max={100} value={AI.maxPerThread ?? 15} onChange={e => setAI(a => { a.maxPerThread = Math.max(1, Math.min(100, Number(e.target.value) || 15)); })} /></Field>
+            <Field label="Máximo de respuestas de la tienda al día"><input className="input" type="number" min={10} max={5000} value={AI.maxPerDay ?? 500} onChange={e => setAI(a => { a.maxPerDay = Math.max(10, Math.min(5000, Number(e.target.value) || 500)); })} /></Field>
+          </div>
+          {owner ? <Secret shop={owner} name="ai_key" label="Clave de Claude" placeholder="sk-ant-…" hint="Se guarda solo en el servidor: ni tu equipo la puede ver." status={status} reload={() => { reload(); check(); }} />
+            : <p className="muted sm">Primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
+          <p className="muted sm">Con la IA activa en el chat de la tienda, el asistente del navegador deja de responder para no contestar dos veces.</p>
+        </>}
       </Card>
 
       <Card title={<span className="row" style={{ gap: 6 }}><Bot size={16} /> Respuestas automáticas</span>}>
