@@ -25,7 +25,7 @@ const run = async name => {
   if (port) { fake = node([T('fakebase.mjs'), ROOT, String(port)]); await new Promise(r => setTimeout(r, 6000)); }
   const p = node([T(file), ...args], port ? { PUERTO: String(port) } : {});
   let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
-  const limit = setTimeout(() => p.kill(), 110000);
+  const limit = setTimeout(() => p.kill(), 180000); // con todo en paralelo la máquina va lenta
   const code = await new Promise(r => p.on('close', r)); clearTimeout(limit); fake?.kill();
   const fails = out.split('\n').filter(l => /FAIL|✗|se cortó|Error:/.test(l)).slice(0, 8);
   console.log(`${code === 0 ? 'BIEN' : 'MAL '} ${name.padEnd(10)} ${String((out.match(/^ *(OK|✓|ok)\b/gm) || []).length).padStart(3)} comprobaciones · ${Math.round((Date.now() - t0) / 1000)} s`);

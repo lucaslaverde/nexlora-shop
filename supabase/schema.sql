@@ -576,8 +576,9 @@ begin
   if s.id is null then raise exception 'Tienda no encontrada'; end if;
   g := public.nx_active_game(s.id, p_game);
   if g is null then raise exception 'Este juego ya terminó'; end if;
-  -- Ruleta con datos antes: sin datos no hay jugada (si no, se podrían pedir tiquetes hasta sacar el premio mayor).
-  if p_contact is null and g->>'type' = 'ruleta' and g->>'ask' in ('antes', 'before') then raise exception 'Escribe tus datos para girar.'; end if;
+  -- Sin datos no hay jugada en ningún juego: un tiquete anónimo se podría pedir una y otra vez (cambiando de
+  -- conexión o falseando x-forwarded-for) hasta sacar el premio mayor. La tienda pide los datos antes de jugar.
+  if p_contact is null or jsonb_typeof(p_contact) <> 'object' then raise exception 'Escribe tus datos para jugar.'; end if;
   if p_contact is not null then
     ph := coalesce(nullif(public.nx_phone(p_contact->>'phone'), ''), '');
     if length(ph) < 10 then ph := ''; end if;
