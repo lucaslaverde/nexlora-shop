@@ -176,6 +176,7 @@ function Thread({ cv }) {
         {cv.messages.map((m, i) => (
           <div key={i} className={'bubble ' + m.from}>
             {m.from === 'sugerencia' && <div className="bubble-tag"><Sparkles size={12} /> Sugerencia del asistente</div>}
+            {m.browserBot && <div className="bubble-tag" title="El navegador del visitante generó esta respuesta: alguien podría escribir aquí lo que quiera">Respuesta automática enviada desde el navegador del visitante (sin verificar)</div>}
             {m.from === 'nota' && <div className="bubble-tag"><StickyNote size={12} /> Nota interna{m.by ? ` · ${m.by}` : ''} (el cliente no la ve)</div>}
             {m.from === 'tienda' && m.template && <div className="bubble-tag">Plantilla {m.template}{m.workflow ? ` · ${m.workflow}` : ''}</div>}
             {m.from === 'tienda' && !m.template && m.workflow && <div className="bubble-tag"><Zap size={11} /> {m.workflow}</div>}

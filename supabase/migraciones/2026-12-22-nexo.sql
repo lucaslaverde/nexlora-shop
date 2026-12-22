@@ -117,13 +117,15 @@ begin
   t := public.nx_chat_thread(p_slug, p_thread, p_token);
   if t.id is null then raise exception 'Chat no encontrado. Recarga la página.'; end if;
   if length(btrim(coalesce(p_text, ''))) = 0 then raise exception 'Escribe un mensaje'; end if;
+  if length(coalesce(p_bot::text, '')) > 6000 then raise exception 'Mensaje demasiado largo'; end if;
   select count(*) into n from public.chat_messages where thread_id = t.id and dir = 'in' and created_at > now() - interval '1 minute';
   if n >= 15 then raise exception 'Vas muy rápido: espera un momento.'; end if;
   insert into public.chat_messages (shop_id, thread_id, dir, body) values (t.shop_id, t.id, 'in', left(btrim(p_text), 2000)) returning id into mid;
   for b in select value from jsonb_array_elements(case when jsonb_typeof(p_bot) = 'array' then p_bot else '[]' end) limit 3 loop
     if length(btrim(coalesce(b->>'text', ''))) > 0 then
       insert into public.chat_messages (shop_id, thread_id, dir, body, meta) values (t.shop_id, t.id, 'bot', left(b->>'text', 2000),
-        jsonb_build_object('products', coalesce(b->'products', '[]'), 'browser', true));
+        jsonb_build_object('products', coalesce((select jsonb_agg(left(p #>> '{}', 60)) from (select p from jsonb_array_elements(case when jsonb_typeof(b->'products') = 'array' then b->'products' else '[]' end) p
+          where jsonb_typeof(p) = 'string' limit 6) x), '[]'), 'browser', true));
     end if;
   end loop;
   update public.chat_threads set last_in_at = now(), last_at = now() where id = t.id;

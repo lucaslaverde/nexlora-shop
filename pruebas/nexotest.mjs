@@ -48,19 +48,26 @@ ok(poll.length === 2 && poll[0].dir === 'in' && poll[1].dir === 'bot', 'el visit
 ok((await as('anon', () => q(`select public.chat_poll('tienda-a', $1, 'nada', 0) r`, [thread]))).rows[0].r === null, 'chat_poll con token malo no devuelve nada');
 ok(!!(await as('anon', () => err(() => q('select * from public.chat_messages')))), 'el público no lee la tabla de mensajes');
 
+// Respuesta del navegador: solo hasta 6 productos de texto corto y tamaño limitado
+await as('anon', () => q(`select public.chat_post('tienda-a', $1, $2, 'otra', $3)`, [thread, token, JSON.stringify([{ text: 'ok', products: [{ x: 1 }, 'p1', 'p'.repeat(500), 'a', 'b', 'c', 'd', 'e', 'f'] }])]));
+const pr = (await q(`select meta->'products' p from public.chat_messages where dir = 'bot' order by id desc limit 1`)).rows[0].p;
+ok(pr.length === 6 && pr.every(x => typeof x === 'string' && x.length <= 60), 'los productos del navegador quedan limpios (máx. 6, texto corto)');
+const big = await as('anon', () => err(() => q(`select public.chat_post('tienda-a', $1, $2, 'x', $3)`, [thread, token, JSON.stringify([{ text: 'x'.repeat(7000) }])])));
+ok(/largo/.test(big || ''), 'rechaza respuestas del navegador demasiado grandes');
+
 // Dueño
 const mine = await as(A, () => q('select count(*)::int n from public.chat_messages'));
-ok(mine.rows[0].n === 2, 'el dueño ve los mensajes de su tienda');
+ok(mine.rows[0].n === 4, 'el dueño ve los mensajes de su tienda');
 ok((await as(B, () => q('select count(*)::int n from public.chat_messages'))).rows[0].n === 0, 'otro dueño no ve nada');
 await as(A, () => q(`insert into public.chat_messages (shop_id, thread_id, dir, body) values ($1, $2, 'out', 'Claro, te ayudo')`, [shop, thread]));
 poll = (await as('anon', () => q(`select public.chat_poll('tienda-a', $1, $2, $3) r`, [thread, token, poll[1].id]))).rows[0].r;
-ok(poll.length === 1 && poll[0].body === 'Claro, te ayudo', 'el visitante recibe la respuesta del asesor');
+ok(poll.at(-1).body === 'Claro, te ayudo' && poll.at(-1).dir === 'out', 'el visitante recibe la respuesta del asesor');
 const e3 = await as(B, () => err(() => q(`insert into public.chat_messages (shop_id, thread_id, dir, body) values ($1, $2, 'out', 'x')`, [shopB, thread])));
 ok(!!e3, 'nadie puede colgar mensajes en hilos de otra tienda');
 
 // Límite de velocidad
 let blocked = null;
-for (let i = 0; i < 16 && !blocked; i++) blocked = await as('anon', () => err(() => q(`select public.chat_post('tienda-a', $1, $2, $3, null)`, [thread, token, 'm' + i])));
+for (let i = 0; i < 18 && !blocked; i++) blocked = await as('anon', () => err(() => q(`select public.chat_post('tienda-a', $1, $2, $3, null)`, [thread, token, 'm' + i])));
 ok(/rápido/.test(blocked || ''), 'frena a quien manda más de 15 mensajes por minuto');
 
 // WhatsApp entrante (servidor)
