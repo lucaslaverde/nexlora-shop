@@ -102,6 +102,8 @@ await owner.screenshot({ path: OUT + 'f5-pedido-llego.png' });
 await shopper.evaluate(() => { localStorage.removeItem('nx-game-done-g1'); });
 await shopper.goto(link); await sleep(1500);
 ok(await shopper.$('.gm-teaser-open') !== null, 'píldora del juego en la tienda real');
+// Si en ese momento salió el formulario emergente de la tienda, se cierra primero (si no, el clic lo cierra a él).
+if (await shopper.$('.sf-form-layer')) { await shopper.mouse.click(8, 8); await sleep(500); }
 await shopper.click('.gm-teaser-open'); await sleep(500);
 // En la tienda real los datos van ANTES de jugar: sin datos el servidor no sortea (no hay tiquetes anónimos).
 await shopper.waitForSelector('.gm-card', { timeout: 10000 }).catch(() => {}); await sleep(800);
