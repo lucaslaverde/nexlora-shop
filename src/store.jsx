@@ -8,6 +8,19 @@ import { SAMPLE_POSTS } from './blog.js';
 import * as seed from './seed.js';
 import * as s2 from './seed2.js';
 import { runDue } from './crm/engine.js';
+import { pullMessages, pullStatuses, subscribe } from './nexo/api.js';
+import { applyServerMessages, applyStatuses } from './nexo/mirror.js';
+
+// Sonido corto cuando entra un mensaje de un cliente (sin archivos: lo genera el navegador).
+function beep() {
+  try {
+    if (localStorage.getItem('nx-nexo-sound') === '0') return;
+    const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); const g = a.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(880, a.currentTime); o.frequency.setValueAtTime(1320, a.currentTime + 0.09);
+    g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.18, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.25);
+    o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.26); setTimeout(() => a.close(), 400);
+  } catch { /* sin audio */ }
+}
 import { seedSegments, seedCampaigns } from './crm/segments.js';
 import { seedForms } from './crm/forms.js';
 
@@ -248,6 +261,35 @@ export function StoreProvider({ children }) {
     const t = setInterval(tick, 15000);
     return () => clearInterval(t);
   }, [srv.status]);
+
+  // Dueño: chats de Nexo (web, WhatsApp, SMS, correo) al instante por Realtime, con respaldo cada 20 s.
+  useEffect(() => {
+    if (MODE !== 'owner' || srv.status !== 'ready' || EMBED || !srv.shop?.id) return;
+    let off = false; let busy = false; let again = false; let unsub = null;
+    const run = async () => {
+      if (busy) { again = true; return; } busy = true;
+      try {
+        const after = stateRef.current?.nexoSync?.lastId || 0;
+        const [rows, sts] = await Promise.all([pullMessages(srv.shop.id, after), pullStatuses(srv.shop.id)]);
+        if (off) return;
+        setState(prev => {
+          const known = prev.nexoSync?.lastId || 0;
+          const fresh = rows.filter(r => r.id > known);
+          const next = structuredClone(prev);
+          const a = fresh.length ? applyServerMessages(next, fresh) : 0;
+          const b = applyStatuses(next, sts);
+          if (a) beep();
+          return fresh.length || b ? next : prev;
+        });
+      } catch (e) { if (!/chat_messages|relation|schema cache/i.test(e?.message || '')) console.warn('Nexo:', e?.message); }
+      finally { busy = false; if (again && !off) { again = false; run(); } }
+    };
+    run();
+    subscribe(srv.shop.id, run).then(u => { if (off) u(); else unsub = u; }).catch(() => {});
+    const t = setInterval(run, 20000);
+    return () => { off = true; clearInterval(t); unsub?.(); };
+  }, [srv.status, srv.shop?.id]);
+  const stateRef = useRef(state); stateRef.current = state;
 
   // mutate(fn): recibe una copia del estado y la modifica directamente.
   const mutate = useCallback(fn => setState(prev => { const next = structuredClone(prev); fn(next); return next; }), []);

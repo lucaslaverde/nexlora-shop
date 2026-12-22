@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database, Download, Upload } from 'lucide-react';
+import { MessagesSquare, Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database, Download, Upload } from 'lucide-react';
 import ServerSettings from '../server/ServerSettings.jsx';
 import NotifySettings from './NotifySettings.jsx';
+import ChannelSettings from '../nexo/ChannelSettings.jsx';
 import WompiSettings from './WompiSettings.jsx';
 import { BillingSettings } from './Invoices.jsx';
 import { IaSettings } from '../ai/IaSettings.jsx';
@@ -23,6 +24,7 @@ export const TABS = [
   { id: 'dominios', label: 'Dominios', icon: Globe },
   { id: 'mercados', label: 'Mercados e idiomas', icon: Languages },
   { id: 'usuarios', label: 'Usuarios y permisos', icon: Users },
+  { id: 'canales', label: 'Canales de mensajes', icon: MessagesSquare },
   { id: 'notificaciones', label: 'Notificaciones', icon: Bell },
   { id: 'politicas', label: 'Políticas', icon: FileText },
   { id: 'plan', label: 'Plan', icon: Gem },
@@ -181,6 +183,7 @@ export default function SettingsPage({ tab }) {
     ); break;
     case 'dominios': body = <DomainTab />; break;
     case 'mercados': body = <MarketsTab />; break;
+    case 'canales': body = <ChannelSettings />; break;
     case 'notificaciones': body = <NotifySettings />; break;
     case 'plan': body = <Card title="Plan"><p>Estás en el <b>plan de prueba</b>. Los planes y cobros se definen más adelante.</p></Card>; break;
     default: body = null;

@@ -8,6 +8,8 @@ import { restockAt } from '../commerce/restock.js';
 // · Lo que llega de la tienda (pedidos nuevos, leads de juegos, reseñas, carritos) se
 //   incorpora al CRM del panel con las mismas reglas del modo demo.
 import { addPqr } from '../crm/pqr.js';
+import { publicNews } from '../nexo/news.js';
+import { applyNewsEvent } from '../nexo/newsStats.js';
 import { sb } from './client.js';
 import { ensureContact, log, addTag, moveDeal, onOrderCreated, onOrderPaid } from '../crm/engine.js';
 import { WOMPI_METHOD } from '../commerce/wompi.js';
@@ -47,7 +49,7 @@ const totalOf = p => (p.variants?.length ? p.variants.reduce((a, v) => a + (v.st
 
 export function publicDoc(st) {
   // `notify` (tema privado de avisos) y la rentabilidad nunca salen al público.
-  const { profit, notify, ...settings } = st.settings;
+  const { profit, notify, nexo, ...settings } = st.settings; // nexo: canales y claves de mensajería (privado)
   // Con «solo piezas probadas», la tienda no muestra lo que aún no has impreso tú.
   const shown = p => p.status === 'activo' && !(settings.print3d?.onlyTested && p.print && p.physical !== false && !p.tested);
   const recent = st.orders.filter(o => o.payment === 'pagado' && Date.now() - new Date(o.createdAt) <= 30 * 864e5).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
@@ -60,7 +62,7 @@ export function publicDoc(st) {
       ...st.discounts.filter(d => d.auto && d.type !== 'escalonado').map(({ code, contactId, ...d }) => d)],
     games: (st.games || []).filter(g => g.active).map(g => ({ ...g, stats: { views: 0, plays: 0, leads: 0, wins: 0, redeemed: 0, revenue: 0 } })),
     forms: (st.forms || []).filter(f => f.active).map(({ stats, ...f }) => ({ ...f, stats: { views: 0, submits: 0, closes: 0 } })),
-    apps: st.apps, reviews: (st.reviews || []).filter(r => r.status === 'aprobada'),
+    news: publicNews(st.news), apps: st.apps, reviews: (st.reviews || []).filter(r => r.status === 'aprobada'),
     community: (st.community || []).filter(c => c.status === 'aprobado'),
     // Prueba social: solo nombre de pila, ciudad y producto de compras pagadas.
     orders: recent.map((o, i) => ({ id: 'pv' + i, number: 0, payment: 'pagado', createdAt: o.createdAt, city: o.city, customerId: 'pv' + i, items: o.items.slice(0, 1).map(it => ({ productId: it.productId, title: it.title, image: it.image, qty: 0 })) })),
@@ -251,6 +253,8 @@ export function ingest(st, { orders, inbox, stock }) {
       const c = ensureContact(st, { name: it.name, email: it.email, phone: it.phone, city: it.city, source: 'Checkout', lead: false, untrusted: true });
       log(st, 'checkout_iniciado', c.id, { productos: it.productos, total: it.total });
       log(st, 'carrito_abandonado', c.id, { producto: it.producto, enlace: it.enlace });
+    } else if (it.type === 'evento' && it.news) {
+      applyNewsEvent(st, it);
     } else if (it.type === 'pqr') {
       addPqr(st, it, { untrusted: true });
     } else if (it.type === 'pago') {
