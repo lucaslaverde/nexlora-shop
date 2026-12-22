@@ -9,10 +9,8 @@
 .pz-note { padding: 8px 12px; background: #fff7d6; font-size: 12px; }
 
 /* Regalo dibujado con CSS (caja + cintas + moño). */
-.pz-gift { --c: #f4a9cb; display: block; width: 66%; aspect-ratio: 240 / 180; margin: auto; }
+.pz-gift { --c: #f6b3cf; display: block; width: 58%; max-width: 190px; aspect-ratio: 1; margin: auto; }
 .pz-gift svg { display: block; overflow: visible; }
-.pz-gp { fill: var(--c); }
-.pz-gr { fill: color-mix(in srgb, var(--c) 52%, #8a2a5a); }
 
 /* Banner de adviento en la portada. */
 .pz-adv { display: grid; grid-template-columns: 1fr 1.15fr; gap: 6%; align-items: center; padding-left: 7%; }
@@ -21,7 +19,7 @@
 .pz-cell > b { position: absolute; left: 16px; top: 12px; font-weight: 400; font-size: 20px; }
 .pz-cell > em { position: absolute; right: 10px; top: 10px; background: #2b8a1e; color: #fff; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 4px 8px; }
 .pz-adv-grid .pz-cell.big { grid-row: span 2; }
-.pz-adv-grid .pz-cell.big .pz-gift { width: 66%; }
+.pz-adv-grid .pz-cell.big .pz-gift { width: 62%; max-width: 230px; }
 
 /* Página del calendario. */
 .pz-cal-head { text-align: center; max-width: 720px; margin: 0 auto 40px; }
@@ -183,3 +181,55 @@
 .sf .sf-slides.auto .sf-slide-in { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding-top: 0; padding-bottom: 0; pointer-events: none; }
 .sf .sf-slides.auto .sf-slide-in > * { pointer-events: auto; }
 .sf .sf-slides.auto .sf-slide-in.align-centro { align-items: center; }
+
+/* Regalo con volumen (dic. 2026): el de hoy brilla y se mueve; al abrir, la tapa sale volando */
+.pz-gift .pz-lid { transform-origin: 100px 98px; transition: transform .6s cubic-bezier(.3,1.5,.5,1); }
+.pz-gift.is-open .pz-lid, .pz-gm-card.abierta .pz-lid { transform: translateY(-40px) rotate(-14deg); }
+.pz-cell.hoy .pz-gift, .pz-adv-grid .pz-cell.big .pz-gift { animation: pz-wiggle 2.6s ease-in-out infinite; filter: drop-shadow(0 10px 18px rgba(41,132,33,.25)); }
+.pz-cal-grid .pz-cell.hoy { background: radial-gradient(circle at 50% 55%, #fff 0, #f3fbf1 70%); box-shadow: inset 0 0 0 2px #298421; }
+.pz-cal-grid .pz-cell.futuro .pz-gift { opacity: .9; }
+@keyframes pz-wiggle { 0%, 70%, 100% { transform: none; } 75% { transform: rotate(-6deg) translateY(-3px); } 80% { transform: rotate(5deg) translateY(-3px); } 85% { transform: rotate(-4deg); } 90% { transform: rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .pz-cell.hoy .pz-gift, .pz-adv-grid .pz-cell.big .pz-gift, .pz-gm-box .pz-gift { animation: none; } }
+
+.pz-gm { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 16px; background: rgba(20,20,20,.45); backdrop-filter: blur(6px); animation: pz-fade .25s ease; }
+.pz-gm-card { position: relative; width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: #fff; border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.35); animation: pz-pop .45s cubic-bezier(.3,1.4,.5,1); }
+.pz-gm-card.caja { width: min(380px, 100%); background: transparent; box-shadow: none; overflow: visible; }
+.pz-gm-card.abierta { display: grid; grid-template-columns: 1.05fr 1fr; }
+.pz-gm-x { position: absolute; right: 12px; top: 10px; z-index: 3; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: 24px; line-height: 1; cursor: pointer; }
+.pz-gm-box { display: grid; justify-items: center; gap: 14px; color: #fff; }
+.pz-gm-box .pz-gift { width: 240px; max-width: 70vw; animation: pz-shake .9s ease-in-out; filter: drop-shadow(0 20px 30px rgba(0,0,0,.35)); }
+.pz-gm-box .pz-eyebrow { color: #fff; }
+.pz-gm-media { position: relative; background: #f6f6f4; display: flex; flex-direction: column; justify-content: center; min-height: 420px; }
+.pz-gm-media > img { display: block; width: 100%; height: auto; max-height: 540px; flex: 1 1 auto; min-height: 0; object-fit: contain; padding: 24px; animation: pz-rise .6s .1s both cubic-bezier(.2,1.2,.4,1); }
+.pz-gm-thumbs { display: flex; gap: 8px; justify-content: center; padding: 0 16px 16px; }
+.pz-gm-thumbs button { width: 52px; height: 52px; padding: 0; border: 1px solid rgba(0,0,0,.12); border-radius: 10px; background: #fff; overflow: hidden; cursor: pointer; }
+.pz-gm-thumbs button.on { border-color: #111; box-shadow: 0 0 0 1px #111; } .pz-gm-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.pz-gm-info { display: flex; flex-direction: column; gap: 14px; justify-content: center; padding: 40px 36px; }
+.pz-gm-info .pz-eyebrow { color: #298421; margin: 0; } .pz-gm-info .pz-h { margin: 0; font-size: clamp(20px, 2.4vw, 26px); }
+.pz-gm-color { margin: 0; font-size: 13px; color: var(--sf-muted, #666); }
+.pz-gm-price { margin: 0; font-size: 20px; } .pz-gm-price s { color: #888; font-size: 15px; margin-left: 6px; } .pz-gm-price em { font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: #298421; padding: 3px 8px; border-radius: 99px; margin-left: 6px; vertical-align: 3px; }
+.pz-gm-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1.5px dashed #298421; border-radius: 14px; background: #f3fbf1; }
+.pz-gm-code span { width: 100%; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #298421; } .pz-gm-code b { flex: 1; font-size: 20px; letter-spacing: .12em; }
+.pz-gm-code button { border: 0; border-radius: 99px; background: #111; color: #fff; padding: 8px 16px; font: inherit; font-size: 13px; cursor: pointer; }
+.pz-gm-sizes > span { display: block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 8px; }
+.pz-gm-sizes div { display: flex; flex-wrap: wrap; gap: 8px; }
+.pz-gm-sizes button { min-width: 44px; height: 40px; padding: 0 10px; border: 1px solid rgba(0,0,0,.2); border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+.pz-gm-sizes button.on { background: #111; color: #fff; border-color: #111; } .pz-gm-sizes button.out { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+.pz-gm-add { width: 100%; height: 50px; } .pz-gm-add:disabled { opacity: .55; cursor: not-allowed; }
+.pz-gm-ok { padding: 14px; border-radius: 14px; background: #f3fbf1; color: #1f6b18; font-weight: 600; } .pz-gm-ok .linkish { font-weight: 700; text-decoration: underline; background: none; border: 0; color: inherit; cursor: pointer; }
+.pz-gm-more { font-size: 13px; color: inherit; text-decoration: underline; text-align: center; }
+.pz-gm-terms { margin: 0; font-size: 11px; color: #888; text-align: center; }
+.pz-gm-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.pz-gm-confetti i { position: absolute; top: -10px; left: var(--x); width: 8px; height: 12px; border-radius: 2px; background: hsl(var(--h) 70% 58%); animation: pz-fall 1.6s var(--d) ease-in forwards; }
+@keyframes pz-fade { from { opacity: 0; } }
+@keyframes pz-pop { from { opacity: 0; transform: scale(.85) translateY(20px); } }
+@keyframes pz-rise { from { opacity: 0; transform: translateY(30px) scale(.9); } }
+@keyframes pz-shake { 0%, 100% { transform: none; } 15% { transform: rotate(-8deg) scale(1.03); } 30% { transform: rotate(7deg) scale(1.05); } 45% { transform: rotate(-6deg); } 60% { transform: rotate(5deg) scale(1.06); } 80% { transform: scale(1.12); } }
+@keyframes pz-fall { to { transform: translateY(110vh) rotate(540deg); opacity: .2; } }
+@media (max-width: 760px) {
+  .pz-gm { padding: 0; align-items: end; }
+  .pz-gm-card.abierta { grid-template-columns: 1fr; border-radius: 22px 22px 0 0; max-height: 92dvh; }
+  .pz-gm-card.caja { align-self: center; }
+  .pz-gm-media { min-height: 0; } .pz-gm-media > img { flex: none; height: 38dvh; max-height: none; padding: 16px; }
+  .pz-gm-info { padding: 20px 20px 28px; gap: 12px; }
+}

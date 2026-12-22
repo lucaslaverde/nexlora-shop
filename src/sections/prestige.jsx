@@ -8,7 +8,7 @@ import { sized } from '../commerce/colorMedia.js';
 import './prestige.css';
 
 const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
-const GIFT_COLORS = ['#f4a9cb', '#a8c6ee', '#f4c7a2', '#cdb7f1', '#b6e3cf', '#f7d77e'];
+const GIFT_COLORS = ['#f6b3cf', '#8fd0e3', '#f7d77e', '#c9b6f2', '#9fd6a3', '#f8c0a0'];
 
 // Fecha de hoy en Colombia (AAAA-MM-DD). En el panel se puede simular con ?adviento_hoy=AAAA-MM-DD.
 export function todayBogota(server) {
@@ -33,26 +33,99 @@ export function adventHidesSlideshow(state, server) {
   return (home?.sections || []).some(x => x.type === 'advent' && !x.hidden && x.settings?.hideSlideshow !== false && adventDay(x.settings, server) > 0);
 }
 
-function Gift({ color, k = 0 }) {
+// Caja de regalo con volumen: tapa, cinta y moño con brillo. Cada día tiene su color (pastel de POP).
+function Gift({ color, k = 0, open = false }) {
   const id = 'g' + k;
+  const c = color || GIFT_COLORS[k % GIFT_COLORS.length];
   return (
-    <span className="pz-gift" style={{ '--c': color || GIFT_COLORS[k % GIFT_COLORS.length] }} aria-hidden="true">
-      <svg viewBox="0 10 240 180" width="100%" height="100%">
+    <span className={'pz-gift' + (open ? ' is-open' : '')} style={{ '--c': c }} aria-hidden="true">
+      <svg viewBox="0 0 200 200" width="100%" height="100%">
         <defs>
-          <linearGradient id={id + 'p'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".35" /><stop offset=".45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".18" /></linearGradient>
-          <linearGradient id={id + 'r'} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#000" stopOpacity=".25" /><stop offset=".35" stopColor="#fff" stopOpacity=".35" /><stop offset=".6" stopColor="#fff" stopOpacity=".1" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
-          <linearGradient id={id + 'h'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity=".25" /><stop offset=".35" stopColor="#fff" stopOpacity=".35" /><stop offset=".6" stopColor="#fff" stopOpacity=".1" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
+          <linearGradient id={id + 'b'} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={c} /><stop offset=".55" stopColor={c} /><stop offset="1" stopColor="#000" stopOpacity=".001" /></linearGradient>
+          <linearGradient id={id + 's'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset=".5" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".22" /></linearGradient>
+          <linearGradient id={id + 'r'} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#c9a24a" /><stop offset=".45" stopColor="#fff3c4" /><stop offset=".6" stopColor="#e6c167" /><stop offset="1" stopColor="#a87f2c" /></linearGradient>
+          <radialGradient id={id + 'k'} cx=".4" cy=".35" r=".7"><stop offset="0" stopColor="#fff6d6" /><stop offset=".55" stopColor="#e6c167" /><stop offset="1" stopColor="#9c7428" /></radialGradient>
         </defs>
-        <ellipse cx="120" cy="178" rx="96" ry="8" fill="#4a1e2e" opacity=".18" />
-        <rect x="20" y="28" width="200" height="144" rx="5" className="pz-gp" /><rect x="20" y="28" width="200" height="144" rx="5" fill={`url(#${id}p)`} />
-        <rect x="104" y="28" width="32" height="144" className="pz-gr" /><rect x="104" y="28" width="32" height="144" fill={`url(#${id}r)`} />
-        <rect x="20" y="85" width="200" height="30" className="pz-gr" /><rect x="20" y="85" width="200" height="30" fill={`url(#${id}h)`} />
-        <g transform="translate(120 100) scale(1.45) translate(-120 -112)"><path d="M120 112 C 90 70, 40 72, 52 104 C 60 124, 100 120, 120 112 Z" className="pz-gr" /><path d="M120 112 C 90 70, 40 72, 52 104 C 60 124, 100 120, 120 112 Z" fill="#fff" opacity=".22" />
-        <path d="M120 112 C 150 70, 200 72, 188 104 C 180 124, 140 120, 120 112 Z" className="pz-gr" /><path d="M120 112 C 150 70, 200 72, 188 104 C 180 124, 140 120, 120 112 Z" fill="#000" opacity=".08" />
-        <path d="M112 116 L 96 150 L 106 146 L 110 156 L 118 120 Z M128 116 L 144 150 L 134 146 L 130 156 L 122 120 Z" className="pz-gr" />
-        <ellipse cx="120" cy="114" rx="13" ry="11" className="pz-gr" /><ellipse cx="117" cy="110" rx="6" ry="4" fill="#fff" opacity=".35" /></g>
+        <ellipse cx="100" cy="186" rx="70" ry="7" fill="#000" opacity=".12" />
+        {/* cuerpo */}
+        <rect x="34" y="92" width="132" height="92" rx="6" fill={c} />
+        <rect x="34" y="92" width="132" height="92" rx="6" fill={`url(#${id}s)`} />
+        <rect x="34" y="92" width="132" height="10" fill="#000" opacity=".1" />
+        <rect x="91" y="92" width="18" height="92" fill={`url(#${id}r)`} />
+        {/* tapa y moño (se levantan al abrir) */}
+        <g className="pz-lid">
+          <rect x="26" y="70" width="148" height="28" rx="6" fill={c} />
+          <rect x="26" y="70" width="148" height="28" rx="6" fill={`url(#${id}s)`} />
+          <rect x="89" y="70" width="22" height="28" fill={`url(#${id}r)`} />
+          <path d="M100 70 C 78 34, 44 38, 52 60 C 58 74, 86 72, 100 70 Z" fill={`url(#${id}k)`} />
+          <path d="M100 70 C 122 34, 156 38, 148 60 C 142 74, 114 72, 100 70 Z" fill={`url(#${id}k)`} />
+          <path d="M100 70 C 84 48, 64 48, 66 58" stroke="#000" strokeOpacity=".12" strokeWidth="2" fill="none" />
+          <path d="M100 70 C 116 48, 136 48, 134 58" stroke="#000" strokeOpacity=".12" strokeWidth="2" fill="none" />
+          <ellipse cx="100" cy="69" rx="11" ry="9" fill={`url(#${id}k)`} />
+          <ellipse cx="97" cy="66" rx="4" ry="2.6" fill="#fff" opacity=".7" />
+        </g>
       </svg>
     </span>
+  );
+}
+
+// Ventana del regalo de hoy: la caja se sacude, se abre con confeti y muestra la prenda lista para comprar.
+function GiftModal({ s, day, total, product, close }) {
+  const { state } = useStore();
+  const shop = useContext(ShopCtx);
+  const [phase, setPhase] = useState('caja'); // caja → abierta
+  const [copied, setCopied] = useState(false);
+  const [size, setSize] = useState('');
+  const [added, setAdded] = useState(false);
+  const colorOpt = (product.options || []).find(o => /^(colou?r|colores?)$/i.test(o.name));
+  const sizeOpt = (product.options || []).find(o => o !== colorOpt && o.values.length > 1);
+  const pics = (product.images || []).filter(i => !day.color || i.color === day.color).map(i => i.src);
+  const photos = pics.length ? pics : [product.image].filter(Boolean);
+  const [pic, setPic] = useState(0);
+  const variant = v => (product.variants || []).find(x => (!colorOpt || !day.color || x.options?.[colorOpt.name] === day.color) && (!sizeOpt || x.options?.[sizeOpt.name] === v));
+  const price = product.price;
+  const deal = day.pct ? Math.round(price * (1 - day.pct / 100)) : null;
+  React.useEffect(() => {
+    const t = setTimeout(() => setPhase('abierta'), 1100);
+    const k = e => e.key === 'Escape' && close();
+    addEventListener('keydown', k); document.documentElement.style.overflow = 'hidden';
+    return () => { clearTimeout(t); removeEventListener('keydown', k); document.documentElement.style.overflow = ''; };
+  }, []);
+  const addNow = () => {
+    if (sizeOpt && !size) return;
+    const v = sizeOpt ? variant(size) : variant();
+    shop?.add?.(product, 1, v?.id);
+    if (day.code) try { sessionStorage.setItem('nx-code', day.code); } catch { /* */ }
+    setAdded(true);
+  };
+  const href = '#/tienda/producto/' + product.slug + (day.color ? '?color=' + encodeURIComponent(day.color) : '');
+  return (
+    <div className="pz-gm" role="dialog" aria-modal="true" aria-label={'Regalo ' + day.day + ' de ' + total} onClick={close}>
+      <div className={'pz-gm-card ' + phase} onClick={e => e.stopPropagation()}>
+        <button className="pz-gm-x" onClick={close} aria-label="Cerrar">×</button>
+        {phase === 'caja' ? (
+          <div className="pz-gm-box"><Gift k={day.day - 1} /><p className="pz-eyebrow">Abriendo el regalo {day.day}…</p></div>
+        ) : <>
+          <div className="pz-gm-confetti" aria-hidden="true">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ '--x': (i * 37) % 100 + '%', '--d': (i % 7) * 0.06 + 's', '--h': [190, 112, 330, 45, 270][i % 5] }} />)}</div>
+          <div className="pz-gm-media">
+            <img src={sized(photos[pic], 900)} alt={product.title} />
+            {photos.length > 1 && <div className="pz-gm-thumbs">{photos.slice(0, 5).map((u, i) => <button key={u} className={i === pic ? 'on' : ''} onClick={() => setPic(i)} aria-label={'Foto ' + (i + 1)}><img src={sized(u, 160)} alt="" /></button>)}</div>}
+          </div>
+          <div className="pz-gm-info">
+            <p className="pz-eyebrow">🎁 Regalo {day.day} de {total} · solo hoy</p>
+            <h3 className="pz-h">{product.title}</h3>
+            {day.color && <p className="pz-gm-color">Color: {day.color}</p>}
+            <p className="pz-gm-price">{deal ? <><b>{money(deal, state.settings)}</b> <s>{money(price, state.settings)}</s> <em>−{day.pct}%</em></> : <b>{money(price, state.settings)}</b>}</p>
+            {day.code && <div className="pz-gm-code"><span>Tu código de hoy</span><b>{day.code}</b><button onClick={() => { navigator.clipboard?.writeText(day.code); setCopied(true); }}>{copied ? '¡Copiado!' : 'Copiar'}</button></div>}
+            {sizeOpt && <div className="pz-gm-sizes"><span>{sizeOpt.name}</span><div>{sizeOpt.values.map(v => { const x = variant(v); const out = x && x.stock <= 0; return <button key={v} className={(size === v ? 'on' : '') + (out ? ' out' : '')} disabled={out} onClick={() => setSize(v)}>{v}</button>; })}</div></div>}
+            {added ? <div className="pz-gm-ok">✓ Agregado al carrito{day.code ? ' con tu código listo' : ''}. <button className="linkish" onClick={() => { close(); shop?.open?.(); }}>Ver carrito</button></div>
+              : <button className="sf-btn pz-gm-add" onClick={addNow} disabled={!!sizeOpt && !size}>{sizeOpt && !size ? 'Elige una ' + sizeOpt.name.toLowerCase() : 'Agregar al carrito'}</button>}
+            <a className="pz-gm-more" href={href} onClick={close}>Ver todos los detalles</a>
+            {s.terms && <p className="pz-gm-terms">Válido solo hoy, de 00:00 a 23:59 (hora de Colombia), hasta agotar existencias.</p>}
+          </div>
+        </>}
+      </div>
+    </div>
   );
 }
 
@@ -89,7 +162,6 @@ function AdventCalendar({ s }) {
   const n = adventDay(s, server);
   const hoy = todayBogota(server);
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const days = Array.from({ length: total }, (_, i) => ({ ...(s.days?.[i] || {}), day: i + 1, date: addDays(s.start || hoy, i) }));
   // Orden revuelto y fijo, como el de la tienda (para que no sea una lista aburrida).
   const order = [...days].sort((a, b) => ((a.day * 7919) % 23) - ((b.day * 7919) % 23));
@@ -106,19 +178,7 @@ function AdventCalendar({ s }) {
         <T k="text" as="p" className="pz-p" />
         {n ? <>{!(s._off || []).includes('button') && <button className="sf-btn" onClick={() => setOpen(true)}>{s.button || 'Abrir el regalo de hoy'}</button>}<p className="pz-today">Hoy se abre el regalo {n} de {total}</p></> : <p className="pz-today">{dayDiff(hoy, s.start || hoy) < 0 ? 'El calendario empieza pronto' : 'El calendario terminó. ¡Gracias por jugar!'}</p>}
       </div>
-      {open && curP && (
-        <div className="pz-reveal" role="dialog" aria-label="Regalo de hoy">
-          <img src={sized(img(cur), 700)} alt="" />
-          <div>
-            <p className="pz-eyebrow">Regalo {n} de {total}</p>
-            <h3 className="pz-h">{curP.title}</h3>
-            {cur.pct ? <p className="pz-p">Hoy con <b>{cur.pct}% de descuento</b>{curP.price ? ` (antes ${money(curP.price, state.settings)})` : ''}.</p> : null}
-            {cur.code && <p className="pz-code">Tu código: <b>{cur.code}</b> <button className="sf-btn ghost sm" onClick={() => { navigator.clipboard?.writeText(cur.code); setCopied(true); }}>{copied ? 'Copiado' : 'Copiar'}</button></p>}
-            <a className="sf-btn" href={href(cur)}>Ver la prenda</a>
-            <button className="pz-x" onClick={() => setOpen(false)} aria-label="Cerrar">×</button>
-          </div>
-        </div>
-      )}
+      {open && curP && <GiftModal s={s} day={cur} total={total} product={curP} close={() => setOpen(false)} />}
       <div className="pz-cal-grid">
         {order.map((d, k) => {
           const st = d.day < n || (!n && dayDiff(hoy, d.date) > 0) ? 'pasado' : d.day === n ? 'hoy' : 'futuro';
