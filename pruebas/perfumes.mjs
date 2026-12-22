@@ -32,7 +32,7 @@ await correr({
     await p.clic('.sf-scent-opts button', 'Que se note'); await sleep(800);
     const recs = await p.$$eval('.sf-scent-res .sf-card', cs => cs.map(c => c.querySelector('h3, .sf-card-title, a[href*=producto]:not(.sf-card-img)')?.innerText || c.innerText));
     check(recs.length === 4, 'recomienda 4 perfumes: ' + recs.join(' · '));
-    check(!recs.some(t => /Fleur de Sel|Rosa Imperial|Jardín|Pera|Iris/.test(t)), 'no recomienda perfumes de mujer a quien busca para él');
+    check(!recs.some(t => /Yara|Eclaire|Good Girl|La Vie|Libre|Cloud|Donna|J'adore|Rosé|Bombshell|Light Blue|Coco|Her —|Gardenia|Vanilla 28/.test(t)), 'no recomienda perfumes de mujer a quien busca para él');
     await p.escribir('.sf-scent-mail input[aria-label="Tu nombre"]', 'Pedro'); await p.escribir('.sf-scent-mail input[aria-label="Tu correo"]', 'pedro@ejemplo.com');
     await p.click('.sf-scent-mail input[type=checkbox]'); await p.clic('.sf-scent-mail .sf-btn'); await sleep(400);
     const st = await p.estado(); const c = st.customers.find(x => x.email === 'pedro@ejemplo.com');
@@ -41,7 +41,7 @@ await correr({
   'Ofertas: escalonado, 3x2 en decants y códigos': async ({ abrir, check, sleep }) => {
     const p = await abrir({ store: 'perfumes' }); await sinRuleta(p);
     // Carrito armado a mano: 2 frascos de 100 ml (escalonado 8 %) y 3 decants (3x2).
-    const prices = await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); const f = id => s.products.find(x => x.id === id); return { a: f('f4').variants[2].price, b: f('f6').variants[2].price, d: [f('f1'), f('f2'), f('f3')].map(x => x.variants[0].price) }; }, p.key);
+    const prices = await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); const f = id => s.products.find(x => x.id === id); const v = (id, n) => f(id).variants.find(x => x.id === id + 'v' + n).price; return { a: v('f4', 2), b: v('f6', 2), d: ['f1', 'f2', 'f3'].map(id => v(id, 0)) }; }, p.key);
     await p.evaluate(() => { const k = 'nexlora-shop-cart:perfumes'; localStorage.setItem(k, JSON.stringify([{ productId: 'f4', variantId: 'f4v2', qty: 1 }, { productId: 'f6', variantId: 'f6v2', qty: 1 }])); });
     await p.ir('/tienda/checkout'); await sleep(1500);
     let t = await p.texto();

@@ -106,6 +106,8 @@ function load() {
         localStorage.setItem(KEY, raw);
       } else return templateState('popkids', STORE.name);
     }
+    // Ámbar pasó de casas de ejemplo (frascos dibujados) al catálogo real: la tienda de prueba vieja se reemplaza.
+    if (raw && STORE.template === 'perfumes' && readyTemplate('perfumes')?.version && JSON.parse(raw)._template !== readyTemplate('perfumes').version) return templateState('perfumes', STORE.name);
     if (raw) {
       const st = { ...initialState(), ...JSON.parse(raw) };
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.

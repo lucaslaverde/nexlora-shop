@@ -181,6 +181,11 @@
 .sf .sf-slides.auto .sf-slide-in { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding-top: 0; padding-bottom: 0; pointer-events: none; }
 .sf .sf-slides.auto .sf-slide-in > * { pointer-events: auto; }
 .sf .sf-slides.auto .sf-slide-in.align-centro { align-items: center; }
+/* Alineado a la izquierda: el botón no se estira y el texto deja libre la mitad derecha del banner (frascos, producto). */
+.sf .sf-slides.auto .sf-slide-in.align-izquierda { align-items: flex-start; }
+@media (min-width: 700px) { .sf .sf-slides.auto .sf-slide-in.align-izquierda > * { max-width: min(560px, 46%); } }
+/* En el celular el texto va arriba: la imagen para celular deja el producto abajo. */
+@media (max-width: 699px) { .sf .sf-slides.auto .sf-slide-in { justify-content: flex-start; padding-top: 28px; } }
 
 /* Regalo con volumen (dic. 2026): el de hoy brilla y se mueve; al abrir, la tapa sale volando */
 .pz-gift .pz-lid { transform-origin: 100px 98px; transition: transform .6s cubic-bezier(.3,1.5,.5,1); }
