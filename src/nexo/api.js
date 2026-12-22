@@ -52,7 +52,6 @@ export async function ownerSend(shop, { thread, channel, to, text, template, sub
   if (channel === 'web' && thread) {
     const { data, error } = await c.from('chat_messages').insert({ shop_id: shop.id, thread_id: thread, dir: 'out', body: text, meta: { by: by || 'Yo', ...(auto ? { auto: true } : {}) } }).select('id, status, created_at').single();
     if (error) throw error;
-    await c.from('chat_threads').update({ last_at: new Date().toISOString() }).eq('id', thread);
     return { message: data, thread };
   }
   const { data: { session } } = await c.auth.getSession();

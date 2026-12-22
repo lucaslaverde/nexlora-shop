@@ -38,7 +38,7 @@ function convFor(st, th) {
 
 // «bot-web»: respuesta que armó el navegador del visitante. Tipo propio para que nada (IA, métricas)
 // la tome como palabra de la tienda.
-const FROM = { in: 'cliente' };
+const FROM = { in: 'cliente', note: 'nota' }; // note: nota interna escrita en Nexo Web
 
 // rows = filas de chat_messages con su chat_threads. Devuelve el estado (mutado) y cuántos mensajes nuevos de clientes entraron.
 export function applyServerMessages(st, rows) {
@@ -56,7 +56,7 @@ export function applyServerMessages(st, rows) {
     }
     const from = r.dir === 'bot' ? (r.meta?.browser ? 'bot-web' : 'asistente') : FROM[r.dir] || (r.meta?.auto || r.meta?.template ? 'tienda' : 'asesor');
     const msg = { from, text: r.body, at: r.created_at, srvId: r.id, ...(r.dir === 'out' ? { status: r.status } : {}), ...(r.meta?.template ? { template: r.meta.template } : {}),
-      ...(r.meta?.auto ? { workflow: 'Respuesta automática' } : {}), ...(r.meta?.by && r.dir === 'out' ? { by: r.meta.by } : {}), ...(Array.isArray(r.meta?.products) && r.meta.products.length ? { products: r.meta.products.filter(x => typeof x === 'string').slice(0, 6) } : {}),
+      ...(r.meta?.auto ? { workflow: 'Respuesta automática' } : {}), ...(r.meta?.by && (r.dir === 'out' || r.dir === 'note') ? { by: r.meta.by } : {}), ...(Array.isArray(r.meta?.products) && r.meta.products.length ? { products: r.meta.products.filter(x => typeof x === 'string').slice(0, 6) } : {}),
       ...(r.dir === 'bot' && r.meta?.browser ? { browserBot: true } : {}),
       ...(r.meta?.type && r.meta.type !== 'text' ? { media: r.meta.type } : {}), ...(r.meta?.error ? { error: r.meta.error } : {}) };
     // En orden por fecha (los mensajes pueden llegar desordenados entre canales).
