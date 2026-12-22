@@ -57,6 +57,8 @@ export function popkidsState(base) {
     logoImage: CDN + 'LOGO-NEGRO-_1.png?width=400', favicon: POPKIDS_FAVICON,
   });
   st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: '573011176650' };
+  // Avisos en la página como los de popkids.com.co (esperan mientras la ruleta está abierta).
+  st.apps = { ...(st.apps || {}), avisos: { installed: true, max: 5 } };
   st.settings.shipping = { ...(st.settings.shipping || {}), freeFrom: 250000 };
   st.discounts = [];
   st.giftCards = [];

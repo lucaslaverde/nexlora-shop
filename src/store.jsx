@@ -94,6 +94,7 @@ function load() {
         for (const p of old.pages || []) for (const x of p.published?.sections || []) if (x.type === 'header' && x.settings?.logoWidth === 110) x.settings.logoWidth = 125;
         // Versión 5: la ruleta de bienvenida de POP (solo si la tienda aún tiene la ruleta de ejemplo apagada).
         const pr = fresh.games?.find(x => x.type === 'ruleta');
+        if (!old.apps?.avisos) old.apps = { ...(old.apps || {}), avisos: { installed: true, max: 5 } };
         if (pr) old.games = (old.games || []).map(x => (x.type === 'ruleta' && !x.active && x.prizes?.[0]?.color === '#7a3e1d' ? structuredClone(pr) : x));
         if (old._template === 'popkids-real-2') {
           const qs = fresh.pages.find(p => p.slug === 'quienes-somos');

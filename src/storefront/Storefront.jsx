@@ -32,6 +32,7 @@ import { searchProducts } from '../commerce/search.js';
 import { deliveryRange, minutesToCutoff, shipDay, savedDept, saveDept } from '../commerce/delivery.js';
 import { CIUDADES, deptOfCity } from '../commerce/ciudades.js';
 import { LegalPage, ContactPage, AboutPage, NotFound, Breadcrumbs, useSeo } from './Pages.jsx';
+import PageNudges from './Nudges.jsx';
 import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
 
 const UTM_KEY = 'nx-utm';
@@ -153,6 +154,7 @@ export default function Storefront({ path, preview }) {
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <SocialProof />}
+        {!preview && !inCheckout && <PageNudges path={path} lines={lines} drawer={drawer} openCart={() => setDrawer(true)} />}
         {live && <CookieBar />}
         {!live && window.self === window.top && <div className="sf-preview-bar"><span>{preview ? 'Vista previa del borrador' : 'Tienda en vivo'}</span> <a href="#/">Volver al panel</a></div>}
       </div>

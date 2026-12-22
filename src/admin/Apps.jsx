@@ -5,13 +5,15 @@ import { trialLeft, TRIAL_DAYS, PAID, togetherFor } from '../storefront/StoreApp
 import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty } from '../ui.jsx';
 import Forms from './Forms.jsx';
 import './discounts.css';
-import { FileText } from 'lucide-react';
+import { FileText, Bell } from 'lucide-react';
+import { NUDGES } from '../storefront/Nudges.jsx';
 
 // Apps propias de Nexlora: se instalan con un clic y funcionan en la tienda sin código.
 export const NATIVE_APPS = [
   { id: 'reviews', icon: Star, name: 'Reseñas de productos', cat: 'Confianza', text: 'Estrellas en las tarjetas y un formulario en cada producto. Tú apruebas cada reseña antes de que se publique.' },
   { id: 'whatsapp', icon: MessageCircle, name: 'Botón de WhatsApp', cat: 'Ventas', text: 'Botón flotante con un mensaje que incluye el producto que la persona está viendo.' },
   { id: 'social', icon: Users, name: 'Prueba social', cat: 'Conversión', text: 'Avisos discretos con compras reales recientes («Laura de Medellín compró…»). Solo nombre y ciudad.' },
+  { id: 'avisos', icon: Bell, name: 'Avisos en la página', cat: 'Conversión', text: 'Tarjetitas tipo notificación arriba a la derecha: carrito olvidado, cuánto falta para el envío gratis, lo último que miró, agotados, pocas unidades, regalo del día y códigos sin usar. Uno a la vez y nunca encima de la ruleta.' },
   { id: 'upsell', icon: ShoppingCart, name: 'Venta cruzada en el carrito', cat: 'Conversión', text: 'Sugiere un producto complementario dentro del carrito, con un clic para agregarlo.' },
   { id: 'wishlist', icon: Heart, name: 'Lista de deseos', cat: 'Conversión', text: 'Corazón en cada producto y una página «Mis favoritos». Se guarda en el celular del cliente, sin crear cuenta.' },
   { id: 'recent', icon: History, name: 'Vistos recientemente', cat: 'Conversión', text: 'Debajo de cada producto, los últimos que la persona miró, para que vuelva a ellos sin buscar.' },
@@ -108,6 +110,10 @@ function AppSettings({ a }) {
         <Field label="Mostrar compras de los últimos (días)"><input className="input" type="number" min="1" value={cfg.days ?? 14} onChange={e => set('days', +e.target.value)} /></Field>
         <Field label="Cada cuántos segundos"><input className="input" type="number" min="10" value={cfg.every ?? 25} onChange={e => set('every', +e.target.value)} /></Field>
       </div>}
+      {a.id === 'avisos' && <>
+        <Field label="Máximo de avisos por visita"><input className="input" type="number" min="1" max="9" value={cfg.max ?? 5} onChange={e => set('max', Math.max(1, +e.target.value || 1))} /></Field>
+        <div className="stack" style={{ gap: 6 }}>{Object.entries(NUDGES).map(([k, l]) => <label key={k} className="row" style={{ gap: 8 }}><input type="checkbox" checked={!(cfg.off || []).includes(k)} onChange={e => set('off', e.target.checked ? (cfg.off || []).filter(x => x !== k) : [...(cfg.off || []), k])} /> {l}</label>)}</div>
+      </>}
       {a.id === 'upsell' && <div className="grid-2">
         <Field label="Producto que se sugiere"><select className="input" value={cfg.productId ?? 'p4'} onChange={e => set('productId', e.target.value)}>{state.products.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></Field>
         <Field label="Texto"><input className="input" value={cfg.text ?? 'Complétalo con'} onChange={e => set('text', e.target.value)} /></Field>
