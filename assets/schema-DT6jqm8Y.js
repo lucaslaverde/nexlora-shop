@@ -492,6 +492,7 @@ create table if not exists public.game_plays (\r
   created_at timestamptz not null default now(),\r
   claimed_at timestamptz\r
 );\r
+alter table public.game_plays add column if not exists ip text not null default '';\r
 create index if not exists game_plays_phone_idx on public.game_plays (shop_id, game, phone) where phone <> '';\r
 create index if not exists game_plays_email_idx on public.game_plays (shop_id, game, email) where email <> '';\r
 create index if not exists game_plays_time_idx on public.game_plays (shop_id, created_at);\r
@@ -569,29 +570,39 @@ end $$;\r
 -- Con contacto (datos antes de girar): premio + código. Sin contacto: tiquete + premio, se cobra con claim_prize.\r
 create or replace function public.play_game(p_slug text, p_game text, p_contact jsonb default null) returns jsonb\r
 language plpgsql volatile security definer set search_path = public as $$\r
-declare s public.shops; g jsonb; pz jsonb; prev jsonb; ph text; em text; pid text; n int;\r
+declare s public.shops; g jsonb; pz jsonb; prev jsonb; ph text; em text; pid text; n int; v_ip text; open_gp public.game_plays;\r
 begin\r
   select * into s from public.shops where slug = lower(p_slug);\r
   if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
   g := public.nx_active_game(s.id, p_game);\r
   if g is null then raise exception 'Este juego ya terminó'; end if;\r
-  -- Ruleta con datos antes: sin datos no hay jugada (si no, se podrían pedir tiquetes hasta sacar el premio mayor).\r
-  if p_contact is null and g->>'type' = 'ruleta' and g->>'ask' in ('antes', 'before') then raise exception 'Escribe tus datos para girar.'; end if;\r
+  -- Sin datos no hay jugada en ningún juego: un tiquete anónimo se podría pedir una y otra vez (cambiando de\r
+  -- conexión o falseando x-forwarded-for) hasta sacar el premio mayor. La tienda pide los datos antes de jugar.\r
+  if p_contact is null or jsonb_typeof(p_contact) <> 'object' then raise exception 'Escribe tus datos para jugar.'; end if;\r
   if p_contact is not null then\r
     ph := coalesce(nullif(public.nx_phone(p_contact->>'phone'), ''), '');\r
     if length(ph) < 10 then ph := ''; end if;\r
     em := case when coalesce(p_contact->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then lower(btrim(p_contact->>'email')) else '' end;\r
     if ph = '' and em = '' then raise exception 'Escribe un WhatsApp (10 dígitos) o un correo válido.'; end if;\r
+    if g->>'type' = 'ruleta' and g->>'ask' in ('antes', 'before') and (ph = '' or em = '') then raise exception 'Escribe tu celular (10 dígitos) y tu correo.'; end if;\r
     perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'p' || ph)); perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'e' || em));\r
     prev := public.nx_prev_play(s.id, p_game, ph, em);\r
     if prev is not null then return prev; end if;\r
   end if;\r
   select count(*) into n from public.game_plays where shop_id = s.id and created_at > now() - interval '1 hour';\r
   if n >= 2000 then raise exception 'Intenta más tarde'; end if;\r
+  -- Sin datos: un tiquete abierto por conexión y juego (pedir otro devuelve el mismo; así no se puede pedir hasta sacar el premio mayor).\r
+  if p_contact is null then\r
+    v_ip := left(btrim(split_part(coalesce(nullif(current_setting('request.headers', true), '')::json->>'x-forwarded-for', ''), ',', 1)), 64);\r
+    if v_ip <> '' then\r
+      select * into open_gp from public.game_plays where shop_id = s.id and game = p_game and ip = v_ip and claimed_at is null and created_at > now() - interval '1 day' order by created_at desc limit 1;\r
+      if open_gp.id is not null then return jsonb_build_object('ticket', open_gp.id, 'prize', open_gp.prize); end if;\r
+    end if;\r
+  end if;\r
   pz := public.nx_pick_prize(g);\r
   if pz is null then raise exception 'Este juego no tiene premios'; end if;\r
   pid := 'gp_' || replace(gen_random_uuid()::text, '-', '');\r
-  insert into public.game_plays (id, shop_id, game, prize) values (pid, s.id, p_game, pz->>'id');\r
+  insert into public.game_plays (id, shop_id, game, prize, ip) values (pid, s.id, p_game, pz->>'id', coalesce(v_ip, ''));\r
   if p_contact is null then return jsonb_build_object('ticket', pid, 'prize', pz->>'id'); end if;\r
   return public.nx_settle_play(s.id, g, pid, ph, em, p_contact);\r
 end $$;\r
