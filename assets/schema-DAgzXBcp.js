@@ -1079,4 +1079,228 @@ do $$ begin\r
     perform cron.schedule('nx-backup-diario', '15 8 * * *', 'select public.nx_backup(14)');\r
   end if;\r
 end $$;\r
+\r
+-- =====================================================================================\r
+-- Nexo · atención al cliente de Nexlora Shop (chat web, WhatsApp oficial, SMS y correo)\r
+-- Se puede correr varias veces. Deshacer: 2026-12-22-nexo-deshacer.sql\r
+--\r
+-- · chat_threads: una conversación por cliente y canal (web, whatsapp, sms, email).\r
+-- · chat_messages: cada mensaje. dir = in (cliente), out (tienda), bot (respuesta automática).\r
+-- · El público solo usa funciones: chat_start / chat_post / chat_poll, con un token secreto\r
+--   por visitante (en la base se guarda solo su SHA-256).\r
+-- · Lo que llega de WhatsApp o SMS lo escribe la Edge Function «nexo» con la llave de servicio\r
+--   (nexo_inbound / nexo_status), después de verificar la firma de Meta o de Twilio.\r
+-- · El dueño lee y responde con RLS; el panel se entera al instante por Realtime.\r
+-- =====================================================================================\r
+\r
+create table if not exists public.chat_threads (\r
+  id uuid primary key default gen_random_uuid(),\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  channel text not null check (channel in ('web', 'whatsapp', 'sms', 'email')),\r
+  address text not null default '',            -- celular (solo dígitos) o correo; '' en el chat web\r
+  secret_hash text,                            -- chat web: sha256 del token del visitante\r
+  name text not null default '' check (length(name) <= 80),\r
+  contact jsonb not null default '{}',\r
+  last_in_at timestamptz,                      -- último mensaje del cliente (ventana de 24 h de WhatsApp)\r
+  last_at timestamptz not null default now(),\r
+  created_at timestamptz not null default now()\r
+);\r
+create unique index if not exists chat_threads_addr on public.chat_threads (shop_id, channel, address) where channel <> 'web';\r
+create index if not exists chat_threads_recent on public.chat_threads (shop_id, last_at desc);\r
+\r
+create table if not exists public.chat_messages (\r
+  id bigint generated always as identity primary key,\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  thread_id uuid not null references public.chat_threads(id) on delete cascade,\r
+  dir text not null check (dir in ('in', 'out', 'bot')),\r
+  body text not null check (length(body) between 1 and 4096),\r
+  meta jsonb not null default '{}',\r
+  status text not null default 'ok',           -- out: sent / delivered / read / failed\r
+  ext_id text,                                 -- id del mensaje en WhatsApp o Twilio\r
+  created_at timestamptz not null default now()\r
+);\r
+create index if not exists chat_messages_shop on public.chat_messages (shop_id, id);\r
+create index if not exists chat_messages_thread on public.chat_messages (thread_id, id);\r
+create unique index if not exists chat_messages_ext on public.chat_messages (shop_id, ext_id) where ext_id is not null;\r
+\r
+alter table public.chat_threads enable row level security;\r
+alter table public.chat_messages enable row level security;\r
+drop policy if exists chat_threads_owner on public.chat_threads;\r
+create policy chat_threads_owner on public.chat_threads for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));\r
+drop policy if exists chat_messages_owner on public.chat_messages;\r
+create policy chat_messages_owner on public.chat_messages for all to authenticated\r
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id) and exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_messages.shop_id));\r
+revoke all on public.chat_threads, public.chat_messages from anon;\r
+grant select, insert, update, delete on public.chat_threads, public.chat_messages to authenticated;\r
+\r
+-- El panel recibe cada mensaje al instante (Realtime respeta las reglas de arriba).\r
+do $$ begin\r
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')\r
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'chat_messages') then\r
+    execute 'alter publication supabase_realtime add table public.chat_messages';\r
+  end if;\r
+end $$;\r
+\r
+-- Claves nuevas de los canales (solo escritura, como la de Brevo).\r
+alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;\r
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events', 'wa_token', 'wa_app_secret', 'twilio_token'));\r
+\r
+create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_value text) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+begin\r
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;\r
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events', 'wa_token', 'wa_app_secret', 'twilio_token') then raise exception 'Clave no válida'; end if;\r
+  if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;\r
+  if length(p_value) > 600 then raise exception 'Clave demasiado larga'; end if;\r
+  if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;\r
+  if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;\r
+  if p_name = 'wa_app_secret' and btrim(p_value) !~ '^[a-f0-9]{32}$' then raise exception 'La clave secreta de la app de Meta tiene 32 letras y números (a-f, 0-9)'; end if;\r
+  if p_name = 'twilio_token' and btrim(p_value) !~ '^[a-f0-9]{32}$' then raise exception 'El Auth Token de Twilio tiene 32 letras y números (a-f, 0-9)'; end if;\r
+  insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))\r
+    on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();\r
+  return true;\r
+end $$;\r
+\r
+-- ---------- Público: chat web ----------\r
+create or replace function public.nx_sha(t text) returns text language sql immutable as $$\r
+  select encode(sha256(convert_to(coalesce(t, ''), 'UTF8')), 'hex') $$;\r
+\r
+-- Abre una conversación nueva. Devuelve el id y un token que solo conoce el visitante.\r
+create or replace function public.chat_start(p_slug text, p_name text, p_contact jsonb) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare s public.shops; n int; tok text; tid uuid; ph text; em text;\r
+begin\r
+  select * into s from public.shops where slug = lower(p_slug);\r
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;\r
+  select count(*) into n from public.chat_threads where shop_id = s.id and channel = 'web' and created_at > now() - interval '10 minutes';\r
+  if n >= 60 then raise exception 'Hay muchos chats abiertos en este momento. Intenta en unos minutos o escríbenos por WhatsApp.'; end if;\r
+  ph := public.nx_phone(p_contact->>'phone'); em := lower(btrim(coalesce(p_contact->>'email', '')));\r
+  tok := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');\r
+  insert into public.chat_threads (shop_id, channel, address, secret_hash, name, contact)\r
+    values (s.id, 'web', '', public.nx_sha(tok), left(btrim(coalesce(p_name, '')), 80),\r
+      jsonb_build_object('phone', case when length(ph) >= 10 then ph else '' end, 'email', case when em ~ '^\\S+@\\S+\\.\\S+$' then left(em, 120) else '' end,\r
+        'page', left(coalesce(p_contact->>'page', ''), 200)))\r
+    returning id into tid;\r
+  return jsonb_build_object('thread', tid, 'token', tok);\r
+end $$;\r
+\r
+create or replace function public.nx_chat_thread(p_slug text, p_thread uuid, p_token text) returns public.chat_threads\r
+language sql stable security definer set search_path = public as $$\r
+  select t.* from public.chat_threads t join public.shops s on s.id = t.shop_id\r
+  where s.slug = lower(p_slug) and t.id = p_thread and t.channel = 'web' and t.secret_hash = public.nx_sha(p_token) and length(coalesce(p_token, '')) >= 32 $$;\r
+\r
+-- El visitante escribe. p_bot: respuesta automática que el asistente calculó en su navegador\r
+-- (queda marcada como «bot»; solo la ve ese visitante y el dueño).\r
+create or replace function public.chat_post(p_slug text, p_thread uuid, p_token text, p_text text, p_bot jsonb default null) returns bigint\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare t public.chat_threads; n int; mid bigint; b jsonb;\r
+begin\r
+  t := public.nx_chat_thread(p_slug, p_thread, p_token);\r
+  if t.id is null then raise exception 'Chat no encontrado. Recarga la página.'; end if;\r
+  if length(btrim(coalesce(p_text, ''))) = 0 then raise exception 'Escribe un mensaje'; end if;\r
+  if length(coalesce(p_bot::text, '')) > 6000 then raise exception 'Mensaje demasiado largo'; end if;\r
+  select count(*) into n from public.chat_messages where thread_id = t.id and dir = 'in' and created_at > now() - interval '1 minute';\r
+  if n >= 15 then raise exception 'Vas muy rápido: espera un momento.'; end if;\r
+  insert into public.chat_messages (shop_id, thread_id, dir, body) values (t.shop_id, t.id, 'in', left(btrim(p_text), 2000)) returning id into mid;\r
+  for b in select value from jsonb_array_elements(case when jsonb_typeof(p_bot) = 'array' then p_bot else '[]' end) limit 3 loop\r
+    if length(btrim(coalesce(b->>'text', ''))) > 0 then\r
+      insert into public.chat_messages (shop_id, thread_id, dir, body, meta) values (t.shop_id, t.id, 'bot', left(b->>'text', 2000),\r
+        jsonb_build_object('products', coalesce((select jsonb_agg(left(p #>> '{}', 60)) from (select p from jsonb_array_elements(case when jsonb_typeof(b->'products') = 'array' then b->'products' else '[]' end) p\r
+          where jsonb_typeof(p) = 'string' limit 6) x), '[]'), 'browser', true));\r
+    end if;\r
+  end loop;\r
+  update public.chat_threads set last_in_at = now(), last_at = now() where id = t.id;\r
+  return mid;\r
+end $$;\r
+\r
+-- El visitante trae lo nuevo (respuestas del asesor). Nunca devuelve notas internas: no existen aquí.\r
+create or replace function public.chat_poll(p_slug text, p_thread uuid, p_token text, p_after bigint) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare t public.chat_threads;\r
+begin\r
+  t := public.nx_chat_thread(p_slug, p_thread, p_token);\r
+  if t.id is null then return null; end if;\r
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'dir', m.dir, 'body', m.body, 'at', m.created_at, 'products', m.meta->'products') order by m.id), '[]')\r
+    from (select * from public.chat_messages where thread_id = t.id and id > coalesce(p_after, 0) order by id limit 200) m);\r
+end $$;\r
+\r
+-- ---------- Servidor (Edge Function con llave de servicio): lo que entra por WhatsApp / SMS / correo ----------\r
+create or replace function public.nexo_inbound(p_shop uuid, p_channel text, p_address text, p_name text, p_body text, p_ext text, p_meta jsonb) returns bigint\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare tid uuid; mid bigint;\r
+begin\r
+  if p_channel not in ('whatsapp', 'sms', 'email') then raise exception 'canal'; end if;\r
+  if coalesce(p_address, '') = '' then raise exception 'sin remitente'; end if;\r
+  insert into public.chat_threads as t (shop_id, channel, address, name, last_in_at, last_at)\r
+    values (p_shop, p_channel, left(p_address, 120), left(coalesce(p_name, ''), 80), now(), now())\r
+    on conflict (shop_id, channel, address) where channel <> 'web'\r
+    do update set last_in_at = now(), last_at = now(), name = case when t.name = '' then excluded.name else t.name end\r
+    returning id into tid;\r
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, ext_id)\r
+    values (p_shop, tid, 'in', left(coalesce(nullif(btrim(p_body), ''), '[mensaje sin texto]'), 4096), coalesce(p_meta, '{}'), nullif(p_ext, ''))\r
+    on conflict (shop_id, ext_id) where ext_id is not null do nothing\r
+    returning id into mid;\r
+  return mid;\r
+end $$;\r
+\r
+-- Estados de entrega (enviado → entregado → leído). Nunca retrocede.\r
+create or replace function public.nexo_status(p_shop uuid, p_ext text, p_status text, p_error text default null) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+begin\r
+  update public.chat_messages set status = p_status,\r
+    meta = case when p_error is null then meta else meta || jsonb_build_object('error', left(p_error, 300)) end\r
+  where shop_id = p_shop and ext_id = p_ext\r
+    and (array_position(array['ok', 'sent', 'delivered', 'read'], p_status) > coalesce(array_position(array['ok', 'sent', 'delivered', 'read'], status), 0) or p_status = 'failed');\r
+  return found;\r
+end $$;\r
+\r
+-- Hilo para escribirle primero a un cliente (la tienda inicia la conversación).\r
+create or replace function public.nexo_thread_for(p_shop uuid, p_channel text, p_address text, p_name text) returns public.chat_threads\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare t public.chat_threads;\r
+begin\r
+  if p_channel not in ('whatsapp', 'sms', 'email') or coalesce(p_address, '') = '' then raise exception 'destino'; end if;\r
+  insert into public.chat_threads as x (shop_id, channel, address, name) values (p_shop, p_channel, left(p_address, 120), left(coalesce(p_name, ''), 80))\r
+    on conflict (shop_id, channel, address) where channel <> 'web' do update set name = case when x.name = '' then excluded.name else x.name end\r
+    returning * into t;\r
+  return t;\r
+end $$;\r
+revoke execute on function public.nexo_thread_for(uuid, text, text, text) from public, anon, authenticated;\r
+\r
+-- Aviso al celular del dueño (ntfy) cuando un cliente escribe y nadie le ha respondido en 10 min.\r
+create or replace function public.nexo_notify() returns trigger\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare doc jsonb; topic text; t public.chat_threads; recent int;\r
+begin\r
+  if new.dir <> 'in' then return new; end if;\r
+  select a.data into doc from public.shop_admin a where a.shop_id = new.shop_id;\r
+  topic := doc->'settings'->'notify'->>'ntfyTopic';\r
+  if not coalesce((doc->'settings'->'notify'->>'enabled')::boolean, false) or coalesce(topic, '') = '' then return new; end if;\r
+  select count(*) into recent from public.chat_messages where thread_id = new.thread_id and id < new.id and created_at > now() - interval '10 minutes';\r
+  if recent > 0 then return new; end if;\r
+  select * into t from public.chat_threads where id = new.thread_id;\r
+  begin\r
+    perform net.http_post(url := 'https://ntfy.sh/',\r
+      body := jsonb_build_object('topic', topic, 'title', 'Mensaje nuevo · ' || case t.channel when 'whatsapp' then 'WhatsApp' when 'sms' then 'SMS' when 'email' then 'Correo' else 'Chat de la tienda' end,\r
+        'message', coalesce(nullif(split_part(t.name, ' ', 1), ''), 'Un cliente') || ': ' || left(new.body, 120),\r
+        'tags', jsonb_build_array('speech_balloon'), 'click', coalesce(doc->'settings'->'notify'->>'clickUrl', '')),\r
+      headers := '{"Content-Type": "application/json"}'::jsonb);\r
+  exception when others then null; -- el aviso nunca bloquea el mensaje\r
+  end;\r
+  return new;\r
+end $$;\r
+drop trigger if exists nexo_notify on public.chat_messages;\r
+create trigger nexo_notify after insert on public.chat_messages for each row execute function public.nexo_notify();\r
+\r
+revoke execute on function public.chat_start(text, text, jsonb), public.chat_post(text, uuid, text, text, jsonb), public.chat_poll(text, uuid, text, bigint),\r
+  public.nx_chat_thread(text, uuid, text), public.nexo_inbound(uuid, text, text, text, text, text, jsonb), public.nexo_status(uuid, text, text, text), public.nexo_notify() from public, anon, authenticated;\r
+grant execute on function public.chat_start(text, text, jsonb), public.chat_post(text, uuid, text, text, jsonb), public.chat_poll(text, uuid, text, bigint) to anon, authenticated;\r
+do $$ begin\r
+  if exists (select 1 from pg_roles where rolname = 'service_role') then\r
+    execute 'grant execute on function public.nexo_inbound(uuid, text, text, text, text, text, jsonb), public.nexo_status(uuid, text, text, text), public.nexo_thread_for(uuid, text, text, text) to service_role';\r
+    execute 'grant select on public.shops, public.shop_admin, public.shop_secrets, public.chat_threads, public.chat_messages to service_role';\r
+    execute 'grant insert, update on public.chat_threads, public.chat_messages to service_role';\r
+  end if;\r
+end $$;\r
 `;export{e as default};
