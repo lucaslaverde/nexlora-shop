@@ -482,6 +482,21 @@ end $$;\r
 \r
 -- ---------- Público: premio de un juego ----------\r
 -- Una vez por persona y juego. El servidor emite el código (personal, 1 uso, con vencimiento).\r
+-- Premio de la ruleta por correo (FNV-1a, igual que pickPrizeFor del navegador): el premio lo decide el servidor.\r
+create or replace function public.nx_pick_prize(p_prizes jsonb, p_key text) returns jsonb\r
+language plpgsql immutable set search_path = public as $$\r
+declare h bigint := 2166136261; k text := lower(btrim(coalesce(p_key, ''))); i int; total float8; r float8; p jsonb; last jsonb;\r
+begin\r
+  for i in 1 .. length(k) loop h := ((h # ascii(substr(k, i, 1))::bigint) * 16777619) % 4294967296; end loop;\r
+  select coalesce(sum(greatest(0, coalesce((value->>'weight')::float8, 0))), 0) into total from jsonb_array_elements(coalesce(p_prizes, '[]'));\r
+  r := h::float8 / 4294967296 * total;\r
+  for p in select value from jsonb_array_elements(coalesce(p_prizes, '[]')) loop\r
+    r := r - greatest(0, coalesce((p->>'weight')::float8, 0)); last := p;\r
+    if r < 0 then return p; end if;\r
+  end loop;\r
+  return last;\r
+end $$;\r
+\r
 create or replace function public.claim_prize(p_slug text, p_game text, p_prize text, p_contact jsonb) returns jsonb\r
 language plpgsql volatile security definer set search_path = public as $$\r
 declare s public.shops; doc jsonb; g jsonb; pz jsonb; key text; prev jsonb; v_code text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; n int;\r
@@ -494,11 +509,18 @@ begin\r
   select data into doc from public.shop_admin where shop_id = s.id;\r
   select value into g from jsonb_array_elements(coalesce(doc->'games', '[]')) where value->>'id' = p_game and coalesce((value->>'active')::boolean, false) limit 1;\r
   if g is null then raise exception 'Este juego ya terminó'; end if;\r
-  select value into pz from jsonb_array_elements(g->'prizes') where value->>'id' = p_prize limit 1;\r
+  if g->>'type' = 'ruleta' and g->>'ask' in ('antes', 'before') then\r
+    -- Ruleta con datos antes de girar: el premio sale del correo, no de lo que diga el navegador.\r
+    pz := public.nx_pick_prize(g->'prizes', coalesce(nullif(p_contact->>'email', ''), key));\r
+  else\r
+    select value into pz from jsonb_array_elements(g->'prizes') where value->>'id' = p_prize limit 1;\r
+    -- Un premio con peso 0 nunca sale al jugar: si llega, alguien lo pidió a mano.\r
+    if pz is not null and pz->>'kind' <> 'nada' and coalesce((pz->>'weight')::numeric, 0) <= 0 then pz := null; end if;\r
+  end if;\r
   if pz is null then raise exception 'Premio no válido'; end if;\r
   -- Ya jugó: se le devuelve el mismo código.\r
   select c.data into prev from public.codes c where c.shop_id = s.id and c.data->>'origin' = 'juego:' || p_game and c.data->>'contactKey' = key limit 1;\r
-  if prev is not null then return jsonb_build_object('code', prev->>'code', 'again', true); end if;\r
+  if prev is not null then return jsonb_build_object('code', prev->>'code', 'again', true, 'prize', pz->>'id'); end if;\r
   select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and created_at > now() - interval '1 hour' and data->>'type' = 'juego';\r
   if n >= 300 then raise exception 'Intenta más tarde'; end if;\r
   if pz->>'kind' in ('porcentaje', 'fijo', 'envio') then\r
@@ -515,7 +537,7 @@ begin\r
     jsonb_build_object('type', 'juego', 'game', p_game, 'prize', pz->>'id', 'code', v_code, 'contact', jsonb_build_object('name', left(coalesce(p_contact->>'name', ''), 80),\r
       'email', case when key like '%@%' then key else '' end, 'phone', case when key like '%@%' then '' else key end, 'marketing', coalesce((p_contact->>'marketing')::boolean, false)),\r
       'answer', left(coalesce(p_contact->>'answer', ''), 80), 'tag', left(coalesce(p_contact->>'tag', ''), 40), 'at', now()));\r
-  return jsonb_build_object('code', v_code);\r
+  return jsonb_build_object('code', v_code, 'prize', pz->>'id');\r
 end $$;\r
 \r
 -- ---------- Público: reseñas, contactos y carritos (van a la bandeja del panel) ----------\r
