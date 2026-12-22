@@ -16,7 +16,7 @@ await db.exec(`
 `);
 const SQL = readFileSync(ROOT + '/supabase/schema.sql', 'utf8');
 await db.exec(SQL); await db.exec(SQL); ok(true, 'el esquema con Nexo v2 se puede correr dos veces');
-ok((await db.query(`select value from public.nexo_settings where key = 'functions_url'`)).rows[0]?.value.endsWith('/functions/v1'), 'el esquema trae la URL de la función');
+ok(!(await db.query(`select 1 from public.nexo_settings where key = 'functions_url'`)).rows.length, 'el esquema no trae la URL de ningún proyecto (otra instalación no le enviaría su clave interna a Nexlora)');
 await db.exec(`delete from public.nexo_settings; delete from net.salida;`); // el caso «sin URL» se prueba abajo
 const U = n => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n.repeat(12)}`;
 const DUE = U('1'), AGE = U('2'), CLI = U('3'), OTRO = U('4'), DUE2 = U('5');
