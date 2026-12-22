@@ -183,6 +183,16 @@ ok(Number(o4.discount) > 0, 'el ganador usa su código');
 ok(/ya se usó/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'pedro2@x.co', phone: '3201112233' }))), 'y solo una vez');
 ok(/no válido/.test(await err(() => claim({ phone: '3209990000' }, 'inventado'))), 'premio inventado rechazado');
 ok((await as(A, () => q(`select count(*)::int n from records where kind='inbox' and data->>'type'='juego'`))).rows[0].n === 1, 'el lead del juego llega a la bandeja del dueño');
+// Premio con peso 0 (tajada solo de adorno): pedirlo a mano no sirve.
+await as(A, () => q(`update shop_admin set data = jsonb_set(data, '{games}', (select jsonb_agg(case when x->>'id' = $1 then jsonb_set(x, '{prizes}', x->'prizes' || '[{"id":"gordo","label":"90 %","kind":"porcentaje","value":90,"weight":0}]'::jsonb) else x end) from jsonb_array_elements(data->'games') x))`, [g.id]));
+ok(/no válido/.test(await err(() => claim({ phone: '3209990001' }, 'gordo'))), 'premio con peso 0 rechazado (no se puede pedir el 90 %)');
+// Ruleta con datos antes de girar: el servidor saca el premio del correo, igual que el navegador.
+const fnv = (prizes, key) => { let h = 2166136261; for (const ch of String(key).trim().toLowerCase()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; const t = prizes.reduce((s, p) => s + Math.max(0, +p.weight || 0), 0); let r = (h / 4294967296) * t; for (const p of prizes) { r -= Math.max(0, +p.weight || 0); if (r < 0) return p; } return prizes.at(-1); };
+const rz = [{ id: 'r10', kind: 'porcentaje', value: 10, weight: 80 }, { id: 'renv', kind: 'envio', value: 0, weight: 10 }, { id: 'r15', kind: 'porcentaje', value: 15, weight: 10 }, { id: 'r90', kind: 'porcentaje', value: 90, weight: 0 }];
+await as(A, () => q(`update shop_admin set data = jsonb_set(data, '{games}', data->'games' || $1::jsonb)`, [JSON.stringify([{ id: 'gr', type: 'ruleta', ask: 'antes', active: true, prizes: rz, codeDays: 7 }])]));
+const mails = Array.from({ length: 40 }, (_, i) => `Cliente${i}@Correo.co`);
+const same = await as('anon', async () => { let n = 0; for (const m of mails) { const r = (await q('select public.claim_prize($1,$2,$3,$4) r', ['cafe-aurora', 'gr', 'r90', { email: m }])).rows[0].r; if (r.prize === fnv(rz, m).id) n++; } return n; });
+ok(same === mails.length, `ruleta: el servidor elige el mismo premio que el navegador e ignora el pedido del 90 % (${same}/${mails.length})`);
 ok(await as('anon', async () => (await q('select public.submit_inbox($1,$2,$3) r', ['cafe-aurora', 'resena', { productId: 'p1', name: 'Ana', stars: 5, text: 'Delicioso' }])).rows[0].r), 'reseña enviada a la bandeja');
 ok(/no válido/.test(await err(() => as('anon', () => q('select public.submit_inbox($1,$2,$3)', ['cafe-aurora', 'hack', {}])))), 'tipo de bandeja inventado rechazado');
 

@@ -172,7 +172,7 @@ export function GamePlayer({ game, onClose, preview = false }) {
       const isMail = contact.includes('@');
       setBusy(true);
       rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_prize: won ? prize.id : (game.prizes.find(p => p.kind === 'nada') || prize).id, p_contact: { name: extra.name || form.name, email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
-        .then(r => { const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
+        .then(r => { const c = r?.code || ''; const sp = r?.prize && game.prizes.find(p => p.id === r.prize); if (sp && sp.id !== prize.id) { prizeRef.current = sp; setPrize(sp); } setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
         .catch(e => setErr(e.message)).finally(() => setBusy(false));
       return;
     }
