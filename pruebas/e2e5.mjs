@@ -114,6 +114,23 @@ if (isWin) {
   ok(await waitText(owner, '', 1) && (await (async () => { for (let i = 0; i < 25; i++) { const n = (await sql(`select count(*)::int n from records where kind='inbox'`))[0].n; if (n === 0) return true; await sleep(1000); } return false; })()), 'el lead del juego entró al CRM y salió de la bandeja');
 } else ok(true, 'la ruleta dio «sin premio» esta vez (no aplica)');
 
+// ---------- 5b) Ruleta con datos ANTES de girar (Ámbar, POP): el servidor elige el premio ----------
+const toAntes = t => `update ${t} set data = jsonb_set(data, '{games}', (select jsonb_agg(case when x->>'id' = 'g1' then x || '{"ask":"antes"}'::jsonb else x end) from jsonb_array_elements(data->'games') x))`;
+await sql(toAntes('shop_admin')); await sql(toAntes('shop_public'));
+const girarAntes = async (email, phone) => {
+  const pg = await mk(await b.createBrowserContext());
+  await pg.goto(link); await pg.waitForSelector('.gm-data', { timeout: 15000 }); // se abre sola a los 6 s
+  await setVal(pg, '.gm-data input[aria-label="Nombre"]', 'Luz Prueba'); await setVal(pg, '.gm-data input[aria-label="Correo"]', email); await setVal(pg, '.gm-data input[aria-label="Celular"]', phone);
+  await click(pg, '.gm-wheel .gm-btn', 'Girar'); await sleep(6500);
+  const code = await pg.evaluate(() => document.querySelector('.gm-code')?.textContent);
+  if (!code) { await pg.screenshot({ path: OUT + 'f5-ruleta-antes.png' }); console.log('  pantalla:', await pg.evaluate(() => document.querySelector('.gm-card')?.innerText.slice(0, 300))); }
+  await pg.close(); return code;
+};
+const ca = await girarAntes('luz@prueba.co', '3157770001');
+ok(/^GANA-/.test(ca || ''), 'datos antes: el servidor eligió el premio y dio el código ' + ca);
+ok((await sql(`select count(*)::int n from game_plays where code = '${ca}' and claimed_at is not null`))[0].n === 1, 'la jugada quedó registrada en el servidor');
+ok((await girarAntes('luz@prueba.co', '3157770002')) === ca, 'mismo correo con otro celular: el mismo código, no otro premio');
+
 // ---------- 6) Otra cuenta no ve esta tienda ----------
 const intr = await mk(await b.createBrowserContext());
 await intr.goto(BASE); await intr.evaluate(s => { localStorage.clear(); localStorage.setItem('nx-server', JSON.stringify({ url: s, key: 'sb_publishable_prueba' })); localStorage.setItem('nx-owner', '1'); }, SRV);

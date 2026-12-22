@@ -172,17 +172,36 @@ ok((await st1(o1.token)).tracking === 'G123', 'cuando el dueño despacha, el cli
 // ---------- 4) Juegos ----------
 const g = state.games.find(x => x.active && x.prizes.some(p => p.kind === 'porcentaje'));
 const pz = g.prizes.find(p => p.kind === 'porcentaje');
-const claim = (c, prize = pz.id) => as('anon', async () => (await q('select public.claim_prize($1,$2,$3,$4) r', ['cafe-aurora', g.id, prize, c])).rows[0].r);
-const w1 = await claim({ phone: '3201112233', name: 'Pedro', marketing: true });
-ok(/^GANA-[A-Z0-9]{5}$/.test(w1.code), 'el servidor emite el código del premio: ' + w1.code);
-const w2 = await claim({ phone: '320 111 2233' });
+// El premio lo elige el servidor: para que la prueba sea fija, solo el premio pz tiene peso.
+await as(A, () => q(`update shop_admin set data = jsonb_set(data, '{games}', (select jsonb_agg(case when x->>'id' = $1 then jsonb_set(x, '{prizes}', (select jsonb_agg(jsonb_set(p, '{weight}', to_jsonb(case when p->>'id' = $2 then 100 else 0 end))) from jsonb_array_elements(x->'prizes') p)) else x end) from jsonb_array_elements(data->'games') x)) where shop_id = $3`, [g.id, pz.id, sid]));
+const play = (c = null) => as('anon', async () => (await q('select public.play_game($1,$2,$3) r', ['cafe-aurora', g.id, c])).rows[0].r);
+const claimT = (t, c) => as('anon', async () => (await q('select public.claim_prize($1,$2,$3,$4) r', ['cafe-aurora', g.id, t, c])).rows[0].r);
+const t1 = await play();
+ok(typeof t1.ticket === 'string' && t1.prize === pz.id && !t1.code, 'sin datos: el servidor elige el premio y da un tiquete (sin código todavía)');
+const w1 = await claimT(t1.ticket, { phone: '3201112233', name: 'Pedro', marketing: true });
+ok(/^GANA-[A-Z0-9]{5}$/.test(w1.code) && w1.prize === pz.id, 'el servidor emite el código del premio que él eligió: ' + w1.code);
+const t2 = await play();
+const w2 = await claimT(t2.ticket, { phone: '320 111 2233' });
 ok(w2.code === w1.code && w2.again, 'la misma persona no puede sacar otro premio (recibe el mismo código)');
+ok(/ya no es válido/.test(await err(() => claimT(t1.ticket, { phone: '3209990001' }))), 'un tiquete ya cobrado no sirve para otra persona');
+ok(/ya no es válido/.test(await err(() => claimT('gp_inventado', { phone: '3209990000' }))), 'tiquete inventado rechazado');
+const l1 = await play({ name: 'Luz', email: 'luz@x.co', phone: '3205550001', marketing: true });
+ok(/^GANA-/.test(l1.code) && l1.prize === pz.id && !l1.ticket, 'con datos antes de girar: premio y código de una vez');
+ok((await play({ email: 'LUZ@x.co', phone: '3205550002' })).code === l1.code, 'mismo correo con otro celular: mismo premio');
+ok((await play({ email: 'otra@x.co', phone: '320 555 0001' })).code === l1.code, 'mismo celular con otro correo: mismo premio');
+ok(/WhatsApp/.test(await err(() => play({ email: 'malo', phone: '12' }))), 'sin celular ni correo válidos no juega');
+const setAsk = v => as(A, () => q(`update shop_admin set data = jsonb_set(data, '{games}', (select jsonb_agg(case when x->>'id' = $1 then jsonb_set(x, '{ask}', to_jsonb($2::text)) else x end) from jsonb_array_elements(data->'games') x)) where shop_id = $3`, [g.id, v, sid]));
+await setAsk('antes');
+ok(/datos para girar/.test(await err(() => play())), 'ruleta con datos antes: sin datos no hay tiquete (no se puede pedir premios hasta sacar el mayor)');
+await setAsk('despues');
+ok((await as('anon', () => q('select count(*) from game_plays').then(() => 'leyó', () => 'bloqueado'))) === 'bloqueado', 'el público no puede ver las jugadas');
+ok((await as('anon', () => q(`select public.nx_settle_play($1, '{}'::jsonb, 'x', '', '', '{}'::jsonb)`, [sid]).then(() => 'corrió', () => 'bloqueado'))) === 'bloqueado', 'el público no puede cobrar jugadas por dentro');
+ok((await as(A, () => q('select count(*)::int n from game_plays where claimed_at is not null'))).rows[0].n === 2, 'el dueño ve las jugadas cobradas');
 ok(/personal de otra persona/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'g@x.co', phone: '3001110005' }))), 'el código del premio es personal');
 const o4 = await place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'pedro@x.co', phone: '3201112233' });
 ok(Number(o4.discount) > 0, 'el ganador usa su código');
 ok(/ya se usó/.test(await err(() => place([{ productId: 'p4', qty: 1 }], { code: w1.code }, { ...cust, email: 'pedro2@x.co', phone: '3201112233' }))), 'y solo una vez');
-ok(/no válido/.test(await err(() => claim({ phone: '3209990000' }, 'inventado'))), 'premio inventado rechazado');
-ok((await as(A, () => q(`select count(*)::int n from records where kind='inbox' and data->>'type'='juego'`))).rows[0].n === 1, 'el lead del juego llega a la bandeja del dueño');
+ok((await as(A, () => q(`select count(*)::int n from records where kind='inbox' and data->>'type'='juego'`))).rows[0].n === 2, 'los leads del juego llegan a la bandeja del dueño');
 ok(await as('anon', async () => (await q('select public.submit_inbox($1,$2,$3) r', ['cafe-aurora', 'resena', { productId: 'p1', name: 'Ana', stars: 5, text: 'Delicioso' }])).rows[0].r), 'reseña enviada a la bandeja');
 ok(/no válido/.test(await err(() => as('anon', () => q('select public.submit_inbox($1,$2,$3)', ['cafe-aurora', 'hack', {}])))), 'tipo de bandeja inventado rechazado');
 

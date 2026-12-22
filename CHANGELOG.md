@@ -1,5 +1,9 @@
 # Cambios de Nexlora Shop
 
+## 22 de diciembre de 2026 · Ruleta más segura
+
+- El servidor elige el premio de todos los juegos (ruleta, raspa, cajas): al azar según el peso, guardado en `game_plays`. La página ya no manda el premio. Si los datos se piden antes de girar, `play_game` entrega premio y código; si se piden después, entrega un tiquete que se cobra con `claim_prize`. Una jugada por persona y juego: el mismo celular **o** el mismo correo recibe el mismo premio. Reemplaza la versión «premio por correo», que nunca se aplicó: con esa fórmula se podía calcular qué correo saca el premio mayor. Migración `supabase/migraciones/2026-12-22-ruleta-en-servidor.sql` (y su deshacer).
+
 ## 21 de diciembre de 2026 · Lo de Devier en Nexlora Shop + Ámbar Perfumería (sin publicar)
 
 - Ruleta como la de Devier: los datos se piden antes de girar (nombre, cumpleaños opcional, correo, celular). Tiene aro con luces, logo en el centro y un premio fijo por correo. Se abre a los 6 s o al 40 % de la página, vuelve a salir a los 7 días y deja un botón flotante «Tu regalo».

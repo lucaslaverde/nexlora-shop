@@ -43,10 +43,13 @@ function Wheel({ game, prize, onDone, onStart, logo }) {
   const [angle, setAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const n = game.prizes.length; const seg = 360 / n;
-  const spin = () => {
-    if (spinning) return;
-    const pz = onStart ? onStart() : prize;
-    if (!pz) return; // faltan datos
+  const waiting = useRef(false);
+  const spin = async () => {
+    if (spinning || waiting.current) return;
+    waiting.current = true;
+    let pz;
+    try { pz = await (onStart ? onStart() : prize); } finally { waiting.current = false; }
+    if (!pz) return; // faltan datos o el servidor no respondió
     setSpinning(true);
     const idx = game.prizes.findIndex(p => p.id === pz.id);
     // El centro del premio elegido termina bajo la flecha (arriba).
@@ -159,6 +162,23 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const counted = useRef(false);
+  // En la tienda real el premio lo elige el servidor (play_game). Datos antes: premio + código al girar.
+  // Datos después: al abrir llega un tiquete con el premio y se cobra con claim_prize.
+  const live = server.mode === 'public' && !preview;
+  const [ticket, setTicket] = useState(null);
+  const [ready, setReady] = useState(!live || before);
+  const takePrize = id => {
+    const pz = game.prizes.find(p => p.id === id)
+      || (id == null ? game.prizes.find(p => p.kind !== 'nada') : game.prizes.find(p => p.kind === 'nada'))
+      || prizeRef.current;
+    prizeRef.current = pz; setPrize(pz); return pz;
+  };
+  useEffect(() => {
+    if (!live || before) return;
+    rpc('play_game', { p_slug: publicSlug(), p_game: game.id, p_contact: null })
+      .then(r => { setTicket(r.ticket); takePrize(r.prize); setReady(true); })
+      .catch(e => setErr(e.message));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const start = () => { if (counted.current || preview) return; counted.current = true; try { localStorage.setItem('nx-game-done-' + game.id, '1'); } catch { /* */ } mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.plays++; }); };
   const won = prizeRef.current.kind !== 'nada';
   const rec = answer && state.products.find(p => p.id === answer.productId);
@@ -167,12 +187,13 @@ export function GamePlayer({ game, onClose, preview = false }) {
   const finish = (contact, extra = {}) => {
     const prize = prizeRef.current; const won = prize.kind !== 'nada';
     if (preview) { setCode(won ? 'PREVIA-123' : ''); setPhase('done'); return; }
-    if (server.mode === 'public') {
+    if (live && before) { setPhase('done'); return; } // ya se cobró al girar
+    if (live) {
       if (!contact) { setErr('Escribe tu WhatsApp o correo para recibir el código.'); return; }
       const isMail = contact.includes('@');
       setBusy(true);
-      rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_prize: won ? prize.id : (game.prizes.find(p => p.kind === 'nada') || prize).id, p_contact: { name: extra.name || form.name, email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
-        .then(r => { const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
+      rpc('claim_prize', { p_slug: publicSlug(), p_game: game.id, p_ticket: ticket, p_contact: { name: extra.name || form.name, email: isMail ? contact : '', phone: extra.phone || (isMail ? '' : contact), birthday: extra.birthday || '', marketing: form.ok, answer: answer?.label || '', tag: answer?.tag || '' } })
+        .then(r => { if (r && 'prize' in r) takePrize(r.prize); const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } setPhase('done'); })
         .catch(e => setErr(e.message)).finally(() => setBusy(false));
       return;
     }
@@ -211,7 +232,15 @@ export function GamePlayer({ game, onClose, preview = false }) {
   };
   const spinStart = () => {
     const e = okInfo(); if (e) { setErr(e + ' Así te enviamos tu premio.'); return null; }
-    setErr(''); const pz = pickPrizeFor(game.prizes, info.email); prizeRef.current = pz; setPrize(pz); start(); return pz;
+    setErr('');
+    if (live) {
+      setBusy(true);
+      return rpc('play_game', { p_slug: publicSlug(), p_game: game.id, p_contact: { name: info.name.trim(), email: info.email.trim(), phone: info.phone.trim(), birthday: info.birthday || '', marketing: form.ok } })
+        .then(r => { const pz = takePrize(r.prize); const c = r?.code || ''; setCode(c); try { if (c) sessionStorage.setItem('nx-code', c); } catch { /* */ } start(); return pz; })
+        .catch(er => { setErr(er.message); return null; })
+        .finally(() => setBusy(false));
+    }
+    const pz = pickPrizeFor(game.prizes, info.email); prizeRef.current = pz; setPrize(pz); start(); return pz;
   };
   const submit = e => {
     e.preventDefault();
@@ -228,7 +257,8 @@ export function GamePlayer({ game, onClose, preview = false }) {
         <h3 className="gm-title">{game.texts.title}</h3>
         {game.texts.subtitle && <p className="gm-sub">{game.texts.subtitle}</p>}
         <div className={before ? 'gm-before' : 'gm-plain'}>
-        {game.type === 'ruleta' && <Wheel game={game} prize={prize} logo={S.favicon || S.logoImage} onStart={before ? spinStart : () => { start(); return prize; }} onDone={() => (before ? finish(info.email.trim(), { name: info.name.trim(), phone: info.phone.trim(), birthday: info.birthday }) : setPhase('result'))} />}
+        {!ready && <p className="gm-sub" role="status">{err || 'Preparando tu juego…'}</p>}
+        {ready && game.type === 'ruleta' && <Wheel game={game} prize={prize} logo={S.favicon || S.logoImage} onStart={before ? spinStart : () => { start(); return prizeRef.current; }} onDone={() => (before ? finish(info.email.trim(), { name: info.name.trim(), phone: info.phone.trim(), birthday: info.birthday }) : setPhase('result'))} />}
         {before && <form className="gm-form gm-data" onSubmit={e => e.preventDefault()}>
           <input aria-label="Nombre" placeholder="Nombre" autoComplete="name" value={info.name} onChange={e => setInfo({ ...info, name: e.target.value })} />
           <label className="gm-bday"><span>Fecha de nacimiento (opcional)</span><input type="date" aria-label="Fecha de nacimiento (opcional)" value={info.birthday} onChange={e => setInfo({ ...info, birthday: e.target.value })} /></label>
@@ -239,9 +269,9 @@ export function GamePlayer({ game, onClose, preview = false }) {
           {err && <p className="gm-err" role="alert">{err}</p>}
         </form>}
         </div>
-        {game.type === 'raspa' && <Scratch game={game} prize={prize} onStart={start} onDone={() => setPhase('result')} />}
-        {game.type === 'caja' && <Boxes prize={prize} onStart={start} onDone={() => setPhase('result')} />}
-        {game.type === 'quiz' && <Quiz game={game} onStart={start} onDone={o => { setAnswer(o); setPhase('result'); }} />}
+        {ready && game.type === 'raspa' && <Scratch game={game} prize={prize} onStart={start} onDone={() => setPhase('result')} />}
+        {ready && game.type === 'caja' && <Boxes prize={prize} onStart={start} onDone={() => setPhase('result')} />}
+        {ready && game.type === 'quiz' && <Quiz game={game} onStart={start} onDone={o => { setAnswer(o); setPhase('result'); }} />}
       </>}
       {phase === 'result' && <>
         {won && <Confetti />}
