@@ -116,3 +116,11 @@
 .zone-cols, .zone-h.ship { display: grid; grid-template-columns: 1.4fr 1.2fr .9fr .9fr .9fr 34px; gap: 8px; align-items: center; }
 .zone-cols { padding: 0 2px 4px; }
 @media (max-width: 760px) { .ship-handling, .zone-cols { grid-template-columns: 1fr; } .zone-cols { display: none; } .zone-h.ship { grid-template-columns: 1fr 1fr; } }
+
+/* CRM: alerta de recordatorios, formularios en fila y vencimientos */
+.crm-alert { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--brand-soft); border: 1px solid var(--brand-2); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+.crm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: center; }
+.crm-form > .input:first-child { grid-column: span 2; }
+.due.atrasada { color: var(--danger); font-weight: 600; }
+.due.hoy { color: var(--warn); font-weight: 600; }
+@media (max-width: 720px) { .crm-form { grid-template-columns: minmax(0, 1fr); } .crm-form > .input:first-child { grid-column: auto; } }
