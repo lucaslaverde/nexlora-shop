@@ -94,7 +94,9 @@ export function perfumesState(base) {
     { id: 'am-combo', code: '', title: 'Lleva 2 perfumes y ahorra', type: 'escalonado', automatic: true, active: true, collections: COLS.map(c => c[0]), tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }], combinable: true, uses: 0, limit: null },
     { id: 'am-hola', code: 'BIENVENIDA10', type: 'porcentaje', value: 10, minSubtotal: 150000, uses: 0, limit: null, active: true, once: true },
     { id: 'am-envio', code: 'ENVIOAMBAR', type: 'envio', value: 0, minSubtotal: 120000, uses: 0, limit: 200, active: true },
-    ...(CON_DECANTS ? [{ id: 'am-decants', code: 'DECANTS3X2', title: 'Decants 3x2', type: 'bxgy', buyQty: 2, getQty: 1, value: 100, scope: 'todo', uses: 0, limit: null, active: true }] : []),
+    // APAGADO: el 3x2 todavía no distingue decants de frascos (comparten producto) y regalaría un frasco.
+    // Activarlo solo cuando el descuento tenga alcance por variante en pricing.js y en nx_line_in (schema.sql).
+    ...(CON_DECANTS ? [{ id: 'am-decants', code: 'DECANTS3X2', title: 'Decants 3x2', type: 'bxgy', buyQty: 2, getQty: 1, value: 100, scope: 'todo', uses: 0, limit: 100, active: false }] : []),
   ];
   for (const k of ['conversations', 'deals', 'tasks', 'events', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend']) st[k] = [];
   // Clientes de PRUEBA (correos @example.com). Valeria lleva 2 compras pagadas: su tarjeta de sellos muestra el 10 % listo.

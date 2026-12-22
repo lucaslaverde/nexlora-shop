@@ -51,6 +51,8 @@ await correr({
     t = await p.texto();
     check(/BIENVENIDA10/.test(t) && !/no existe|no es válido/i.test(t), 'el código BIENVENIDA10 se acepta (pedido > $150.000)');
     await p.evaluate(() => { const k = 'nexlora-shop-cart:perfumes'; localStorage.setItem(k, JSON.stringify([{ productId: 'f1', variantId: 'f1v0', qty: 1 }, { productId: 'f2', variantId: 'f2v0', qty: 1 }, { productId: 'f3', variantId: 'f3v0', qty: 1 }])); });
+    // El 3x2 viene apagado en la plantilla (aún no distingue decants de frascos): la prueba lo enciende para revisar el cálculo.
+    await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.discounts.find(d => d.code === 'DECANTS3X2').active = true; localStorage.setItem(k, JSON.stringify(s)); }, p.key);
     await p.reload({ waitUntil: 'load' }); await sleep(1500);
     await p.escribir('.sf-code-row input', 'DECANTS3X2'); await p.clic('.sf-code-row button'); await sleep(900);
     t = await p.texto();
