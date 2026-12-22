@@ -193,7 +193,11 @@ ok(/WhatsApp/.test(await err(() => play({ email: 'malo', phone: '12' }))), 'sin 
 const setAsk = v => as(A, () => q(`update shop_admin set data = jsonb_set(data, '{games}', (select jsonb_agg(case when x->>'id' = $1 then jsonb_set(x, '{ask}', to_jsonb($2::text)) else x end) from jsonb_array_elements(data->'games') x)) where shop_id = $3`, [g.id, v, sid]));
 await setAsk('antes');
 ok(/datos para girar/.test(await err(() => play())), 'ruleta con datos antes: sin datos no hay tiquete (no se puede pedir premios hasta sacar el mayor)');
+ok(/celular \(10 dígitos\) y tu correo/.test(await err(() => play({ email: 'solo@x.co' }))), 'ruleta con datos antes: el servidor exige celular y correo');
 await setAsk('despues');
+const playIp = ip => as('anon', async () => { await q(`select set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-forwarded-for': ip + ', 10.0.0.1' })]); const r = (await q('select public.play_game($1,$2,$3) r', ['cafe-aurora', g.id, null])).rows[0].r; await q(`select set_config('request.headers', '', false)`); return r; });
+const ip1 = await playIp('190.1.2.3'); const ip2 = await playIp('190.1.2.3'); const ip3 = await playIp('181.9.9.9');
+ok(ip1.ticket === ip2.ticket && ip3.ticket !== ip1.ticket, 'sin datos: la misma conexión recibe el mismo tiquete abierto (no puede volver a sortear)');
 ok((await as('anon', () => q('select count(*) from game_plays').then(() => 'leyó', () => 'bloqueado'))) === 'bloqueado', 'el público no puede ver las jugadas');
 ok((await as('anon', () => q(`select public.nx_settle_play($1, '{}'::jsonb, 'x', '', '', '{}'::jsonb)`, [sid]).then(() => 'corrió', () => 'bloqueado'))) === 'bloqueado', 'el público no puede cobrar jugadas por dentro');
 ok((await as(A, () => q('select count(*)::int n from game_plays where claimed_at is not null'))).rows[0].n === 2, 'el dueño ve las jugadas cobradas');
