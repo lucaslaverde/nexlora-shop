@@ -12,13 +12,14 @@ function convFor(st, th) {
   let cv = st.conversations.find(c => c.serverThread === th.id);
   if (cv) return cv;
   let contact;
-  if (th.channel === 'web' || th.channel === 'email') {
+  if (th.channel !== 'whatsapp') {
     // Lo que escribe un visitante (nombre, celular, correo) no está verificado: NO se une a un
     // cliente existente, para que nadie pueda hacerse pasar por otro. Se guarda como «dice ser».
-    // El remitente de un correo también se puede falsificar: tampoco se une a un cliente existente.
-    contact = ensureContact(st, { name: th.name || (th.channel === 'email' ? th.address.split('@')[0] : 'Visitante web ' + th.id.slice(0, 4)), source: CHANNEL_SOURCE[th.channel], lead: false, untrusted: true, email: undefined, phone: undefined, _fresh: uid('x') });
+    // El remitente de un correo o de un SMS también se puede falsificar: tampoco se une a un cliente existente.
+    // Solo WhatsApp (Meta autentica el número) se une automáticamente.
+    contact = ensureContact(st, { name: th.name || (th.channel === 'email' ? th.address.split('@')[0] : th.channel === 'sms' ? '+' + th.address : 'Visitante web ' + th.id.slice(0, 4)), source: CHANNEL_SOURCE[th.channel], lead: false, untrusted: true, email: undefined, phone: undefined, _fresh: uid('x') });
     if (contact.phone || contact.email) { // ensureContact sin datos puede reutilizar: crear aparte
-      contact = { id: uid('c'), name: th.name || (th.channel === 'email' ? th.address.split('@')[0] : 'Visitante web'), email: '', phone: '', tags: [], source: CHANNEL_SOURCE[th.channel], createdAt: new Date().toISOString() };
+      contact = { id: uid('c'), name: th.name || (th.channel === 'email' ? th.address.split('@')[0] : th.channel === 'sms' ? '+' + th.address : 'Visitante web'), email: '', phone: '', tags: [], source: CHANNEL_SOURCE[th.channel], createdAt: new Date().toISOString() };
       st.customers.unshift(contact);
     }
   } else {
@@ -31,10 +32,13 @@ function convFor(st, th) {
   cv.serverThread = th.id; cv.address = th.address;
   if (th.channel === 'web' && (th.contact?.phone || th.contact?.email)) cv.claimed = { phone: th.contact.phone || '', email: th.contact.email || '' };
   if (th.channel === 'email') cv.claimed = { phone: '', email: th.address };
+  if (th.channel === 'sms') cv.claimed = { phone: th.address, email: '' };
   return cv;
 }
 
-const FROM = { in: 'cliente', bot: 'asistente' };
+// «bot-web»: respuesta que armó el navegador del visitante. Tipo propio para que nada (IA, métricas)
+// la tome como palabra de la tienda.
+const FROM = { in: 'cliente' };
 
 // rows = filas de chat_messages con su chat_threads. Devuelve el estado (mutado) y cuántos mensajes nuevos de clientes entraron.
 export function applyServerMessages(st, rows) {
@@ -50,7 +54,7 @@ export function applyServerMessages(st, rows) {
       const mine = cv.messages.find(m => m.sending && !m.srvId && m.text === r.body);
       if (mine) { mine.srvId = r.id; mine.status = r.status; delete mine.sending; continue; }
     }
-    const from = FROM[r.dir] || (r.meta?.auto || r.meta?.template ? 'tienda' : 'asesor');
+    const from = r.dir === 'bot' ? (r.meta?.browser ? 'bot-web' : 'asistente') : FROM[r.dir] || (r.meta?.auto || r.meta?.template ? 'tienda' : 'asesor');
     const msg = { from, text: r.body, at: r.created_at, srvId: r.id, ...(r.dir === 'out' ? { status: r.status } : {}), ...(r.meta?.template ? { template: r.meta.template } : {}),
       ...(r.meta?.auto ? { workflow: 'Respuesta automática' } : {}), ...(r.meta?.by && r.dir === 'out' ? { by: r.meta.by } : {}), ...(Array.isArray(r.meta?.products) && r.meta.products.length ? { products: r.meta.products.filter(x => typeof x === 'string').slice(0, 6) } : {}),
       ...(r.dir === 'bot' && r.meta?.browser ? { browserBot: true } : {}),
