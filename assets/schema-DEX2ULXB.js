@@ -1971,9 +1971,13 @@ do $$ begin\r
   if exists (select 1 from information_schema.schemata where schema_name = 'storage') then\r
     insert into storage.buckets (id, name, public, file_size_limit)\r
       values ('nexo-media', 'nexo-media', false, 16777216) on conflict (id) do nothing;\r
+    -- El equipo solo lee y sube archivos nuevos: nadie puede borrar ni reemplazar las fotos de un chat.\r
     execute 'drop policy if exists nexo_media_team on storage.objects';\r
-    execute $p$create policy nexo_media_team on storage.objects for all to authenticated\r
-      using (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))\r
+    execute 'drop policy if exists nexo_media_team_read on storage.objects';\r
+    execute $p$create policy nexo_media_team_read on storage.objects for select to authenticated\r
+      using (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))$p$;\r
+    execute 'drop policy if exists nexo_media_team_insert on storage.objects';\r
+    execute $p$create policy nexo_media_team_insert on storage.objects for insert to authenticated\r
       with check (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))$p$;\r
     execute 'drop policy if exists nexo_media_customer on storage.objects';\r
     execute $p$create policy nexo_media_customer on storage.objects for select to authenticated\r
@@ -2158,7 +2162,140 @@ do $$ begin\r
 end $$;\r
 \r
 -- La base avisa a la Edge Function (avisos push e IA). Cambia el proyecto si usas otro.\r
--- La URL de las funciones NO va aquí: cada instalación pone la suya (en Nexlora ya está guardada).\r
--- Mientras falte, nexo_wake no llama a nadie. Para activarlo:\r
+-- La URL de las funciones NO va aquí: cada instalación pone la suya (en Nexlora ya está guardada).
+-- Mientras falte, nexo_wake no llama a nadie. Para activarlo:
 --   insert into public.nexo_settings (key, value) values ('functions_url', 'https://<proyecto>.supabase.co/functions/v1');\r
+\r
+-- Nexo: niveles del equipo (23/12/2026). Requiere Nexo v2.\r
+-- dueño (5) > admin (4) > supervisor (3) > agente (2) > lector (1).\r
+--   lector:     ve los chats y las tareas; no escribe nada.\r
+--   agente:     responde, asigna, crea y cierra tareas; borra solo las tareas que él creó.\r
+--   supervisor: además, difusiones, respuestas rápidas y borrar cualquier tarea.\r
+--   admin:      además, invitar, quitar y cambiar niveles (sin tocar a otros admin).\r
+-- (Borrar chats y mensajes no lo puede hacer nadie del equipo: no tiene permiso de columnas desde v2.)\r
+--   dueño:      todo, y es el único que crea administradores.\r
+\r
+alter table public.shop_members drop constraint if exists shop_members_role_check;\r
+alter table public.shop_members add constraint shop_members_role_check check (role in ('admin', 'supervisor', 'agente', 'lector'));\r
+alter table public.shop_invites drop constraint if exists shop_invites_role_check;\r
+alter table public.shop_invites add constraint shop_invites_role_check check (role in ('admin', 'supervisor', 'agente', 'lector'));\r
+\r
+create or replace function public.nx_role_rank(p_role text) returns int\r
+language sql immutable set search_path = public as $$\r
+  select case p_role when 'dueño' then 5 when 'admin' then 4 when 'supervisor' then 3 when 'agente' then 2 when 'lector' then 1 else 0 end $$;\r
+\r
+-- Nivel de quien llama en la tienda (0 si no es del equipo).\r
+create or replace function public.nx_shop_rank(p_shop uuid) returns int\r
+language sql stable security definer set search_path = public as $$ select public.nx_role_rank(public.nx_shop_role(p_shop)) $$;\r
+\r
+-- Chats\r
+drop policy if exists chat_threads_owner on public.chat_threads;\r
+drop policy if exists chat_threads_team_read on public.chat_threads;\r
+drop policy if exists chat_threads_team_edit on public.chat_threads;\r
+create policy chat_threads_team_read on public.chat_threads for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);\r
+create policy chat_threads_team_edit on public.chat_threads for update to authenticated using (public.nx_shop_rank(shop_id) >= 2) with check (public.nx_shop_rank(shop_id) >= 2);\r
+\r
+-- Mensajes\r
+drop policy if exists chat_messages_owner on public.chat_messages;\r
+drop policy if exists chat_messages_team_read on public.chat_messages;\r
+drop policy if exists chat_messages_team_write on public.chat_messages;\r
+drop policy if exists chat_messages_team_edit on public.chat_messages;\r
+create policy chat_messages_team_read on public.chat_messages for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);\r
+create policy chat_messages_team_write on public.chat_messages for insert to authenticated\r
+  with check (public.nx_shop_rank(shop_id) >= 2 and dir in ('out', 'note') and exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_messages.shop_id));\r
+create policy chat_messages_team_edit on public.chat_messages for update to authenticated using (public.nx_shop_rank(shop_id) >= 2) with check (public.nx_shop_rank(shop_id) >= 2);\r
+\r
+-- Tareas\r
+drop policy if exists chat_tasks_team on public.chat_tasks;\r
+drop policy if exists chat_tasks_team_read on public.chat_tasks;\r
+drop policy if exists chat_tasks_team_write on public.chat_tasks;\r
+drop policy if exists chat_tasks_team_edit on public.chat_tasks;\r
+drop policy if exists chat_tasks_team_delete on public.chat_tasks;\r
+create policy chat_tasks_team_read on public.chat_tasks for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);\r
+create policy chat_tasks_team_write on public.chat_tasks for insert to authenticated\r
+  with check (public.nx_shop_rank(shop_id) >= 2 and (thread_id is null or exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_tasks.shop_id)));\r
+create policy chat_tasks_team_edit on public.chat_tasks for update to authenticated using (public.nx_shop_rank(shop_id) >= 2)\r
+  with check (public.nx_shop_rank(shop_id) >= 2 and (thread_id is null or exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_tasks.shop_id)));\r
+create policy chat_tasks_team_delete on public.chat_tasks for delete to authenticated\r
+  using (public.nx_shop_rank(shop_id) >= 3 or (public.nx_shop_rank(shop_id) >= 2 and created_by = auth.uid()));\r
+\r
+-- Respuestas rápidas: todos las usan; las crean y borran supervisor en adelante.\r
+drop policy if exists chat_quick_team on public.chat_quick;\r
+drop policy if exists chat_quick_team_read on public.chat_quick;\r
+drop policy if exists chat_quick_team_manage on public.chat_quick;\r
+create policy chat_quick_team_read on public.chat_quick for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);\r
+create policy chat_quick_team_manage on public.chat_quick for all to authenticated using (public.nx_shop_rank(shop_id) >= 3) with check (public.nx_shop_rank(shop_id) >= 3);\r
+\r
+-- Archivos: el lector solo mira.\r
+do $$ begin\r
+  if exists (select 1 from pg_namespace where nspname = 'storage') and exists (select 1 from pg_tables where schemaname = 'storage' and tablename = 'objects') then\r
+    execute 'drop policy if exists nexo_media_team_insert on storage.objects';\r
+    execute $p$create policy nexo_media_team_insert on storage.objects for insert to authenticated\r
+      with check (bucket_id = 'nexo-media' and public.nx_shop_rank(public.nx_try_uuid((storage.foldername(name))[1])) >= 2)$p$;\r
+  end if;\r
+end $$;\r
+\r
+-- Invitar: admin crea supervisor/agente/lector; solo el dueño crea admin.\r
+create or replace function public.nexo_invite_create(p_shop uuid, p_role text, p_name text) returns text\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare tok text; n int;\r
+begin\r
+  if public.nx_shop_rank(p_shop) < 4 then raise exception 'Solo el dueño o un administrador invita al equipo'; end if;\r
+  if p_role not in ('admin', 'supervisor', 'agente', 'lector') then raise exception 'Nivel no válido'; end if;\r
+  if p_role = 'admin' and public.nx_shop_role(p_shop) <> 'dueño' then raise exception 'Solo el dueño crea administradores'; end if;\r
+  select count(*) into n from public.shop_invites where shop_id = p_shop and used_at is null and expires_at > now();\r
+  if n >= 30 then raise exception 'Tienes muchas invitaciones abiertas: borra alguna primero'; end if;\r
+  select count(*) into n from public.shop_members where shop_id = p_shop;\r
+  if n >= 50 then raise exception 'El equipo llegó al máximo de 50 personas'; end if;\r
+  tok := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');\r
+  insert into public.shop_invites (shop_id, token_hash, role, name) values (p_shop, public.nx_sha(tok), p_role, left(btrim(coalesce(p_name, '')), 60));\r
+  return tok;\r
+end $$;\r
+\r
+-- Quitar a alguien: el dueño a cualquiera, un admin a quien esté por debajo; cualquiera puede salirse.\r
+create or replace function public.nexo_member_remove(p_shop uuid, p_user uuid) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare target text;\r
+begin\r
+  select role into target from public.shop_members where shop_id = p_shop and user_id = p_user;\r
+  if target is null then return false; end if;\r
+  if not (p_user = auth.uid() or public.nx_shop_role(p_shop) = 'dueño' or (public.nx_shop_rank(p_shop) = 4 and public.nx_role_rank(target) < 4)) then raise exception 'Sin permiso'; end if;\r
+  delete from public.shop_members where shop_id = p_shop and user_id = p_user;\r
+  delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null;\r
+  update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user;\r
+  return true;\r
+end $$;\r
+\r
+-- Cambiar el nivel de alguien del equipo.\r
+create or replace function public.nexo_member_role(p_shop uuid, p_user uuid, p_role text) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare target text; me text := public.nx_shop_role(p_shop);\r
+begin\r
+  if p_role not in ('admin', 'supervisor', 'agente', 'lector') then raise exception 'Nivel no válido'; end if;\r
+  if p_user = auth.uid() then raise exception 'No puedes cambiar tu propio nivel'; end if;\r
+  select role into target from public.shop_members where shop_id = p_shop and user_id = p_user;\r
+  if target is null then return false; end if;\r
+  if not (me = 'dueño' or (me = 'admin' and public.nx_role_rank(target) < 4 and p_role <> 'admin')) then raise exception 'Sin permiso para cambiar ese nivel'; end if;\r
+  update public.shop_members set role = p_role where shop_id = p_shop and user_id = p_user;\r
+  if public.nx_role_rank(p_role) < 4 then delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null; end if;\r
+  if p_role = 'lector' then update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user; end if;\r
+  return true;\r
+end $$;\r
+\r
+-- Asignar chats: solo a quien puede responder (agente en adelante).\r
+create or replace function public.nexo_assignee_check() returns trigger\r
+language plpgsql security definer set search_path = public as $$\r
+begin\r
+  if new.assignee is not null and new.assignee is distinct from old.assignee then\r
+    if not (exists (select 1 from public.shops where id = new.shop_id and owner_id = new.assignee)\r
+         or exists (select 1 from public.shop_members where shop_id = new.shop_id and user_id = new.assignee and role <> 'lector')) then\r
+      raise exception 'Solo puedes asignar el chat a alguien del equipo que pueda responder';\r
+    end if;\r
+  end if;\r
+  return new;\r
+end $$;\r
+\r
+revoke execute on function public.nx_shop_rank(uuid), public.nexo_member_role(uuid, uuid, text) from public, anon;\r
+grant execute on function public.nx_shop_rank(uuid), public.nexo_member_role(uuid, uuid, text) to authenticated;\r
+revoke execute on function public.nexo_assignee_check() from public, anon, authenticated;\r
 `;export{e as default};
