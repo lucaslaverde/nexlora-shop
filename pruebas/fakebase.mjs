@@ -20,7 +20,7 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = (sub, email) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, email, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) })}.firma`;
 const claims = auth => { try { const p = JSON.parse(Buffer.from(auth.split('.')[1], 'base64url').toString()); return p.sub ? p : null; } catch { return null; } };
 const session = u => ({ access_token: jwt(u.id, u.email), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r-' + u.id, user: userObj(u) });
-const userObj = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, email_confirmed_at: new Date().toISOString(), app_metadata: { provider: 'email' }, user_metadata: {}, identities: [], created_at: new Date().toISOString() });
+const userObj = u => ({ recovery_sent_at: globalThis.recuperar?.[u.email] || null, id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, email_confirmed_at: new Date().toISOString(), app_metadata: { provider: 'email' }, user_metadata: {}, identities: [], created_at: new Date().toISOString() });
 
 let queue = Promise.resolve();
 const serial = fn => (queue = queue.then(fn, fn));
@@ -89,7 +89,7 @@ async function rpcCall(fn, body, sub) {
 }
 
 const send = (res, status, data, extra = {}) => {
-  res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': 'content-range', ...extra });
+  res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': 'content-range', ...extra });
   res.end(data === undefined ? '' : JSON.stringify(data));
 };
 export const stats = { rpc: {}, rest: 0 };
@@ -111,6 +111,12 @@ createServer(async (req, res) => {
       const { rows } = await sq('select * from auth.users where email = $1 and password = $2', [body.email, body.password]);
       if (!rows[0]) return send(res, 400, { error: 'invalid_grant', error_code: 'invalid_credentials', error_description: 'Invalid login credentials', msg: 'Invalid login credentials' });
       return send(res, 200, session(rows[0]));
+    }
+    if (url.pathname === '/auth/v1/recover') { (globalThis.recuperar ||= {})[String(body.email || '').toLowerCase()] = new Date().toISOString(); return send(res, 200, {}); }
+    if (url.pathname === '/auth/v1/user' && req.method === 'PUT') {
+      if (!sub) return send(res, 401, { msg: 'invalid' });
+      if (body.password) await sq('update auth.users set password = $2 where id::text = $1', [sub, body.password]);
+      const { rows } = await sq('select * from auth.users where id::text = $1', [sub]); return send(res, 200, userObj(rows[0]));
     }
     if (url.pathname === '/auth/v1/user') { const { rows } = await sq('select * from auth.users where id::text = $1', [sub || '']); return rows[0] ? send(res, 200, userObj(rows[0])) : send(res, 401, { msg: 'invalid' }); }
     if (url.pathname === '/auth/v1/logout') return send(res, 204);

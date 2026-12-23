@@ -52,7 +52,8 @@ function Login() {
         if (data.session) server.reload(); else setMsg('Te enviamos un correo para confirmar la cuenta. Ábrelo y luego entra aquí.');
       } else {
         try { localStorage.removeItem('nx-buyer-reset'); } catch { /* */ }
-        const { error } = await c.auth.resetPasswordForEmail(f.email, { redirectTo: location.origin + location.pathname }); if (error) throw error;
+        // La contraseña nueva se crea en Nexo (nexo.html).
+        const { error } = await c.auth.resetPasswordForEmail(f.email, { redirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'nexo.html' }); if (error) throw error;
         setMsg('Si el correo existe, te llegó un enlace para cambiar la contraseña.');
       }
     } catch (e2) { setMsg('⚠️ ' + errText(e2)); }

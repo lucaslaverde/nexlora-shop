@@ -56,15 +56,17 @@ export function captureAuthHash() {
   const back = read(RESET);
   // El correo pudo abrir la dirección general de la app (sin ?tienda=): volver a la tienda donde se pidió.
   if (!publicSlug() && back?.url && Date.now() - back.at < 3600e3 && /^https?:\/\//.test(back.url)) {
-    write(RESET, null); location.replace(back.url.split('#')[0] + h); return;
+    location.replace(back.url.split('#')[0] + h); return; // la marca se borra allá, al comprobarla
   }
   if (!publicSlug()) return; // sin tienda: es del dueño, lo maneja su propio inicio de sesión
-  const pending = back?.url && Date.now() - back.at < 3600e3;
-  write(RESET, null);
+  // El correo de la sesión (dentro del token) y el tipo deben ser los que este navegador pidió.
+  let em = ''; try { em = String(JSON.parse(atob(p.get('access_token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || '').toLowerCase(); } catch { /* token raro */ }
+  const pending = back?.url && Date.now() - back.at < 3600e3 && em && em === back.email && type === back.type;
+  if (pending) write(RESET, null);
   // Solo si este navegador pidió ese correo: un enlace ajeno no puede abrir la sesión de otra cuenta aquí.
   // (Si se abrió en otro aparato, el correo igual quedó confirmado: se entra con la contraseña.)
   if (!pending) { history.replaceState(null, '', location.pathname + location.search + '#/tienda/cuenta'); return; }
-  setSession(fromToken({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') }, { recovery: type === 'recovery' }));
+  setSession(fromToken({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') }, { recovery: type === 'recovery', email: em }));
   history.replaceState(null, '', location.pathname + location.search + '#/tienda/cuenta');
 }
 
@@ -86,7 +88,7 @@ export async function buyerSignUp({ name, email, password }) {
     all[email] = { name, pw: await hash(password) }; write(DEMO, all);
     setSession({ demo: true, email, name }); return { ok: true };
   }
-  write(RESET, { url: shopUrl(), at: Date.now() });
+  write(RESET, { url: shopUrl(), at: Date.now(), email, type: 'signup' });
   const d = await gt('signup?redirect_to=' + encodeURIComponent(shopUrl()), { email, password, data: { name } });
   if (d?.access_token) { setSession(fromToken(d)); return { ok: true }; }
   return { confirm: true }; // llega un correo para confirmar (o la cuenta ya existía: mismo mensaje, no se revela)
@@ -107,7 +109,7 @@ export async function buyerRecover(email) {
   email = email.trim().toLowerCase();
   if (!okEmail(email)) throw new Error('Escribe el correo de tu cuenta.');
   if (!isServer()) throw new Error('En la tienda de prueba no se envían correos. Crea otra cuenta de prueba.');
-  write(RESET, { url: shopUrl(), at: Date.now() });
+  write(RESET, { url: shopUrl(), at: Date.now(), email, type: 'recovery' });
   await gt('recover?redirect_to=' + encodeURIComponent(shopUrl()), { email });
 }
 

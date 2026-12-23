@@ -172,6 +172,21 @@ try {
   await go(due); await clickText(due, '.nx-rail button', 'Ajustes');
   ok((await text(due)).includes('App de Nexo'), 'Ajustes explica cómo instalar Nexo');
 
+  // 12) Olvidé mi contraseña: pide el enlace y, al volver con él, crea una nueva y entra con ella
+  { const np = await person(); await go(np); await clickText(np, 'button', '¿Olvidaste tu contraseña?');
+    await np.type('input[type=email]', 'lucas@nexlora.co'); await clickText(np, 'button', 'Enviarme el enlace'); await sleep(900);
+    ok((await text(np)).includes('te llegó un enlace'), 'Olvidé mi contraseña envía el enlace al correo'); await np.close(); }
+  { const ap = await person(); await ap.goto(BASE + 'nexo.html', { waitUntil: 'networkidle2' });
+    await ap.type('input[type=email]', 'ana@nexlora.co'); await ap.type('input[type=password]', 'clave-123'); await clickText(ap, 'button', 'Entrar'); await sleep(1200);
+    await ap.goto('about:blank'); await ap.goto(BASE + 'nexo.html?type=recovery', { waitUntil: 'networkidle2' }); await sleep(900);
+    ok(!(await text(ap)).includes('Crea tu contraseña nueva'), 'escribir ?type=recovery a mano NO abre el cambio de contraseña (Ana no pidió enlace)'); await ap.close(); }
+  await due.goto('about:blank'); await due.goto(BASE + 'nexo.html?type=recovery', { waitUntil: 'networkidle2' }); await sleep(900);
+  ok((await text(due)).includes('Crea tu contraseña nueva'), 'el enlace abre «Crea tu contraseña nueva»');
+  { const ins = await due.$$('input[type=password]'); await ins[0].type('ClaveNueva2026'); await ins[1].type('ClaveNueva2026'); }
+  await clickText(due, 'button', 'Guardar y entrar'); await sleep(1200);
+  ok((await sql("select password from auth.users where email = 'lucas@nexlora.co'"))[0].password === 'ClaveNueva2026', 'la contraseña nueva queda guardada');
+  ok(!(await text(due)).includes('Crea tu contraseña nueva'), 'y entra a Nexo');
+
   // 11) Niveles: el dueño pasa a Ana a «Solo lectura» y ella ya no puede responder
   await go(due); await clickText(due, '.nx-rail button', 'Equipo y tienda'); await sleep(600);
   ok((await text(due)).includes('Qué puede hacer cada nivel'), 'Equipo muestra qué puede hacer cada nivel');

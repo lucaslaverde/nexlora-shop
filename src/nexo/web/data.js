@@ -9,6 +9,9 @@ export async function call(name, args = {}) { const c = await sb(); return must(
 
 // ---------- Cuenta ----------
 export async function signIn(email, password) { const c = await sb(); must(await c.auth.signInWithPassword({ email, password })); }
+// Recuperar la contraseña: llega un enlace al correo que abre Nexo en «Crea tu contraseña nueva».
+export async function resetPassword(email) { const c = await sb(); must(await c.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); }
+export async function setPassword(password) { const c = await sb(); must(await c.auth.updateUser({ password })); }
 export async function signUp(email, password, name) {
   const c = await sb();
   const d = must(await c.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: location.origin + location.pathname } }));
