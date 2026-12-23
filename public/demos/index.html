@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexlora · Demos inmobiliarias en 3D</title>
+<meta name="claude:search" content="Portada de dos demos inmobiliarias en 3D hechas con Blender y Three.js: una torre residencial de 26 pisos y una casa moderna a orillas de un lago. Tarjetas con imagen que abren cada demo. Portafolio para constructoras.">
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0}
+  body{background:#f1efeb;color:#191b1f;font-family:Inter,system-ui,sans-serif;padding:56px 6vw 64px}
+  h1{font-family:Fraunces,serif;font-weight:300;font-size:clamp(34px,5vw,58px);letter-spacing:-.02em;margin-bottom:10px}
+  .sub{color:#6f747c;max-width:640px;line-height:1.6;margin-bottom:40px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:26px}
+  a.card{display:block;background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:18px;overflow:hidden;text-decoration:none;color:inherit;transition:transform .25s,box-shadow .25s}
+  a.card:hover{transform:translateY(-3px);box-shadow:0 18px 40px rgba(0,0,0,.08)}
+  .foto{aspect-ratio:16/10;background:#e6e2dc center/cover no-repeat}
+  .txt{padding:20px 22px 24px}
+  .txt small{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#c8925a}
+  .txt h2{font-family:Fraunces,serif;font-weight:500;font-size:26px;margin:6px 0 8px}
+  .txt p{color:#4b5058;font-size:14.5px;line-height:1.55}
+  footer{margin-top:40px;color:#8b9097;font-size:13px}
+</style>
+</head>
+<body>
+  <h1>Demos inmobiliarias en 3D</h1>
+  <p class="sub">Modelos hechos en Blender y mostrados en vivo con Three.js: nada de fotos animadas. Se giran, se acercan y se recorren desde el navegador o el celular.</p>
+  <div class="grid">
+    <a class="card" href="torre3d/index.html">
+      <div class="foto" style="background-image:url(torre3d/portada.jpg);background-position:center 40%"></div>
+      <div class="txt"><small>Demo 1 · Torre de 26 pisos</small><h2>Torre Alba</h2>
+        <p>Pasa el mouse por la torre: se ilumina cada piso con su precio, área y disponibilidad. Entra al apartamento tipo y recórrelo cuarto por cuarto en una maqueta 3D.</p></div>
+    </a>
+    <a class="card" href="lago3d/index.html">
+      <div class="foto" style="background-image:url(lago3d/portada.jpg)"></div>
+      <div class="txt"><small>Demo 2 · Casa de campo</small><h2>Vallora · Casas del lago</h2>
+        <p>La palabra entre la casa y las montañas, el lago con reflejo real y un farol que te lleva adentro. Con el scroll, la cámara recorre hall, estar, cocina y estudio.</p></div>
+    </a>
+  </div>
+  <footer>Nexlora · demos de portafolio para constructoras e inmobiliarias. Datos y precios de ejemplo.</footer>
+</body>
+</html>

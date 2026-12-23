@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vallora · Casas del lago en 3D</title>
+<meta name="claude:search" content="Demo inmobiliaria en 3D de una casa moderna junto a un lago al atardecer, con reflejo de agua real y la palabra Vallora entre la casa y las montañas. Al tocar el farol la cámara entra y el scroll recorre hall, estar con chimenea, cocina y estudio.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#f6f1e8;--mute:rgba(246,241,232,.7);--line:rgba(255,255,255,.22)}
+  *{box-sizing:border-box;margin:0}
+  html,body{background:#1c232b;color:var(--ink);font-family:Inter,system-ui,sans-serif}
+  body.lago{overflow:hidden;height:100%}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:pan-y}
+  .capa{position:fixed;z-index:3;pointer-events:none}
+  header{inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:center;padding:22px 30px}
+  header b{font-family:Fraunces,serif;font-weight:500;letter-spacing:.32em;font-size:14px}
+  header .der{display:flex;gap:8px;pointer-events:auto}
+  .pill{background:rgba(20,24,30,.45);backdrop-filter:blur(10px);color:var(--ink);font:500 13px Inter;border:1px solid var(--line);padding:8px 14px;border-radius:99px;cursor:pointer;text-decoration:none}
+  .pill[hidden]{display:none}
+  #intro{left:0;right:0;bottom:44px;text-align:center;transition:opacity .5s}
+  #intro p{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);margin-bottom:14px}
+  #intro button{pointer-events:auto;background:var(--ink);color:#1c232b;border:0;font:600 14px Inter;padding:13px 22px;border-radius:99px;cursor:pointer}
+  .dentro #intro{opacity:0}.dentro #intro button{pointer-events:none}
+  #etq{transform:translate(16px,-50%);background:var(--ink);color:#1c232b;font:600 12px Inter;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .15s}
+  #titulo{left:40px;bottom:46px;max-width:420px;opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s}
+  #titulo.ver{opacity:1;transform:none}
+  #titulo small{display:block;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--mute);margin-bottom:8px}
+  #titulo h2{font-family:Fraunces,serif;font-weight:300;font-size:54px;line-height:1;margin-bottom:10px;text-shadow:0 2px 30px rgba(0,0,0,.4)}
+  #titulo p{font-size:15px;line-height:1.55;color:var(--mute);text-shadow:0 1px 12px rgba(0,0,0,.5)}
+  #barra{right:30px;top:50%;height:200px;width:2px;background:var(--line);transform:translateY(-50%);opacity:0;transition:opacity .4s}
+  #barra i{position:absolute;left:0;top:0;width:2px;background:var(--ink);height:0}
+  .dentro #barra{opacity:1}
+  #scroll{left:0;right:0;bottom:18px;text-align:center;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);opacity:0;transition:opacity .4s}
+  .dentro #scroll.ver{opacity:1}
+  #velo{position:fixed;inset:0;z-index:9;background:#1c232b;display:grid;place-items:center;color:var(--mute);font-size:13px;transition:opacity .6s;pointer-events:none}
+  @media (max-width:700px){ #titulo{left:20px;right:20px;bottom:40px} #titulo h2{font-size:38px} #barra{right:14px} }
+</style>
+</head>
+<body class="lago">
+<header class="capa"><b>VALLORA</b><span class="der"><button class="pill" id="volver" hidden>← Volver al lago</button><a class="pill" href="../">Todas las demos</a></span></header>
+<div class="capa" id="intro"><p>Casas del lago · 4 residencias</p><button id="entrar">Toca el farol para entrar</button></div>
+<div class="capa" id="etq">Entrar a la casa</div>
+<div class="capa" id="titulo"><small id="tn"></small><h2 id="tt"></h2><p id="td"></p></div>
+<div class="capa" id="barra"><i id="prog"></i></div>
+<div class="capa" id="scroll">Desliza para recorrer ↓</div>
+<div id="velo">Cargando la casa en 3D…</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Water } from 'three/addons/objects/Water.js';
+
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, z, -y); // de Blender (Z arriba) a three (Y arriba)
+// Paradas del recorrido: [número, título, texto, cámara, mira] (coordenadas de Blender)
+const PARADAS = [
+  ['01 · Llegada', 'Hall de doble altura', 'Escalera de roble flotante, muro de piedra y la primera vista del lago.', V(-8.4, -4.6, 1.7), V(-7.6, 4, 1.3)],
+  ['02 · Estar', 'La chimenea de piedra', 'Sala frente al fuego, con todo el lago a la espalda.', V(-1.4, -3.2, 2.0), V(-1.0, 5, 1.1)],
+  ['03 · Cocina', 'Isla bajo las vigas', 'Isla de roble con mesón de piedra, vigas a la vista y comedor junto al vidrio.', V(6.4, -4.9, 1.75), V(3.6, 3, 0.9)],
+  ['04 · Estudio', 'Biblioteca con vista al lago', 'Escritorio frente al agua y biblioteca de piso a techo.', V(7.4, -5.3, 1.8), V(10, 3.5, 1.0)],
+];
+const ENTRADA = [V(-7.5, -10.5, 1.8), V(-7.5, 4, 1.4)]; // en el deck, antes de cruzar el vidrio
+const HERO = [V(-8, -42, 5.5), V(0, 0, 5.0)];
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const cielo = new THREE.Color(0x8b98ab); scene.background = cielo; scene.fog = new THREE.Fog(0x8b98ab, 90, 330);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 1500);
+camera.position.copy(HERO[0]); const mira = HERO[1].clone();
+
+scene.add(new THREE.HemisphereLight(0xb8c6dc, 0x3a4a3a, 0.9));
+const sol = new THREE.DirectionalLight(0xffc690, 1.6); sol.position.set(-60, 40, -90); sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048); Object.assign(sol.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 300 });
+sol.shadow.bias = -0.0005; scene.add(sol);
+// luces cálidas de la casa (cada cuarto)
+for (const [x, y] of [[-8, 1], [-1, 2], [4, 2], [8.8, -2], [-1, 4.4]]) {
+  const l = new THREE.PointLight(0xffd2a6, 4.5, 13, 1.6); l.position.copy(V(x, y, 2.7)); scene.add(l);
+}
+const fuego = new THREE.PointLight(0xff7a2a, 4, 7, 1.8); fuego.position.copy(V(-1, 4.5, 0.8)); scene.add(fuego);
+const luzFarol = new THREE.PointLight(0xffc07a, 3, 9, 1.6); luzFarol.position.copy(V(-11.2, -9.6, 2.45)); scene.add(luzFarol);
+
+// Lago con reflejo real
+const normales = new THREE.TextureLoader().load('waternormals.jpg', t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+const lago = new Water(new THREE.PlaneGeometry(800, 280), {
+  textureWidth: 1024, textureHeight: 1024, waterNormals: normales, sunDirection: sol.position.clone().normalize(),
+  sunColor: 0xffd7a8, waterColor: 0x17323d, distortionScale: 1.6, fog: true,
+});
+lago.rotation.x = -Math.PI / 2; lago.position.set(0, -0.6, 80); scene.add(lago);
+
+let farol = null, listo = false;
+new GLTFLoader().load('vallora.glb', g => {
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    const n = o.material.name || '';
+    if (n === 'Vidrio') { o.material.transparent = true; o.material.opacity = 0.16; o.material.depthWrite = false; o.material.roughness = 0.05; o.castShadow = false; }
+    if (n === 'Luz' || n === 'Fuego') { o.castShadow = false; o.material.emissiveIntensity = n === 'Luz' ? 2.2 : 4; }
+  });
+  farol = g.scene.getObjectByName('farol');
+  scene.add(g.scene); listo = true; $('velo').style.opacity = 0;
+}, undefined, e => { $('velo').textContent = 'No se pudo cargar la casa: ' + e.message; });
+
+// ---------- modos ----------
+let modo = 'lago', vuelo = null; // vuelo: {de, a, t, dur, alTerminar}
+const suave = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function volar(pos, obj, dur, fin) { vuelo = { p0: camera.position.clone(), m0: mira.clone(), p1: pos, m1: obj, t: 0, dur, fin }; }
+const POR = 1.4; // pantallas de scroll por cuarto
+function entrar() {
+  if (modo !== 'lago' || !listo) return;
+  modo = 'viaje'; document.body.classList.add('dentro'); $('etq').style.opacity = 0;
+  volar(ENTRADA[0], ENTRADA[1], 2.2, () => {
+    modo = 'dentro'; document.body.classList.remove('lago');
+    document.body.style.height = (PARADAS.length * POR * 100 + 100) + 'vh'; scrollTo(0, 0);
+    $('volver').hidden = false; $('scroll').classList.add('ver'); recorrer();
+  });
+}
+function salir() {
+  modo = 'viaje'; $('titulo').classList.remove('ver'); $('volver').hidden = true; $('scroll').classList.remove('ver');
+  document.body.style.height = ''; scrollTo(0, 0); document.body.classList.add('lago');
+  volar(HERO[0], HERO[1], 2.4, () => { modo = 'lago'; document.body.classList.remove('dentro'); });
+}
+$('entrar').onclick = entrar; $('volver').onclick = salir;
+
+// Recorrido: 70 % del tramo la cámara viaja, 30 % se queda quieta y aparece el título
+function recorrer() {
+  if (modo !== 'dentro') return;
+  const tramo = innerHeight * POR, y = scrollY;
+  const i = Math.min(PARADAS.length - 1, Math.floor(y / tramo)), f = Math.min(1, (y - i * tramo) / tramo);
+  const viaje = Math.min(1, f / 0.7), k = suave(viaje);
+  const de = i === 0 ? ENTRADA : [PARADAS[i - 1][3], PARADAS[i - 1][4]], a = [PARADAS[i][3], PARADAS[i][4]];
+  camera.position.lerpVectors(de[0], a[0], k); mira.lerpVectors(de[1], a[1], k);
+  const quieto = f >= 0.7 || (i === PARADAS.length - 1 && viaje >= 1);
+  const [n, t, d] = PARADAS[i];
+  if ($('tt').textContent !== t) { $('tn').textContent = n; $('tt').textContent = t; $('td').textContent = d; }
+  $('titulo').classList.toggle('ver', quieto);
+  $('prog').style.height = Math.min(100, (y / (tramo * PARADAS.length - 1)) * 100) + '%';
+  $('scroll').classList.toggle('ver', y < 40);
+}
+addEventListener('scroll', recorrer, { passive: true });
+
+// ---------- farol: pasar el mouse y tocar ----------
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function sobreFarol(e) {
+  if (!farol || modo !== 'lago') return false;
+  ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+  const hits = ray.intersectObject(farol, true);
+  // zona generosa: también vale tocar cerca del farol en la pantalla
+  if (hits.length) return true;
+  const p = new THREE.Vector3(); farol.getWorldPosition(p);
+  const box = new THREE.Box3().setFromObject(farol); box.getCenter(p); p.project(camera);
+  const sx = (p.x + 1) / 2 * innerWidth, sy = (1 - p.y) / 2 * innerHeight;
+  return Math.hypot(sx - e.clientX, sy - e.clientY) < 44;
+}
+let brillo = 0;
+renderer.domElement.addEventListener('pointermove', e => {
+  const s = sobreFarol(e); brillo = s ? 1 : 0;
+  renderer.domElement.style.cursor = s ? 'pointer' : 'default';
+  $('etq').style.opacity = s ? 1 : 0; $('etq').style.left = e.clientX + 'px'; $('etq').style.top = e.clientY + 'px';
+});
+renderer.domElement.addEventListener('click', e => { if (sobreFarol(e)) entrar(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && modo === 'dentro') salir(); if (e.key === 'Enter' && modo === 'lago') entrar(); });
+
+// ---------- bucle ----------
+function medir() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 0.8 ? 62 : 42; camera.updateProjectionMatrix(); }
+addEventListener('resize', () => { medir(); recorrer(); }); medir();
+const reloj = new THREE.Clock(); let tiempo = 0, farolLuz = 3;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(0.05, reloj.getDelta()); tiempo += dt;
+  lago.material.uniforms.time.value += dt * 0.35;
+  fuego.intensity = 4 + Math.sin(tiempo * 9) * 0.6 + Math.sin(tiempo * 23) * 0.4;
+  farolLuz += ((brillo ? 9 : 3) + Math.sin(tiempo * 2) * 0.4 - farolLuz) * 0.12; luzFarol.intensity = farolLuz;
+  if (vuelo) {
+    vuelo.t = Math.min(1, vuelo.t + dt / vuelo.dur); const k = suave(vuelo.t);
+    camera.position.lerpVectors(vuelo.p0, vuelo.p1, k); mira.lerpVectors(vuelo.m0, vuelo.m1, k);
+    if (vuelo.t >= 1) { const f = vuelo.fin; vuelo = null; f && f(); }
+  } else if (modo === 'lago') {
+    // respiración lenta de la cámara sobre el lago
+    camera.position.set(HERO[0].x + Math.sin(tiempo * 0.15) * 3, HERO[0].y + Math.sin(tiempo * 0.23) * 0.4, HERO[0].z);
+    mira.copy(HERO[1]);
+  }
+  camera.lookAt(mira); renderer.render(scene, camera);
+});
+window.__lago = { entrar, salir, modo: () => modo };
+</script>
+<script>if(/[?&]embed/.test(location.search))document.querySelectorAll('a[href="../"]').forEach(a=>a.remove())</script>
+</body>
+</html>

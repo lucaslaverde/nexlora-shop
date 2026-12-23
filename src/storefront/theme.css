@@ -209,3 +209,11 @@
   .sf .sf-header .sf-cart-word { display: none; }
   .sf .sf-header .sf-cart-ico { display: inline-block; }
 }
+/* Proyecto inmobiliario en 3D */
+.sf-3d { position: relative; border-radius: var(--sf-radius); overflow: hidden; background: #e9e6e1; box-shadow: 0 12px 40px rgba(0,0,0,.08); }
+.sf-3d iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.sf-3d-go { position: absolute; inset: 0; border: 0; padding: 0; cursor: pointer; background: none; display: block; width: 100%; }
+.sf-3d-go img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .6s; }
+.sf-3d-go:hover img { transform: scale(1.03); }
+.sf-3d-go span { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--sf-btn-bg, #16181d); color: var(--sf-btn-text, #fff); font-weight: 600; padding: 13px 22px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+@media (max-width: 700px) { .sf-3d { height: 70vh !important; } }

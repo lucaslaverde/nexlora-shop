@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torre Alba · Elige tu piso en 3D</title>
+<meta name="claude:search" content="Demo inmobiliaria en 3D: torre residencial de 26 pisos que se gira y se acerca; al pasar el mouse se ilumina cada piso y un panel muestra residencias, área, precio y disponibilidad. Se entra a una maqueta 3D del apartamento tipo para recorrer sala, cocina, alcoba y demás espacios.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f1efeb;--ink:#191b1f;--mute:#6f747c;--line:rgba(0,0,0,.1);--acento:#c8925a}
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow:hidden}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%}
+  #escena{position:relative;overflow:hidden}
+  #escena canvas{display:block;width:100%;height:100%;outline:none;touch-action:none}
+  header{position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:center;padding:22px 28px;z-index:5;pointer-events:none}
+  header b{font-family:Fraunces,serif;font-weight:500;letter-spacing:.3em;font-size:14px}
+  header button,header a{pointer-events:auto;background:rgba(255,255,255,.8);backdrop-filter:blur(8px);color:var(--ink);font:500 13px Inter;border:1px solid var(--line);padding:8px 14px;border-radius:99px;cursor:pointer;text-decoration:none}
+  header button[hidden]{display:none}
+  #etiqueta{position:absolute;pointer-events:none;z-index:4;transform:translate(14px,-50%);background:var(--ink);color:#fff;font:500 12px Inter;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .15s;white-space:nowrap}
+  #ayuda{position:absolute;left:24px;bottom:22px;z-index:4;background:rgba(255,255,255,.85);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12.5px;color:var(--mute)}
+  #velo{position:absolute;inset:0;background:var(--bg);z-index:6;opacity:1;transition:opacity .45s;pointer-events:none;display:grid;place-items:center;font-size:13px;color:var(--mute)}
+  aside{border-left:1px solid var(--line);padding:96px 34px 30px;display:flex;flex-direction:column;gap:22px;background:#fbfaf8;overflow:auto}
+  .eti{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+  #nivel{font-family:Fraunces,serif;font-weight:300;font-size:120px;line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+  #nivel small{font-size:20px;color:var(--mute);letter-spacing:0;margin-left:8px}
+  dl{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px;border-top:1px solid var(--line);padding-top:22px}
+  dt{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
+  dd{font-size:19px;font-variant-numeric:tabular-nums}
+  .disp{display:inline-flex;align-items:center;gap:8px}
+  .disp::before{content:"";width:8px;height:8px;border-radius:50%;background:#3fae6a}
+  .disp.no::before{background:#d0573f}
+  .vacio #nivel,.vacio dl{opacity:.25}
+  .boton{border:0;background:var(--ink);color:#fff;font:600 14px Inter;padding:14px 18px;border-radius:12px;cursor:pointer;text-align:left;display:flex;justify-content:space-between}
+  .boton:disabled{opacity:.3;cursor:default}
+  .boton:not(:disabled):hover{background:#000}
+  .nota{color:var(--mute);font-size:13px;line-height:1.6;margin-top:auto}
+  /* modo apartamento */
+  #vistaTorre{display:flex;flex-direction:column;gap:22px}
+  #vistaApto{display:none;flex-direction:column;gap:18px}
+  .apto #vistaTorre{display:none}.apto #vistaApto{display:flex}
+  #titA{font-family:Fraunces,serif;font-weight:300;font-size:40px;line-height:1.05}
+  #cuartos{display:flex;flex-wrap:wrap;gap:8px}
+  #cuartos button{border:1px solid var(--line);background:#fff;font:500 13px Inter;padding:8px 12px;border-radius:99px;cursor:pointer}
+  #cuartos button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .tarjeta{border:1px solid var(--line);background:#fff;border-radius:14px;padding:18px 20px;min-height:120px}
+  .tarjeta h3{font-family:Fraunces,serif;font-weight:500;font-size:24px;margin-bottom:4px}
+  .tarjeta .m2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--acento);margin-bottom:8px}
+  .tarjeta p{font-size:14px;color:#4b5058;line-height:1.55}
+  @media (max-width:860px){
+    main{grid-template-columns:1fr;grid-template-rows:58vh auto}
+    aside{border-left:0;border-top:1px solid var(--line);padding:22px 20px 28px;gap:16px}
+    #nivel{font-size:72px} #titA{font-size:30px} html,body{overflow:auto}
+    #ayuda{display:none}
+  }
+</style>
+</head>
+<body>
+<main>
+  <section id="escena">
+    <header><b>TORRE ALBA</b><span><button id="volver" hidden>← Volver a la torre</button> <a href="../">Todas las demos</a></span></header>
+    <div id="etiqueta"></div>
+    <div id="ayuda">Arrastra para girar · rueda o pellizco para acercar · pasa el mouse por los pisos</div>
+    <div id="velo">Cargando la torre en 3D…</div>
+  </section>
+  <aside id="panel" class="vacio">
+    <div id="vistaTorre">
+      <div class="eti">Nivel</div>
+      <div id="nivel">--<small>/ 26</small></div>
+      <dl>
+        <div><dt>Residencias</dt><dd id="res">—</dd></div>
+        <div><dt>Área</dt><dd id="area">—</dd></div>
+        <div><dt>Desde</dt><dd id="precio">—</dd></div>
+        <div><dt>Estado</dt><dd id="estado">—</dd></div>
+      </dl>
+      <button class="boton" id="entrar" disabled><span>Entrar al apartamento</span><span>→</span></button>
+      <p class="nota">Pasa el mouse por la torre (o tócala en el celular) para ver cada piso. Haz clic para elegirlo y entra a recorrer el apartamento en 3D, cuarto por cuarto.</p>
+    </div>
+    <div id="vistaApto">
+      <div class="eti" id="subA">Apartamento tipo</div>
+      <div id="titA">Nivel 12</div>
+      <div id="cuartos"></div>
+      <div class="tarjeta" id="tarjeta"><h3>Elige un espacio</h3><div class="m2">Recorrido 3D</div><p>Toca un cuarto en la maqueta o en la lista para acercarte. Arrastra para girar alrededor.</p></div>
+      <p class="nota">Maqueta de referencia del apartamento tipo. Medidas y acabados ilustrativos.</p>
+    </div>
+  </aside>
+</main>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = id => document.getElementById(id);
+const PISOS = 26, LOBBY = 6.5, FH = 3.3;
+// Datos de la demo: zonas de 4, 2 y 1 (penthouse) apartamentos por piso
+const pisos = Array.from({ length: PISOS }, (_, i) => { const n = i + 1;
+  return { res: n > 22 ? 1 : n > 14 ? 2 : 4, area: n > 22 ? 310 : n > 14 ? 185 : 118,
+    precio: Math.round((620 + n * 38) * (n > 22 ? 2.4 : n > 14 ? 1.5 : 1)) * 1e6, disp: ![3, 7, 8, 15, 21, 25].includes(n) }; });
+const fmt = v => '$' + (v / 1e6).toLocaleString('es-CO') + ' M';
+const tipo = n => n > 22 ? 'Penthouse' : n > 14 ? 'Tipo B' : 'Tipo A';
+
+// Espacios del apartamento: [nombre, x0, y0, x1, y1 (coordenadas de Blender), texto]
+const CUARTOS = {
+  sala: ['Sala', -7, -4.5, -1, 1, 'Sala en L frente al ventanal de piso a techo, con salida directa a la terraza.'],
+  cocina: ['Cocina', -7, 1, -1, 4.5, 'Cocina abierta con isla en piedra blanca, barra para tres y gabinetes de roble.'],
+  estudio: ['Estudio', -1, -4.5, 2, 1, 'Escritorio junto a la ventana y biblioteca a lo alto: trabajo en casa con luz natural.'],
+  alcoba: ['Alcoba principal', 2, -4.5, 7, 1, 'Cama king con vista a la ciudad, mesas de noche y clóset de pared a pared.'],
+  bano: ['Baño', 4, 1, 7, 4.5, 'Tina, ducha en vidrio y mueble flotante de roble con mesón en piedra.'],
+  hall: ['Hall de entrada', -1, 1, 4, 4.5, 'Recibidor con consola y plantas que reparte hacia la zona social y la privada.'],
+  terraza: ['Terraza', -7, -6.6, 2, -4.5, 'Terraza con baranda de vidrio, dos asoleadoras y mesa auxiliar.'],
+};
+
+const cont = $('escena'), etq = $('etiqueta');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+cont.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf1efeb);
+scene.fog = new THREE.Fog(0xf1efeb, 260, 520);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.49;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c8, 0.9));
+const sol = new THREE.DirectionalLight(0xfff1de, 2.2); sol.position.set(80, 140, 90); sol.castShadow = true;
+sol.shadow.mapSize.set(4096, 4096); Object.assign(sol.shadow.camera, { left: -110, right: 110, top: 140, bottom: -90, far: 450 });
+sol.shadow.bias = -0.0004; scene.add(sol);
+
+function preparar(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    const n = o.material.name || '';
+    if (/Vidrio|Baranda|Agua/.test(n)) {
+      o.material = o.material.clone(); o.material.transparent = true; o.material.depthWrite = false;
+      o.material.opacity = n === 'Agua' ? 0.85 : n === 'Baranda' ? 0.25 : 0.3; o.castShadow = false;
+      o.material.roughness = 0.05; o.material.metalness = 0.1;
+    }
+  });
+}
+// Busca hacia arriba el objeto con nombre «prefijo_algo»
+const dueño = (o, re) => { while (o) { if (re.test(o.name)) return o; o = o.parent; } return null; };
+
+const loader = new GLTFLoader();
+let torre, apto, modo = 'torre';
+const vidrios = {}; // piso -> materiales para resaltar
+const pisoCuarto = {}; // cuarto -> material del piso
+
+let destinoPos = null, destinoMira = null;
+function volar(pos, mira) { destinoPos = pos.clone(); destinoMira = mira.clone(); }
+
+function vistaTorre() { volar(new THREE.Vector3(95, 70, 150), new THREE.Vector3(0, 44, 0)); }
+
+Promise.all([loader.loadAsync('torre.glb'), loader.loadAsync('apto.glb')]).then(([gt, ga]) => {
+  torre = gt.scene; apto = ga.scene; preparar(torre); preparar(apto);
+  torre.traverse(o => {
+    const m = /^piso_(\d+)$/.exec(o.name); if (!m) return;
+    const lista = []; o.traverse(c => { if (c.isMesh && /Vidrio/.test(c.material.name)) { c.material = c.material.clone(); lista.push(c.material); } });
+    vidrios[m[1]] = lista;
+  });
+  apto.traverse(o => {
+    const m = /^cuarto_(\w+)$/.exec(o.name); if (!m) return;
+    o.traverse(c => { if (c.isMesh && /Roble|Piedra|Deck/.test(c.material.name) && !pisoCuarto[m[1]]) { c.material = c.material.clone(); pisoCuarto[m[1]] = c.material; } });
+  });
+  apto.visible = false; scene.add(torre, apto);
+  camera.position.set(140, 90, 230); controls.target.set(0, 44, 0); vistaTorre();
+  $('velo').style.opacity = 0;
+  for (const [k, c] of Object.entries(CUARTOS)) {
+    const b = document.createElement('button'); b.textContent = c[0]; b.dataset.k = k; b.onclick = () => elegirCuarto(k);
+    $('cuartos').append(b);
+  }
+}).catch(e => { $('velo').textContent = 'No se pudo cargar el modelo 3D: ' + e.message; });
+
+// ---------- torre ----------
+let sobre = 0, elegido = 0;
+const ORO = new THREE.Color(0xe0a868), AZUL = new THREE.Color(0x8cadc4);
+function pintarPisos() {
+  for (const [n, mats] of Object.entries(vidrios)) {
+    const on = +n === sobre || +n === elegido;
+    for (const m of mats) {
+      m.color.copy(on ? ORO : AZUL); m.opacity = on ? 0.62 : 0.3;
+      m.emissive.copy(on ? ORO : new THREE.Color(0)); m.emissiveIntensity = on ? (+n === elegido ? 0.55 : 0.35) : 0;
+    }
+  }
+}
+function mostrarPiso(n) {
+  const p = pisos[n - 1]; $('panel').classList.remove('vacio');
+  $('nivel').innerHTML = String(n).padStart(2, '0') + '<small>/ 26</small>';
+  $('res').textContent = p.res + (p.res > 1 ? ' por piso' : ' (penthouse)');
+  $('area').textContent = p.area + ' m²'; $('precio').textContent = fmt(p.precio);
+  $('estado').innerHTML = `<span class="disp ${p.disp ? '' : 'no'}">${p.disp ? 'Disponible' : 'Vendido'}</span>`;
+}
+function elegirPiso(n) {
+  elegido = n; pintarPisos(); mostrarPiso(n);
+  $('entrar').disabled = false; $('entrar').firstElementChild.textContent = `Entrar al nivel ${n}`;
+  const y = LOBBY + (n - 0.5) * FH;
+  volar(new THREE.Vector3(58, y + 16, 82), new THREE.Vector3(0, y, 0));
+}
+
+// ---------- apartamento ----------
+let cuartoSobre = '', cuartoElegido = '';
+function pintarCuartos() {
+  for (const [k, m] of Object.entries(pisoCuarto)) {
+    const on = k === cuartoSobre || k === cuartoElegido;
+    m.emissive.set(on ? 0xe0a868 : 0x000000); m.emissiveIntensity = on ? (k === cuartoElegido ? 0.45 : 0.25) : 0;
+  }
+  document.querySelectorAll('#cuartos button').forEach(b => b.classList.toggle('on', b.dataset.k === cuartoElegido));
+}
+function elegirCuarto(k) {
+  const [nom, x0, y0, x1, y1, txt] = CUARTOS[k];
+  cuartoElegido = k; pintarCuartos();
+  const area = (x1 - x0) * (y1 - y0);
+  $('tarjeta').innerHTML = `<h3>${nom}</h3><div class="m2">${area.toLocaleString('es-CO', { maximumFractionDigits: 1 })} m²</div><p>${txt}</p>`;
+  const cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2; // Blender -Y → three +Z
+  volar(new THREE.Vector3(cx + 3, 11, cz + 8), new THREE.Vector3(cx, 0.4, cz));
+}
+function vistaApto() { volar(new THREE.Vector3(10, 15, 19), new THREE.Vector3(0, 0, 0.5)); }
+
+function cambiar(a, alListo) {
+  $('velo').style.opacity = 1; etq.style.opacity = 0; sobre = 0; cuartoSobre = '';
+  setTimeout(() => { alListo(); $('velo').style.opacity = 0; }, 450);
+}
+$('entrar').onclick = () => {
+  if (!elegido) return;
+  cambiar('apto', () => {
+    modo = 'apto'; torre.visible = false; apto.visible = true; document.body.classList.add('apto');
+    scene.fog.near = 80; scene.fog.far = 200;
+    const p = pisos[elegido - 1];
+    $('subA').textContent = `${tipo(elegido)} · ${p.area} m² · ${p.res} por piso`;
+    $('titA').textContent = `Nivel ${elegido}`;
+    cuartoElegido = cuartoSobre = ''; pintarCuartos();
+    $('tarjeta').innerHTML = '<h3>Elige un espacio</h3><div class="m2">Recorrido 3D</div><p>Toca un cuarto en la maqueta o en la lista para acercarte. Arrastra para girar alrededor.</p>';
+    controls.minDistance = 4; controls.maxDistance = 45;
+    camera.position.set(18, 22, 30); controls.target.set(0, 0, 0.5); vistaApto();
+    $('volver').hidden = false; $('ayuda').textContent = 'Arrastra para girar · toca un cuarto para acercarte';
+  });
+};
+$('volver').onclick = () => cambiar('torre', () => {
+  modo = 'torre'; torre.visible = true; apto.visible = false; document.body.classList.remove('apto');
+  scene.fog.near = 260; scene.fog.far = 520; controls.minDistance = 20; controls.maxDistance = 320;
+  $('volver').hidden = true; $('ayuda').textContent = 'Arrastra para girar · rueda o pellizco para acercar · pasa el mouse por los pisos';
+  camera.position.set(110, 80, 170); if (elegido) elegirPiso(elegido); else vistaTorre();
+});
+controls.minDistance = 20; controls.maxDistance = 320;
+
+// ---------- puntero ----------
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function apuntar(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const raiz = modo === 'torre' ? torre : apto; if (!raiz) return null;
+  for (const h of ray.intersectObject(raiz, true)) {
+    const d = dueño(h.object, modo === 'torre' ? /^piso_\d+$/ : /^cuarto_\w+$/);
+    if (d) return d.name.split('_')[1];
+  }
+  return null;
+}
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const k = apuntar(e); const r = cont.getBoundingClientRect();
+  if (modo === 'torre') {
+    const n = k ? +k : 0;
+    if (n !== sobre) { sobre = n; pintarPisos(); if (n) mostrarPiso(n); else if (elegido) mostrarPiso(elegido); }
+    etq.textContent = n ? `Nivel ${n} · ${pisos[n - 1].disp ? 'Disponible' : 'Vendido'}` : '';
+  } else {
+    if ((k || '') !== cuartoSobre) { cuartoSobre = k || ''; pintarCuartos(); }
+    etq.textContent = k ? CUARTOS[k][0] : '';
+  }
+  etq.style.opacity = k ? 1 : 0; etq.style.left = (e.clientX - r.left) + 'px'; etq.style.top = (e.clientY - r.top) + 'px';
+  renderer.domElement.style.cursor = k ? 'pointer' : 'grab';
+});
+renderer.domElement.addEventListener('pointerleave', () => { etq.style.opacity = 0; sobre = 0; cuartoSobre = ''; pintarPisos(); pintarCuartos(); });
+let abajo = null;
+renderer.domElement.addEventListener('pointerdown', e => { abajo = [e.clientX, e.clientY]; destinoPos = null; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 6) return; // fue un arrastre
+  const k = apuntar(e); if (!k) return;
+  if (modo === 'torre') { if (+k === elegido && e.pointerType === 'mouse') $('entrar').click(); else elegirPiso(+k); }
+  else elegirCuarto(k);
+});
+addEventListener('keydown', e => {
+  if (modo !== 'torre') { if (e.key === 'Escape') $('volver').click(); return; }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); elegirPiso(Math.max(1, Math.min(PISOS, (elegido || 1) + (e.key === 'ArrowUp' ? 1 : -1)))); }
+  if (e.key === 'Enter' && elegido) $('entrar').click();
+});
+
+// ---------- bucle ----------
+function medir() { const w = cont.clientWidth, h = cont.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', medir); medir();
+let t0 = performance.now(), quieto = 0;
+renderer.setAnimationLoop(t => {
+  const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
+  if (destinoPos) {
+    const k = 1 - Math.pow(0.02, dt);
+    camera.position.lerp(destinoPos, k); controls.target.lerp(destinoMira, k);
+    if (camera.position.distanceTo(destinoPos) < 0.05) destinoPos = null;
+  }
+  // giro lento cuando nadie toca nada y no hay piso elegido
+  quieto += dt; controls.autoRotate = modo === 'torre' && !elegido && !destinoPos && quieto > 4; controls.autoRotateSpeed = 0.5;
+  controls.update(); renderer.render(scene, camera);
+});
+renderer.domElement.addEventListener('pointerdown', () => { quieto = 0; });
+window.__torre = { elegirPiso, elegirCuarto, entrar: () => $('entrar').click(), volver: () => $('volver').click(), estado: () => ({ modo, elegido, cuartoElegido }) };
+</script>
+<script>if(/[?&]embed/.test(location.search))document.querySelectorAll('a[href="../"]').forEach(a=>a.remove())</script>
+</body>
+</html>
