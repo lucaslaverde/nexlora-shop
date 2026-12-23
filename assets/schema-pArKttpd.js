@@ -1,0 +1,2468 @@
+const e=`-- =====================================================================================
+-- Nexlora Shop · base de datos (Supabase / Postgres 15+)
+-- Cómo usarlo: Supabase → SQL Editor → pegar TODO este archivo → Run. Se puede correr
+-- varias veces: no borra datos.
+--
+-- Seguridad (resumen):
+--  · Cada tienda tiene un dueño (auth.users). Solo el dueño lee o cambia sus datos (RLS).
+--  · El público NO lee tablas: usa funciones (RPC) con reglas estrictas.
+--  · Los precios, descuentos, envío y stock de un pedido los calcula el SERVIDOR con la
+--    misma lógica de src/commerce/pricing.js. Lo que mande el navegador no cuenta.
+--  · Los códigos de descuento nunca se publican; el servidor los valida.
+--  · Límites anti-abuso: pedidos por celular, pedidos por minuto, reseñas y premios por hora.
+-- =====================================================================================
+
+
+-- ---------- Tablas ----------
+create table if not exists public.shops (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,40}$'),
+  name text not null check (length(name) between 1 and 80),
+  order_seq int not null default 1000,
+  created_at timestamptz not null default now()
+);
+
+-- Todo lo del panel (productos, descuentos, CRM, páginas…) en un documento por tienda.
+-- \`version\` evita que dos pestañas se pisen: se guarda solo si nadie guardó antes.
+create table if not exists public.shop_admin (
+  shop_id uuid primary key references public.shops(id) on delete cascade,
+  data jsonb not null,
+  version int not null default 1,
+  updated_at timestamptz not null default now()
+);
+
+-- Lo que ve el público (sin costos, sin clientes, sin códigos). Lo genera el panel al guardar.
+create table if not exists public.shop_public (
+  shop_id uuid primary key references public.shops(id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Inventario: la verdad del stock (los pedidos lo descuentan aquí, sin carreras).
+create table if not exists public.inventory (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  product_id text not null,
+  variant_id text not null default '',
+  stock int not null check (stock >= 0),
+  primary key (shop_id, product_id, variant_id)
+);
+
+-- Códigos emitidos por el servidor (premios de juegos) y usos de cualquier código.
+create table if not exists public.codes (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  code text not null,
+  data jsonb,              -- null = el código vive en el documento del panel; aquí solo se cuentan usos
+  uses int not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (shop_id, code)
+);
+
+-- Pedidos (uno por fila) y bandeja de entrada (leads, reseñas, carritos) para el panel.
+create table if not exists public.records (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  kind text not null check (kind in ('orders', 'inbox')),
+  id text not null,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, kind, id)
+);
+create index if not exists records_recent on public.records (shop_id, kind, created_at desc);
+
+-- ---------- Permisos ----------
+alter table public.shops enable row level security;
+alter table public.shop_admin enable row level security;
+alter table public.shop_public enable row level security;
+alter table public.inventory enable row level security;
+alter table public.codes enable row level security;
+alter table public.records enable row level security;
+
+create or replace function public.nx_is_owner(p_shop uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.shops where id = p_shop and owner_id = auth.uid());
+$$;
+
+drop policy if exists shops_owner on public.shops;
+create policy shops_owner on public.shops for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+drop policy if exists admin_owner on public.shop_admin;
+create policy admin_owner on public.shop_admin for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));
+drop policy if exists public_owner on public.shop_public;
+create policy public_owner on public.shop_public for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));
+drop policy if exists inventory_owner on public.inventory;
+create policy inventory_owner on public.inventory for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));
+drop policy if exists codes_owner on public.codes;
+create policy codes_owner on public.codes for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));
+drop policy if exists records_owner on public.records;
+create policy records_owner on public.records for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));
+
+-- El público no toca tablas directamente.
+revoke all on public.shops, public.shop_admin, public.shop_public, public.inventory, public.codes, public.records from anon;
+grant select, insert, update, delete on public.shops, public.shop_admin, public.shop_public, public.inventory, public.codes, public.records to authenticated;
+
+-- ---------- Utilidades ----------
+create or replace function public.nx_live(d jsonb, at timestamptz) returns boolean
+language sql immutable as $$
+  select coalesce((d->>'active')::boolean, false)
+     and (nullif(d->>'startsAt', '') is null or (d->>'startsAt')::timestamptz <= at)
+     and (nullif(d->>'endsAt', '') is null or (d->>'endsAt')::timestamptz >= at);
+$$;
+
+create or replace function public.nx_money(n numeric) returns text
+language sql immutable as $$ select '$' || replace(to_char(round(n), 'FM999,999,999,990'), ',', '.'); $$;
+
+-- Celular: últimos 10 dígitos. Correo: en minúscula.
+create or replace function public.nx_phone(t text) returns text
+language sql immutable as $$ select right(regexp_replace(coalesce(t, ''), '\\D', '', 'g'), 10); $$;
+
+create or replace function public.nx_same_person(a jsonb, b jsonb) returns boolean
+language sql immutable as $$
+  select (length(public.nx_phone(a->>'phone')) >= 7 and public.nx_phone(a->>'phone') = public.nx_phone(b->>'phone'))
+      or (coalesce(a->>'email', '') <> '' and lower(btrim(a->>'email')) = lower(btrim(b->>'email')));
+$$;
+
+-- Busca un código: primero en el panel, luego en los emitidos por el servidor; suma los usos del servidor.
+create or replace function public.nx_find_code(p_shop uuid, doc jsonb, p_code text) returns jsonb
+language plpgsql stable set search_path = public as $$
+declare k text := upper(btrim(coalesce(p_code, ''))); d jsonb; u int;
+begin
+  if k = '' then return null; end if;
+  select value into d from jsonb_array_elements(coalesce(doc->'discounts', '[]')) where upper(coalesce(value->>'code', '')) = k limit 1;
+  if d is null and p_shop is not null then select c.data into d from public.codes c where c.shop_id = p_shop and c.code = k and c.data is not null; end if;
+  if d is null then return null; end if;
+  if p_shop is not null then
+    select c.uses into u from public.codes c where c.shop_id = p_shop and c.code = k;
+    d := d || jsonb_build_object('uses', greatest(coalesce((d->>'uses')::int, 0), coalesce(u, 0)));
+  end if;
+  return d;
+end $$;
+
+-- Mismas reglas que validateCode() de pricing.js, y más estricto con los códigos personales.
+create or replace function public.nx_code_error(doc jsonb, d jsonb, subtotal numeric, contact jsonb) returns text
+language plpgsql stable as $$
+declare cc jsonb;
+begin
+  if d is null then return 'Código no válido'; end if;
+  if not coalesce((d->>'active')::boolean, false) then return 'Este código ya no está activo'; end if;
+  if nullif(d->>'endsAt', '') is not null and (d->>'endsAt')::timestamptz < now() then return 'Este código ya venció'; end if;
+  if nullif(d->>'startsAt', '') is not null and (d->>'startsAt')::timestamptz > now() then return 'Este código todavía no empieza'; end if;
+  if subtotal < coalesce(nullif(d->>'minSubtotal', '')::numeric, 0) then return 'Mínimo de compra ' || public.nx_money((d->>'minSubtotal')::numeric); end if;
+  if coalesce(nullif(d->>'limit', '')::int, 0) > 0 and coalesce((d->>'uses')::int, 0) >= (d->>'limit')::int then return 'Este código ya se usó'; end if;
+  if contact is not null then
+    if coalesce(d->>'contactKey', '') <> '' then
+      if not public.nx_same_person(jsonb_build_object('phone', d->>'contactKey', 'email', d->>'contactKey'), contact) then return 'Este código es personal de otra persona'; end if;
+    elsif coalesce(d->>'contactId', '') <> '' then
+      select value into cc from jsonb_array_elements(coalesce(doc->'customers', '[]')) where value->>'id' = d->>'contactId' limit 1;
+      if cc is not null and not public.nx_same_person(cc, contact) then return 'Este código es personal de otra persona'; end if;
+    end if;
+  end if;
+  return null;
+end $$;
+
+-- ---------- Alcance y monto de una regla: traducción de lineIn() y ruleAmount() ----------
+create or replace function public.nx_line_in(d jsonb, l jsonb) returns boolean
+language sql immutable as $$
+  select case coalesce(d->>'scope', 'todo')
+    when 'productos' then coalesce(d->'targets', '[]') ? coalesce(l->>'productId', '')
+    when 'colecciones' then coalesce(d->'targets', '[]') ? coalesce(l->>'collection', '')
+      or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(l->'collections') = 'array' then l->'collections' else '[]' end) c where coalesce(d->'targets', '[]') ? c)
+    else true end;
+$$;
+
+create or replace function public.nx_rule(d jsonb, lines jsonb, tier_lines jsonb, noncomb boolean) returns jsonb
+language plpgsql immutable as $$
+declare base numeric := 0; units int := 0; amt numeric := 0; need int; buy_n int; get_n int; free_n int;
+begin
+  select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int - coalesce((tier_lines->>(value->>'key'))::numeric, 0)), 0), coalesce(sum((value->>'qty')::int), 0)
+    into base, units from jsonb_array_elements(lines)
+    where public.nx_line_in(d, value) and not (noncomb and coalesce((tier_lines->>(value->>'key'))::numeric, 0) <> 0);
+  buy_n := coalesce(nullif(nullif(d->>'buyQty', ''), '0')::int, 1); get_n := coalesce(nullif(nullif(d->>'getQty', ''), '0')::int, 1);
+  need := greatest(coalesce(nullif(d->>'minQty', '')::int, 0), case when d->>'type' = 'bxgy' then buy_n + get_n else 0 end);
+  if units < need then return jsonb_build_object('amount', 0, 'units', units, 'need', need, 'base', base); end if;
+  if d->>'type' = 'porcentaje' then amt := round(base * (d->>'value')::numeric / 100);
+  elsif d->>'type' = 'fijo' then amt := least(base, (d->>'value')::numeric);
+  elsif d->>'type' = 'bxgy' then
+    free_n := (units / (buy_n + get_n)) * get_n;
+    select coalesce(sum(pr), 0) into amt from (
+      select (value->>'price')::numeric pr from jsonb_array_elements(lines) l, generate_series(1, (value->>'qty')::int)
+      where public.nx_line_in(d, value) and not (noncomb and coalesce((tier_lines->>(value->>'key'))::numeric, 0) <> 0)
+      order by 1 limit free_n) x;
+    amt := least(base, round(amt * coalesce(nullif(d->>'value', '')::numeric, 100) / 100));
+  end if;
+  return jsonb_build_object('amount', amt, 'units', units, 'need', need, 'base', base);
+end $$;
+
+-- ---------- Precio del carrito: traducción fiel de priceCart() ----------
+-- lines: [{ key, price, collection, qty }]   opts: { code, department, method, contact }
+-- ---------- Clases y combinaciones (gemelo de dClass() y combines() en pricing.js) ----------
+-- Sin \`combinesWith\` el descuento se combina con todo, como antes.
+create or replace function public.nx_class(d jsonb) returns text
+language sql immutable as $$
+  select case when d->>'type' = 'envio' then 'envio'
+    when d->>'type' in ('escalonado', 'bxgy') or coalesce(d->>'scope', 'todo') <> 'todo' then 'producto' else 'pedido' end;
+$$;
+
+
+-- ---------- Descuentos con las reglas de Shopify (gemelo de priceCart en pricing.js) ----------
+-- 1) Producto: cada línea se queda con el mejor. 2) Pedido: sobre lo ya rebajado; los % sobre la misma base, luego los fijos.
+-- 3) Envío: uno solo. Dos descuentos se suman solo si los dos lo permiten. Máximo 5 códigos + 1 de envío.
+create or replace function public.nx_combos(d jsonb) returns jsonb
+language sql immutable as $$
+  select case when jsonb_typeof(d->'combinesWith') = 'object' then d->'combinesWith'
+    when d->>'type' = 'escalonado' then case when coalesce((d->>'combinable')::boolean, false)
+      then '{"producto":true,"pedido":true,"envio":true}'::jsonb else '{"producto":false,"pedido":false,"envio":true}'::jsonb end
+    else null end;
+$$;
+create or replace function public.nx_okwith(a jsonb, b jsonb) returns boolean
+language sql immutable as $$
+  select public.nx_combos(a) is null or coalesce((public.nx_combos(a)->>public.nx_class(b))::boolean, false);
+$$;
+create or replace function public.nx_combines(a jsonb, b jsonb) returns boolean
+language sql immutable as $$
+  select a is null or b is null or jsonb_typeof(a) <> 'object' or jsonb_typeof(b) <> 'object' or (public.nx_okwith(a, b) and public.nx_okwith(b, a));
+$$;
+-- ¿d se combina con todos los del conjunto (menos consigo mismo)?
+create or replace function public.nx_combines_all(d jsonb, s jsonb) returns boolean
+language sql immutable as $$
+  select not exists (select 1 from jsonb_array_elements(s) x where (x.value->>'_i') is distinct from (d->>'_i') and not (public.nx_okwith(d, x.value) and public.nx_okwith(x.value, d)));
+$$;
+create or replace function public.nx_need(d jsonb) returns int
+language sql immutable as $$
+  select greatest(coalesce(nullif(d->>'minQty', '')::int, 0), case when d->>'type' = 'bxgy'
+    then coalesce(nullif(nullif(d->>'buyQty', ''), '0')::int, 1) + coalesce(nullif(nullif(d->>'getQty', ''), '0')::int, 1) else 0 end);
+$$;
+
+-- Descuento de producto: cuánto le quita a cada línea. { offs: {key: valor}, units, need, short }
+create or replace function public.nx_prod_offs(d jsonb, lines jsonb) returns jsonb
+language plpgsql immutable as $$
+declare offs jsonb := '{}'; units int := 0; need int := public.nx_need(d); base numeric := 0; t jsonb; l jsonb;
+  total numeric; lft numeric; v numeric; n int; i int := 0; buy_n int; get_n int; free_n int; mx int; minsub numeric := coalesce(nullif(d->>'minSubtotal', '')::numeric, 0);
+begin
+  if d->>'type' = 'escalonado' then
+    select coalesce(sum((value->>'qty')::int), 0) into units from jsonb_array_elements(lines) where coalesce(d->'collections', '[]') ? (value->>'collection');
+    if units > 0 then
+      select value into t from jsonb_array_elements(coalesce(d->'tiers', '[]')) where (value->>'qty')::int <= units order by (value->>'qty')::int desc limit 1;
+      if t is not null then
+        for l in select value from jsonb_array_elements(lines) where coalesce(d->'collections', '[]') ? (value->>'collection') loop
+          offs := offs || jsonb_build_object(l->>'key', round((l->>'price')::numeric * (l->>'qty')::int * (t->>'pct')::numeric / 100));
+        end loop;
+      end if;
+    end if;
+    return jsonb_build_object('offs', offs, 'units', units, 'need', 0, 'short', false);
+  end if;
+  select coalesce(sum((value->>'qty')::int), 0), coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0), count(*)
+    into units, base, n from jsonb_array_elements(lines) where public.nx_line_in(d, value);
+  if units < need or units = 0 or base < minsub then
+    return jsonb_build_object('offs', offs, 'units', units, 'need', need, 'short', base < minsub);
+  end if;
+  if d->>'type' = 'porcentaje' then
+    for l in select value from jsonb_array_elements(lines) where public.nx_line_in(d, value) loop
+      offs := offs || jsonb_build_object(l->>'key', round((l->>'price')::numeric * (l->>'qty')::int * (d->>'value')::numeric / 100));
+    end loop;
+  elsif d->>'type' = 'fijo' then
+    if coalesce((d->>'perItem')::boolean, false) then
+      for l in select value from jsonb_array_elements(lines) where public.nx_line_in(d, value) loop
+        offs := offs || jsonb_build_object(l->>'key', least((l->>'price')::numeric, coalesce(nullif(d->>'value', '')::numeric, 0)) * (l->>'qty')::int);
+      end loop;
+    else
+      total := least(base, coalesce(nullif(d->>'value', '')::numeric, 0)); lft := total;
+      for l in select value from jsonb_array_elements(lines) with ordinality x(value, o) where public.nx_line_in(d, value) order by o loop
+        i := i + 1;
+        v := case when i = n then lft else round(total * (l->>'price')::numeric * (l->>'qty')::int / base) end;
+        offs := offs || jsonb_build_object(l->>'key', v); lft := lft - v;
+      end loop;
+    end if;
+  elsif d->>'type' = 'bxgy' then
+    buy_n := coalesce(nullif(nullif(d->>'buyQty', ''), '0')::int, 1); get_n := coalesce(nullif(nullif(d->>'getQty', ''), '0')::int, 1);
+    free_n := (units / (buy_n + get_n)) * get_n;
+    mx := coalesce(nullif(d->>'maxUses', '')::int, 0);
+    if mx > 0 then free_n := least(free_n, mx * get_n); end if;
+    select coalesce(jsonb_object_agg(k, round(s * coalesce(nullif(d->>'value', '')::numeric, 100) / 100)), '{}') into offs from (
+      select k, sum(pr) s from (
+        select x.value->>'key' k, (x.value->>'price')::numeric pr from jsonb_array_elements(lines) with ordinality x(value, o), generate_series(1, (x.value->>'qty')::int)
+        where public.nx_line_in(d, x.value) order by (x.value->>'price')::numeric, x.o limit free_n) u group by k) g;
+  end if;
+  return jsonb_build_object('offs', offs, 'units', units, 'need', need, 'short', false);
+end $$;
+
+-- Valor de un conjunto (sin envío): { total, product, lineOff, lineWin (índice _i), amounts: {_i: valor} }
+create or replace function public.nx_value(s jsonb, lines jsonb, subtotal numeric) returns jsonb
+language plpgsql immutable as $$
+declare d jsonb; r jsonb; l jsonb; line_off jsonb := '{}'; line_win jsonb := '{}'; amounts jsonb := '{}'; k text; v numeric; product numeric := 0;
+  base numeric; lft numeric; units int;
+begin
+  for d in select value from jsonb_array_elements(s) loop amounts := amounts || jsonb_build_object(d->>'_i', 0); end loop;
+  for d in select value from jsonb_array_elements(s) with ordinality x(value, o) where public.nx_class(value) = 'producto' order by o loop
+    r := public.nx_prod_offs(d, lines);
+    for l in select value from jsonb_array_elements(lines) loop
+      k := l->>'key';
+      v := least((l->>'price')::numeric * (l->>'qty')::int, coalesce((r->'offs'->>k)::numeric, 0));
+      if v > coalesce((line_off->>k)::numeric, 0) then line_off := line_off || jsonb_build_object(k, v); line_win := line_win || jsonb_build_object(k, d->>'_i'); end if;
+    end loop;
+  end loop;
+  for k, v in select key, value::numeric from jsonb_each_text(line_off) loop
+    product := product + v;
+    amounts := amounts || jsonb_build_object(line_win->>k, (amounts->>(line_win->>k))::numeric + v);
+  end loop;
+  base := subtotal - product; lft := base;
+  select coalesce(sum((value->>'qty')::int), 0) into units from jsonb_array_elements(lines);
+  for d in select value from jsonb_array_elements(s) with ordinality x(value, o)
+      where public.nx_class(value) = 'pedido' and units >= public.nx_need(value) and subtotal >= coalesce(nullif(value->>'minSubtotal', '')::numeric, 0)
+      order by case when value->>'type' = 'porcentaje' then 0 else 1 end, o loop
+    v := case when d->>'type' = 'porcentaje' then round(base * (d->>'value')::numeric / 100) else coalesce(nullif(d->>'value', '')::numeric, 0) end;
+    v := greatest(0, least(v, lft)); lft := lft - v;
+    amounts := amounts || jsonb_build_object(d->>'_i', v);
+  end loop;
+  return jsonb_build_object('total', subtotal - lft, 'product', product, 'lineOff', line_off, 'lineWin', line_win, 'amounts', amounts);
+end $$;
+
+create or replace function public.nx_price(p_shop uuid, doc jsonb, lines jsonb, opts jsonb) returns jsonb
+language plpgsql stable set search_path = public as $$
+declare
+  subtotal numeric := 0; autos jsonb := '[]'; sset jsonb := '[]'; d jsonb; x jsonb; r jsonb; v jsonb; vs jsonb; i int := 0; solo numeric;
+  k text; err text; code_errors jsonb := '{}'; first_err text; codes text[] := '{}'; ship_code jsonb; ncodes int := 0; miss int;
+  clash jsonb; clash_code jsonb; rest jsonb;
+  tier_lines jsonb := '{}'; tier_disc numeric := 0; auto_disc numeric := 0; code_disc numeric := 0; auto jsonb; okcodes jsonb := '[]'; autos_out jsonb := '[]';
+  sh jsonb; zone jsonb; rr jsonb; ship numeric := 0; after numeric; total numeric; free_ship boolean := false; code_note text := '';
+  c jsonb; cod_ok boolean := true; cod_why text; dep text := coalesce(opts->>'department', '');
+  auto_ship jsonb; cod_fee numeric := 0;
+begin
+  select coalesce(sum((value->>'price')::numeric * (value->>'qty')::int), 0) into subtotal from jsonb_array_elements(lines);
+  -- 1) Automáticos: escalonados y promociones vivas, del que más ahorra al que menos.
+  for d in select value from jsonb_array_elements(coalesce(doc->'discounts', '[]')) with ordinality x(value, o)
+      where (value->>'type' = 'escalonado' or (coalesce((value->>'auto')::boolean, false) and value->>'type' in ('porcentaje', 'fijo', 'bxgy'))) and public.nx_live(value, now())
+      order by case when value->>'type' = 'escalonado' then 0 else 1 end, o loop
+    if d->>'type' <> 'escalonado' and coalesce(nullif(d->>'limit', '')::int, 0) > 0 and greatest(coalesce((d->>'uses')::int, 0),
+         coalesce((select cc.uses from public.codes cc where cc.shop_id = p_shop and cc.code = 'AUTO:' || (d->>'id')), 0)) >= (d->>'limit')::int then continue; end if;
+    i := i + 1; d := d || jsonb_build_object('_i', i, '_auto', true);
+    autos := autos || jsonb_build_array(d || jsonb_build_object('_solo', (public.nx_value(jsonb_build_array(d), lines, subtotal)->>'total')::numeric));
+  end loop;
+  for d in select value from jsonb_array_elements(autos) with ordinality x(value, o) order by (value->>'_solo')::numeric desc, o loop
+    if (d->>'_solo')::numeric > 0 and public.nx_combines_all(d, sset) then sset := sset || jsonb_build_array(d - '_solo'); end if;
+  end loop;
+  -- 2) Códigos, en el orden en que se escribieron.
+  select coalesce(array_agg(u order by o), '{}') into codes from (
+    select u, min(o) o from (select upper(btrim(t)) u, o from (
+      select value t, o from jsonb_array_elements_text(case when jsonb_typeof(opts->'codes') = 'array' then opts->'codes' else '[]' end) with ordinality a(value, o)
+      union all select t, 1000 + o from unnest(string_to_array(left(coalesce(opts->>'code', ''), 1000), ',')) with ordinality b(t, o)) z) y
+    where u <> '' group by u) w;
+  -- Tope de códigos revisados por intento (válidos o no) y de largo: no sirve para adivinar códigos en masa.
+  codes := (select coalesce(array_agg(left(q.cx, 40) order by q.co), '{}') from unnest(codes[1:10]) with ordinality q(cx, co));
+  foreach k in array codes loop
+    d := public.nx_find_code(p_shop, doc, k);
+    err := public.nx_code_error(doc, d, subtotal, opts->'contact');
+    if err is null and coalesce((d->>'once')::boolean, false) and p_shop is not null and opts->'contact' is not null
+       and exists (select 1 from public.records o where o.shop_id = p_shop and o.kind = 'orders' and coalesce(o.data->>'payment', '') <> 'cancelado'
+                   and (upper(d->>'code') = any(string_to_array(upper(coalesce(o.data->>'code', '')), ',')) or coalesce(o.data->'codes', '[]') ? upper(d->>'code'))
+                   and public.nx_same_person(o.data->'customer', opts->'contact')) then
+      err := 'Ya usaste este código';
+    end if;
+    if err is null and d->>'type' <> 'envio' then ncodes := ncodes + 1; if ncodes > 5 then err := 'Puedes usar máximo 5 códigos de descuento'; end if; end if;
+    if err is null and d->>'type' = 'envio' and ship_code is not null then err := 'Solo se puede usar un código de envío gratis'; end if;
+    if err is null and d->>'type' <> 'envio' then
+      if public.nx_class(d) = 'producto' then r := public.nx_prod_offs(d, lines);
+      else select jsonb_build_object('units', coalesce(sum((value->>'qty')::int), 0), 'need', public.nx_need(d), 'short', false) into r from jsonb_array_elements(lines); end if;
+      if (r->>'units')::int < (r->>'need')::int then
+        miss := (r->>'need')::int - (r->>'units')::int;
+        err := 'Te faltan ' || miss || ' producto' || case when miss = 1 then '' else 's' end || ' para usar este código';
+      elsif public.nx_class(d) = 'producto' and (r->>'short')::boolean then
+        err := 'Mínimo de compra ' || public.nx_money((d->>'minSubtotal')::numeric) || ' en los productos de la promoción';
+      end if;
+    end if;
+    if err is null then
+      i := i + 1; d := d || jsonb_build_object('_i', i, '_code', k);
+      select coalesce(jsonb_agg(value order by o), '[]') into clash from jsonb_array_elements(sset) with ordinality x(value, o) where not (public.nx_okwith(d, value) and public.nx_okwith(value, d));
+      if d->>'type' <> 'envio' then
+        if jsonb_array_length(clash) > 0 then
+          select value into clash_code from jsonb_array_elements(clash) where not coalesce((value->>'_auto')::boolean, false) limit 1;
+          select coalesce(jsonb_agg(value order by o), '[]') into rest from jsonb_array_elements(sset) with ordinality x(value, o) where not (clash @> jsonb_build_array(value));
+          if clash_code is null and (public.nx_value(rest || jsonb_build_array(d), lines, subtotal)->>'total')::numeric > (public.nx_value(sset, lines, subtotal)->>'total')::numeric then
+            sset := rest || jsonb_build_array(d);
+          elsif clash_code is not null then err := 'Este código no se combina con ' || (clash_code->>'code') || '.';
+          else err := 'Este código no se combina con «' || coalesce(nullif(clash->0->>'title', ''), clash->0->>'code') || '», que ya está aplicada.'; end if;
+          clash_code := null;
+        else sset := sset || jsonb_build_array(d); end if;
+      else
+        if jsonb_array_length(clash) > 0 then err := 'Ya tienes una mejor combinación: este código no se combina con «' || coalesce(nullif(clash->0->>'title', ''), clash->0->>'code') || '».';
+        else ship_code := d; end if;
+      end if;
+    end if;
+    if err is not null then code_errors := code_errors || jsonb_build_object(k, err); if first_err is null then first_err := err; end if; end if;
+  end loop;
+  -- El envío gratis se revisa al final contra todo lo puesto: si no se combina, gana el de producto o pedido.
+  if ship_code is not null and not public.nx_combines_all(ship_code, sset) then
+    select value into clash from jsonb_array_elements(sset) x where not (public.nx_okwith(ship_code, x.value) and public.nx_okwith(x.value, ship_code)) limit 1;
+    code_errors := code_errors || jsonb_build_object(ship_code->>'_code', 'Ya tienes una mejor combinación: este código no se combina con «' || coalesce(nullif(clash->>'title', ''), clash->>'code') || '».');
+    ship_code := null;
+    select e into first_err from unnest(codes) with ordinality u(k, o), lateral (select code_errors->>u.k e) z where e is not null order by o limit 1;
+  end if;
+  -- Valor final y reparto.
+  vs := public.nx_value(sset, lines, subtotal);
+  select coalesce(jsonb_object_agg(key, (vs->'lineOff'->>key)::numeric), '{}') into tier_lines from jsonb_each_text(vs->'lineWin') w
+    where exists (select 1 from jsonb_array_elements(sset) x where x.value->>'_i' = w.value and x.value->>'type' = 'escalonado');
+  for d in select value from jsonb_array_elements(sset) loop
+    if d->>'type' = 'escalonado' then tier_disc := tier_disc + (vs->'amounts'->>(d->>'_i'))::numeric;
+    elsif coalesce((d->>'_auto')::boolean, false) then auto_disc := auto_disc + (vs->'amounts'->>(d->>'_i'))::numeric;
+      autos_out := autos_out || jsonb_build_array(jsonb_build_object('id', d->>'id', 'title', coalesce(d->>'title', ''), 'amount', (vs->'amounts'->>(d->>'_i'))::numeric));
+    else code_disc := code_disc + (vs->'amounts'->>(d->>'_i'))::numeric; okcodes := okcodes || jsonb_build_array(d - '_i' - '_code' - '_auto');
+      if (vs->'amounts'->>(d->>'_i'))::numeric = 0 then code_note := 'Este código no aplica a productos que ya tienen un descuento mejor.'; end if;
+    end if;
+  end loop;
+  select value into auto from jsonb_array_elements(sset) with ordinality x(value, o)
+    where coalesce((value->>'_auto')::boolean, false) and value->>'type' <> 'escalonado' and (vs->'amounts'->>(value->>'_i'))::numeric > 0
+    order by (vs->'amounts'->>(value->>'_i'))::numeric desc, o limit 1;
+  if ship_code is not null then okcodes := okcodes || jsonb_build_array(ship_code - '_i' - '_code' - '_auto'); free_ship := true; end if;
+  after := subtotal - (vs->>'total')::numeric;
+  -- 3) Envío gratis automático que se combine con todo lo puesto.
+  if not free_ship and coalesce(opts->>'method', 'envio') <> 'recoger' then
+    select value into auto_ship from jsonb_array_elements(coalesce(doc->'discounts', '[]'))
+      where coalesce((value->>'auto')::boolean, false) and value->>'type' = 'envio' and public.nx_live(value, now())
+        and after >= coalesce(nullif(value->>'minSubtotal', '')::numeric, 0)
+        and not (coalesce(nullif(value->>'limit', '')::int, 0) > 0 and coalesce((value->>'uses')::int, 0) >= (value->>'limit')::int)
+        and (jsonb_typeof(value->'shipDepartments') is distinct from 'array' or jsonb_array_length(value->'shipDepartments') = 0 or value->'shipDepartments' ? dep)
+        and public.nx_combines_all(value, sset)
+      limit 1;
+    if auto_ship is not null then free_ship := true; end if;
+  end if;
+  -- 4) Envío por departamento.
+  sh := doc->'settings'->'shipping';
+  if sh is null or jsonb_typeof(sh) <> 'object' then
+    rr := doc->'settings'->'shippingRates'->0;
+    ship := case when rr is null then 0 when coalesce(nullif(rr->>'freeFrom', '')::numeric, 0) > 0 and after >= (rr->>'freeFrom')::numeric then 0 else coalesce((rr->>'price')::numeric, 0) end;
+  elsif opts->>'method' = 'recoger' and coalesce((sh->'pickup'->>'enabled')::boolean, false) then ship := 0;
+  else
+    select value into zone from jsonb_array_elements(coalesce(sh->'zones', '[]')) where coalesce(value->'departments', '[]') ? dep limit 1;
+    ship := case when zone is not null then coalesce((zone->>'price')::numeric, 0) else coalesce((sh->>'restPrice')::numeric, 0) end;
+    if coalesce(nullif(sh->>'freeFrom', '')::numeric, 0) > 0 and after >= (sh->>'freeFrom')::numeric and not coalesce((zone->>'noFree')::boolean, false) then ship := 0; end if;
+  end if;
+  if free_ship then ship := 0; end if;
+  total := greatest(0, after + ship);
+  -- 5) Contra entrega.
+  c := doc->'settings'->'cod';
+  if c is null or not coalesce((c->>'enabled')::boolean, false) then cod_ok := false; cod_why := 'La tienda no ofrece pago contra entrega.';
+  elsif dep <> '' and coalesce(c->'blockedDepartments', '[]') ? dep then cod_ok := false; cod_why := 'No hay pago contra entrega en ' || dep || '.';
+  elsif coalesce(nullif(c->>'maxTotal', '')::numeric, 0) > 0 and total > (c->>'maxTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega solo hasta ' || public.nx_money((c->>'maxTotal')::numeric) || '.';
+  elsif coalesce(nullif(c->>'minTotal', '')::numeric, 0) > 0 and total < (c->>'minTotal')::numeric then cod_ok := false; cod_why := 'Contra entrega desde ' || public.nx_money((c->>'minTotal')::numeric) || '.';
+  end if;
+  if cod_ok and opts->>'pay' = 'contraentrega' then cod_fee := greatest(0, coalesce(nullif(c->>'fee', '')::numeric, 0)); total := total + cod_fee; end if;
+  return jsonb_build_object('subtotal', subtotal, 'tierDiscount', tier_disc, 'tierLines', tier_lines, 'codeDiscount', code_disc,
+    'autoDiscount', auto_disc, 'auto', case when auto is null then null else jsonb_build_object('id', auto->>'id', 'title', coalesce(auto->>'title', '')) end,
+    'autos', autos_out, 'code', okcodes->0, 'codes', okcodes, 'codeErrors', code_errors,
+    'codeError', first_err, 'codeNote', code_note, 'shipping', ship, 'total', total, 'discount', tier_disc + auto_disc + code_disc,
+    'autoShip', case when auto_ship is null then null else jsonb_build_object('id', auto_ship->>'id', 'title', coalesce(auto_ship->>'title', '')) end,
+    'codFee', cod_fee,
+    'cod', jsonb_build_object('ok', cod_ok, 'why', cod_why, 'fee', case when cod_ok then greatest(0, coalesce(nullif(c->>'fee', '')::numeric, 0)) else 0 end));
+end $$;
+
+-- ---------- Cola de impresión ----------
+-- Horas que faltan por imprimir: pedidos de los últimos 60 días que siguen «sin preparar»
+-- (horas de la variante, o del producto; si no hay, gramos / velocidad). Solo sale el total.
+create or replace function public.nx_queue_hours(p_shop uuid) returns numeric
+language sql stable security definer set search_path = public as $$
+  with doc as (select data from public.shop_admin where shop_id = p_shop),
+  prods as (select value p from doc, jsonb_array_elements(coalesce(doc.data->'products', '[]'))),
+  gph as (select greatest(1, coalesce(nullif(doc.data->'settings'->'print3d'->>'gramsPerHour', '')::numeric, 12)) g from doc)
+  select coalesce(round(sum((it->>'qty')::int * coalesce(
+      nullif(v.value->'print'->>'hours', '')::numeric, nullif(pp.p->'print'->>'hours', '')::numeric,
+      coalesce(nullif(v.value->'print'->>'grams', '')::numeric, nullif(pp.p->'print'->>'grams', '')::numeric, 0) / (select g from gph))), 1), 0)
+  from public.records r
+  cross join lateral jsonb_array_elements(coalesce(r.data->'items', '[]')) it
+  join prods pp on pp.p->>'id' = it->>'productId'
+  left join lateral (select value from jsonb_array_elements(coalesce(pp.p->'variants', '[]')) where value->>'id' = it->>'variantId' limit 1) v on true
+  where r.shop_id = p_shop and r.kind = 'orders' and r.created_at > now() - interval '60 days'
+    and coalesce(r.data->>'fulfillment', 'sin preparar') = 'sin preparar' and coalesce(pp.p->>'physical', 'true') <> 'false'
+$$;
+
+-- ---------- Público: leer la tienda ----------
+create or replace function public.get_storefront(p_slug text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; pub jsonb; inv jsonb; q numeric;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then return null; end if;
+  select data into pub from public.shop_public where shop_id = s.id;
+  select coalesce(jsonb_object_agg(product_id || case when variant_id = '' then '' else '::' || variant_id end, stock), '{}') into inv from public.inventory where shop_id = s.id;
+  q := public.nx_queue_hours(s.id);
+  return jsonb_build_object('shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name), 'data', pub, 'stock', inv, 'queue', q);
+end $$;
+
+-- ---------- Público: precio en vivo (para que el checkout muestre lo mismo que se cobrará) ----------
+create or replace function public.quote_cart(p_slug text, p_items jsonb, p_opts jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; doc jsonb; lines jsonb; pr jsonb;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  select data into doc from public.shop_admin where shop_id = s.id;
+  lines := public.nx_lines(doc, p_items);
+  pr := public.nx_price(s.id, doc, lines, p_opts);
+  -- Al público solo van los nombres de los códigos aplicados, no su configuración.
+  return (pr - 'code' - 'codes' - 'tierLines') || jsonb_build_object('codes', (select coalesce(jsonb_agg(upper(value->>'code')), '[]') from jsonb_array_elements(coalesce(pr->'codes', '[]'))));
+end $$;
+
+-- Convierte [{productId, variantId, qty}] en líneas con el precio REAL del panel.
+create or replace function public.nx_lines(doc jsonb, p_items jsonb) returns jsonb
+language plpgsql stable as $$
+declare it jsonb; p jsonb; v jsonb; q int; out jsonb := '[]'; k text; n int := 0;
+begin
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'El carrito está vacío'; end if;
+  if jsonb_array_length(p_items) > 50 then raise exception 'Demasiados productos en un pedido'; end if;
+  for it in select value from jsonb_array_elements(p_items) loop
+    q := (it->>'qty')::int;
+    if q is null or q < 1 or q > 99 then raise exception 'Cantidad no válida'; end if;
+    select value into p from jsonb_array_elements(coalesce(doc->'products', '[]')) where value->>'id' = it->>'productId' limit 1;
+    if p is null or coalesce(p->>'status', 'activo') <> 'activo' then raise exception 'Un producto ya no está disponible'; end if;
+    v := null;
+    if coalesce(it->>'variantId', '') <> '' then
+      select value into v from jsonb_array_elements(coalesce(p->'variants', '[]')) where value->>'id' = it->>'variantId' limit 1;
+      if v is null then raise exception 'Esa opción del producto ya no existe'; end if;
+    elsif jsonb_array_length(coalesce(p->'variants', '[]')) > 0 then raise exception 'Elige una opción del producto';
+    end if;
+    k := (p->>'id') || case when v is null then '' else '::' || (v->>'id') end;
+    -- Si la misma línea viene dos veces, se suman.
+    if exists (select 1 from jsonb_array_elements(out) where value->>'key' = k) then
+      select jsonb_agg(case when value->>'key' = k then value || jsonb_build_object('qty', (value->>'qty')::int + q) else value end) into out from jsonb_array_elements(out);
+    else
+      out := out || jsonb_build_array(jsonb_build_object('key', k, 'productId', p->>'id', 'variantId', v->>'id', 'qty', q,
+        'price', coalesce((v->>'price')::numeric, (p->>'price')::numeric), 'collection', p->>'collection', 'collections', coalesce(p->'collections', '[]'),
+        'title', (p->>'title') || case when v is null then '' else ' · ' || (select string_agg(v->'options'->>(o.value->>'name'), ' / ' order by o.n) from jsonb_array_elements(coalesce(p->'options', '[]')) with ordinality o(value, n) where v->'options' ? (o.value->>'name')) end,
+        'image', coalesce(nullif(v->>'image', ''), p->>'image'), 'stock', coalesce((v->>'stock')::int, (p->>'stock')::int, 0)));
+    end if;
+  end loop;
+  return out;
+end $$;
+
+-- ---------- Público: crear un pedido ----------
+-- p_customer: { name, email, phone, department, city, address }   p_opts: { code, method, pay, notes, utm, channel }
+create or replace function public.place_order(p_slug text, p_items jsonb, p_customer jsonb, p_opts jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  s public.shops; doc jsonb; lines jsonb; pr jsonb; l jsonb; st int; num int; oid text; ord jsonb; contact jsonb;
+  pay text := coalesce(p_opts->>'pay', 'transferencia'); recent int; k text; used int; ad jsonb; cd jsonb;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  -- Datos del cliente.
+  if length(btrim(coalesce(p_customer->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;
+  if coalesce(p_customer->>'email', '') !~ '^\\S+@\\S+\\.\\S+$' and length(public.nx_phone(p_customer->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido'; end if;
+  if length(coalesce(p_customer->>'address', '')) > 200 or length(coalesce(p_customer->>'city', '')) > 80 or length(coalesce(p_opts->>'notes', '')) > 500 then raise exception 'Algún dato es demasiado largo'; end if;
+  if pay not in ('contraentrega', 'transferencia', 'whatsapp', 'wompi') then raise exception 'Método de pago no válido'; end if;
+  if pay = 'wompi' and not public.nx_wompi_ready(s.id) then raise exception 'El pago en línea no está disponible en este momento. Elige otro método.'; end if;
+  if not coalesce((p_opts->>'terms')::boolean, false) then raise exception 'Para comprar debes aceptar los términos y la política de datos'; end if;
+  contact := jsonb_build_object('phone', p_customer->>'phone', 'email', p_customer->>'email');
+  -- Anti-abuso: 3 pedidos por persona cada 10 min y 30 por tienda por minuto.
+  select count(*) into recent from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.created_at > now() - interval '10 minutes'
+    and public.nx_same_person(r.data->'customer', contact);
+  if recent >= 3 then raise exception 'Ya recibimos tus pedidos. Si necesitas otro, espera unos minutos.'; end if;
+  select count(*) into recent from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.created_at > now() - interval '1 minute';
+  if recent >= 30 then raise exception 'La tienda está recibiendo muchos pedidos. Intenta en un minuto.'; end if;
+
+  select data into doc from public.shop_admin where shop_id = s.id for share;
+  lines := public.nx_lines(doc, p_items);
+  pr := public.nx_price(s.id, doc, lines, jsonb_build_object('code', p_opts->>'code', 'codes', p_opts->'codes', 'department', p_customer->>'department', 'method', p_opts->>'method', 'contact', contact, 'pay', pay));
+  if pr->>'codeError' is not null then raise exception '%', pr->>'codeError'; end if;
+  if pay = 'contraentrega' and not (pr->'cod'->>'ok')::boolean then raise exception '%', pr->'cod'->>'why'; end if;
+
+  -- Stock: se bloquea la fila y se descuenta (dos clientes no pueden comprar la última unidad).
+  for l in select value from jsonb_array_elements(lines) loop
+    insert into public.inventory (shop_id, product_id, variant_id, stock)
+      values (s.id, l->>'productId', coalesce(l->>'variantId', ''), greatest(0, (l->>'stock')::int)) on conflict do nothing;
+    select i.stock into st from public.inventory i where i.shop_id = s.id and i.product_id = l->>'productId' and i.variant_id = coalesce(l->>'variantId', '') for update;
+    if st < (l->>'qty')::int then
+      raise exception 'Solo quedan % de «%»', st, l->>'title';
+    end if;
+    update public.inventory set stock = stock - (l->>'qty')::int where shop_id = s.id and product_id = l->>'productId' and variant_id = coalesce(l->>'variantId', '');
+  end loop;
+  -- Uso de cada código (con su límite).
+  for cd in select value from jsonb_array_elements(coalesce(pr->'codes', '[]')) loop
+    k := upper(cd->>'code');
+    insert into public.codes (shop_id, code, uses) values (s.id, k, coalesce((cd->>'uses')::int, 0) + 1)
+      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((cd->>'uses')::int, 0)) + 1
+      returning uses into used;
+    if coalesce(nullif(cd->>'limit', '')::int, 0) > 0 and used > (cd->>'limit')::int then raise exception 'Este código ya se usó'; end if;
+  end loop;
+  -- Uso de cada promoción automática (con el mismo control de límite).
+  for cd in select value from jsonb_array_elements(coalesce(pr->'autos', '[]')) where coalesce(value->>'id', '') <> '' loop
+    select value into ad from jsonb_array_elements(coalesce(doc->'discounts', '[]')) where value->>'id' = cd->>'id' limit 1;
+    insert into public.codes (shop_id, code, uses) values (s.id, 'AUTO:' || (cd->>'id'), coalesce((ad->>'uses')::int, 0) + 1)
+      on conflict (shop_id, code) do update set uses = greatest(public.codes.uses, coalesce((ad->>'uses')::int, 0)) + 1
+      returning uses into used;
+    if coalesce(nullif(ad->>'limit', '')::int, 0) > 0 and used > (ad->>'limit')::int then raise exception 'Esta promoción ya se agotó. Vuelve a cargar el carrito.'; end if;
+  end loop;
+
+  update public.shops set order_seq = greatest(order_seq,
+    coalesce((select max((r.data->>'number')::int) from public.records r where r.shop_id = s.id and r.kind = 'orders'), 0)) + 1
+    where id = s.id returning order_seq into num;
+  oid := 'o_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);
+  ord := jsonb_build_object(
+    'id', oid, 'number', num, 'pending', true, 'customerId', null, 'token', substr(replace(gen_random_uuid()::text, '-', ''), 1, 24),
+    'customer', jsonb_build_object('name', btrim(p_customer->>'name'), 'email', lower(btrim(coalesce(p_customer->>'email', ''))), 'phone', coalesce(p_customer->>'phone', ''), 'city', coalesce(p_customer->>'city', '')),
+    'items', (select jsonb_agg(jsonb_build_object('productId', value->>'productId', 'variantId', value->>'variantId', 'title', value->>'title', 'price', (value->>'price')::numeric,
+              'qty', (value->>'qty')::int, 'image', value->>'image', 'tierOff', coalesce((pr->'tierLines'->>(value->>'key'))::numeric, 0))) from jsonb_array_elements(lines)),
+    'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount', 'tierDiscount', pr->'tierDiscount', 'autoDiscount', pr->'autoDiscount', 'autoId', pr->'auto'->>'id', 'autoTitle', coalesce(pr->'auto'->>'title', ''), 'codeDiscount', pr->'codeDiscount', 'total', pr->'total',
+    'codFee', coalesce(pr->'codFee', '0'::jsonb), 'autoShipId', pr->'autoShip'->>'id', 'autoShipTitle', coalesce(pr->'autoShip'->>'title', ''),
+    'payment', 'pendiente', 'fulfillment', 'sin preparar', 'channel', case when pay = 'whatsapp' then 'WhatsApp' else 'Tienda online' end,
+    'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'department', p_customer->>'department', 'city', p_customer->>'city', 'address', p_customer->>'address', 'method', coalesce(p_opts->>'method', 'envio'),
+    'paymentMethod', pay, 'codStatus', case when pay = 'contraentrega' then 'por-confirmar' else null end,
+    'code', coalesce((select string_agg(upper(value->>'code'), ',') from jsonb_array_elements(coalesce(pr->'codes', '[]'))), ''), 'codes', (select coalesce(jsonb_agg(upper(value->>'code')), '[]') from jsonb_array_elements(coalesce(pr->'codes', '[]'))), 'autos', coalesce(pr->'autos', '[]'), 'notes', coalesce(p_opts->>'notes', ''), 'utm', p_opts->'utm',
+    'consent', jsonb_build_object('terms', true, 'termsVersion', left(coalesce(p_opts->>'termsVersion', ''), 20), 'marketingWa', coalesce((p_customer->>'whatsappOk')::boolean, false), 'marketingEmail', coalesce((p_customer->>'marketing')::boolean, false),
+      'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'orders', oid, ord);
+  return jsonb_build_object('id', oid, 'number', num, 'token', ord->>'token', 'total', pr->'total', 'subtotal', pr->'subtotal', 'shipping', pr->'shipping', 'discount', pr->'discount');
+end $$;
+
+-- ---------- Público: juegos con premio (el servidor elige el premio, 22/12/2026) ----------
+create table if not exists public.game_plays (
+  id text primary key,
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  game text not null,
+  prize text not null,
+  phone text not null default '',
+  email text not null default '',
+  code text,
+  created_at timestamptz not null default now(),
+  claimed_at timestamptz
+);
+alter table public.game_plays add column if not exists ip text not null default '';
+create index if not exists game_plays_phone_idx on public.game_plays (shop_id, game, phone) where phone <> '';
+create index if not exists game_plays_email_idx on public.game_plays (shop_id, game, email) where email <> '';
+create index if not exists game_plays_time_idx on public.game_plays (shop_id, created_at);
+alter table public.game_plays enable row level security;
+revoke all on public.game_plays from anon, authenticated;
+grant select on public.game_plays to authenticated;
+drop policy if exists game_plays_owner on public.game_plays;
+create policy game_plays_owner on public.game_plays for select to authenticated using (public.nx_is_owner(shop_id));
+
+-- Premio al azar según el peso de cada uno.
+create or replace function public.nx_pick_prize(g jsonb) returns jsonb
+language plpgsql volatile set search_path = public as $$
+declare total numeric; r numeric; p jsonb;
+begin
+  select coalesce(sum(greatest(0, coalesce((value->>'weight')::numeric, 0))), 0) into total from jsonb_array_elements(coalesce(g->'prizes', '[]'));
+  if total <= 0 then return (select value from jsonb_array_elements(coalesce(g->'prizes', '[]')) limit 1); end if;
+  r := random() * total;
+  for p in select value from jsonb_array_elements(g->'prizes') loop
+    r := r - greatest(0, coalesce((p->>'weight')::numeric, 0));
+    if r < 0 then return p; end if;
+  end loop;
+  return (select value from jsonb_array_elements(g->'prizes') offset jsonb_array_length(g->'prizes') - 1 limit 1);
+end $$;
+
+-- Juego activo de la tienda.
+create or replace function public.nx_active_game(p_shop uuid, p_game text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select value from public.shop_admin a, jsonb_array_elements(coalesce(a.data->'games', '[]'))
+  where a.shop_id = p_shop and value->>'id' = p_game and coalesce((value->>'active')::boolean, false) limit 1 $$;
+
+-- Ya jugó (por celular o por correo): devuelve su premio y su código.
+create or replace function public.nx_prev_play(p_shop uuid, p_game text, ph text, em text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare gp public.game_plays; prev jsonb;
+begin
+  select * into gp from public.game_plays where shop_id = p_shop and game = p_game and claimed_at is not null
+    and ((ph <> '' and phone = ph) or (em <> '' and email = em)) order by claimed_at limit 1;
+  if gp.id is not null then return jsonb_build_object('prize', gp.prize, 'code', gp.code, 'again', true); end if;
+  -- Ganadores de antes del 22/12 (solo tenían código).
+  select c.data into prev from public.codes c where c.shop_id = p_shop and c.data->>'origin' = 'juego:' || p_game
+    and c.data->>'contactKey' in (nullif(ph, ''), nullif(em, '')) limit 1;
+  if prev is not null then return jsonb_build_object('prize', null, 'code', prev->>'code', 'again', true); end if;
+  return null;
+end $$;
+
+-- Cobra una jugada: emite el código (personal, 1 uso, con vencimiento) y manda el lead a la bandeja.
+create or replace function public.nx_settle_play(p_shop uuid, g jsonb, p_play text, ph text, em text, p_contact jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare gp public.game_plays; pz jsonb; key text := coalesce(nullif(ph, ''), em); v_code text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; n int;
+begin
+  select count(*) into n from public.records where shop_id = p_shop and kind = 'inbox' and created_at > now() - interval '1 hour' and data->>'type' = 'juego';
+  if n >= 300 then raise exception 'Intenta más tarde'; end if;
+  select * into gp from public.game_plays where id = p_play;
+  select value into pz from jsonb_array_elements(g->'prizes') where value->>'id' = gp.prize limit 1;
+  if pz is null then raise exception 'Premio no válido'; end if;
+  if pz->>'kind' in ('porcentaje', 'fijo', 'envio') then
+    loop
+      v_code := 'GANA-' || (select string_agg(substr(letters, 1 + floor(random() * length(letters))::int, 1), '') from generate_series(1, 5));
+      exit when not exists (select 1 from public.codes c where c.shop_id = p_shop and c.code = v_code);
+    end loop;
+    insert into public.codes (shop_id, code, data) values (p_shop, v_code, jsonb_build_object('id', 'd_' || lower(v_code), 'code', v_code, 'type', pz->>'kind', 'value', coalesce((pz->>'value')::numeric, 0),
+      'minSubtotal', coalesce((g->>'minSubtotal')::numeric, 0), 'uses', 0, 'limit', 1, 'active', true, 'personal', true, 'contactKey', key,
+      'endsAt', to_char((now() + make_interval(days => coalesce((g->>'codeDays')::int, 7))) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      'origin', 'juego:' || (g->>'id'), 'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
+  end if;
+  update public.game_plays set phone = ph, email = em, code = v_code, claimed_at = now() where id = p_play;
+  insert into public.records (shop_id, kind, id, data) values (p_shop, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+    jsonb_build_object('type', 'juego', 'game', g->>'id', 'prize', pz->>'id', 'code', v_code, 'contact', jsonb_build_object('name', left(coalesce(p_contact->>'name', ''), 80),
+      'email', em, 'phone', ph, 'birthday', left(coalesce(p_contact->>'birthday', ''), 10), 'marketing', coalesce((p_contact->>'marketing')::boolean, false)),
+      'answer', left(coalesce(p_contact->>'answer', ''), 80), 'tag', left(coalesce(p_contact->>'tag', ''), 40), 'at', now()));
+  return jsonb_build_object('prize', pz->>'id', 'code', v_code);
+end $$;
+
+-- ---------- Público: jugar ----------
+-- Con contacto (datos antes de girar): premio + código. Sin contacto: tiquete + premio, se cobra con claim_prize.
+create or replace function public.play_game(p_slug text, p_game text, p_contact jsonb default null) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; g jsonb; pz jsonb; prev jsonb; ph text; em text; pid text; n int; v_ip text; open_gp public.game_plays;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  g := public.nx_active_game(s.id, p_game);
+  if g is null then raise exception 'Este juego ya terminó'; end if;
+  -- Sin datos no hay jugada en ningún juego: un tiquete anónimo se podría pedir una y otra vez (cambiando de
+  -- conexión o falseando x-forwarded-for) hasta sacar el premio mayor. La tienda pide los datos antes de jugar.
+  if p_contact is null or jsonb_typeof(p_contact) <> 'object' then raise exception 'Escribe tus datos para jugar.'; end if;
+  if p_contact is not null then
+    ph := coalesce(nullif(public.nx_phone(p_contact->>'phone'), ''), '');
+    if length(ph) < 10 then ph := ''; end if;
+    em := case when coalesce(p_contact->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then lower(btrim(p_contact->>'email')) else '' end;
+    if ph = '' and em = '' then raise exception 'Escribe un WhatsApp (10 dígitos) o un correo válido.'; end if;
+    if g->>'type' = 'ruleta' and g->>'ask' in ('antes', 'before') and (ph = '' or em = '') then raise exception 'Escribe tu celular (10 dígitos) y tu correo.'; end if;
+    perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'p' || ph)); perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'e' || em));
+    prev := public.nx_prev_play(s.id, p_game, ph, em);
+    if prev is not null then return prev; end if;
+  end if;
+  select count(*) into n from public.game_plays where shop_id = s.id and created_at > now() - interval '1 hour';
+  if n >= 2000 then raise exception 'Intenta más tarde'; end if;
+  -- Sin datos: un tiquete abierto por conexión y juego (pedir otro devuelve el mismo; así no se puede pedir hasta sacar el premio mayor).
+  if p_contact is null then
+    v_ip := left(btrim(split_part(coalesce(nullif(current_setting('request.headers', true), '')::json->>'x-forwarded-for', ''), ',', 1)), 64);
+    if v_ip <> '' then
+      select * into open_gp from public.game_plays where shop_id = s.id and game = p_game and ip = v_ip and claimed_at is null and created_at > now() - interval '1 day' order by created_at desc limit 1;
+      if open_gp.id is not null then return jsonb_build_object('ticket', open_gp.id, 'prize', open_gp.prize); end if;
+    end if;
+  end if;
+  pz := public.nx_pick_prize(g);
+  if pz is null then raise exception 'Este juego no tiene premios'; end if;
+  pid := 'gp_' || replace(gen_random_uuid()::text, '-', '');
+  insert into public.game_plays (id, shop_id, game, prize, ip) values (pid, s.id, p_game, pz->>'id', coalesce(v_ip, ''));
+  if p_contact is null then return jsonb_build_object('ticket', pid, 'prize', pz->>'id'); end if;
+  return public.nx_settle_play(s.id, g, pid, ph, em, p_contact);
+end $$;
+
+-- ---------- Público: cobrar el premio de un tiquete ----------
+drop function if exists public.claim_prize(text, text, text, jsonb);
+create or replace function public.claim_prize(p_slug text, p_game text, p_ticket text, p_contact jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; g jsonb; prev jsonb; ph text; em text; pid text; gp public.game_plays;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  g := public.nx_active_game(s.id, p_game);
+  if g is null then raise exception 'Este juego ya terminó'; end if;
+  ph := coalesce(nullif(public.nx_phone(p_contact->>'phone'), ''), '');
+  if length(ph) < 10 then ph := ''; end if;
+  em := case when coalesce(p_contact->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then lower(btrim(p_contact->>'email')) else '' end;
+  if ph = '' and em = '' then raise exception 'Escribe un WhatsApp (10 dígitos) o un correo válido.'; end if;
+  -- Primero el tiquete: sin uno vigente no se consulta nada.
+  select * into gp from public.game_plays where id = p_ticket and shop_id = s.id and game = p_game and created_at > now() - interval '1 day' for update;
+  if gp.id is null then raise exception 'Este premio ya no es válido. Vuelve a jugar.'; end if;
+  -- Ya jugó: recibe lo mismo de la primera vez.
+  perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'p' || ph)); perform pg_advisory_xact_lock(hashtext(s.id::text || p_game || 'e' || em));
+  prev := public.nx_prev_play(s.id, p_game, ph, em);
+  if prev is not null then return prev; end if;
+  if gp.claimed_at is not null then raise exception 'Este premio ya no es válido. Vuelve a jugar.'; end if;
+  pid := gp.id;
+  return public.nx_settle_play(s.id, g, pid, ph, em, p_contact);
+end $$;
+
+revoke execute on function public.nx_pick_prize(jsonb), public.nx_active_game(uuid, text), public.nx_prev_play(uuid, text, text, text),
+  public.nx_settle_play(uuid, jsonb, text, text, text, jsonb), public.play_game(text, text, jsonb), public.claim_prize(text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.play_game(text, text, jsonb), public.claim_prize(text, text, text, jsonb) to anon, authenticated;
+
+-- ---------- Público: reseñas, contactos y carritos (van a la bandeja del panel) ----------
+create or replace function public.submit_inbox(p_slug text, p_type text, p_data jsonb) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; n int;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  if p_type not in ('resena', 'checkout', 'contacto', 'evento') then raise exception 'Tipo no válido'; end if;
+  if length(p_data::text) > 4000 then raise exception 'Mensaje demasiado largo'; end if;
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and created_at > now() - interval '1 hour' and data->>'type' = p_type;
+  if n >= (case p_type when 'evento' then 2000 else 200 end) then return false; end if;
+  if p_type = 'resena' and (coalesce((p_data->>'stars')::int, 0) not between 1 and 5 or length(btrim(coalesce(p_data->>'text', ''))) < 3) then raise exception 'Reseña incompleta'; end if;
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+    p_data || jsonb_build_object('type', p_type, 'at', now()));
+  return true;
+end $$;
+
+-- ---------- Dueño: crear la tienda con sus datos iniciales ----------
+create or replace function public.create_shop(p_slug text, p_name text, p_admin jsonb, p_public jsonb, p_inventory jsonb) returns uuid
+language plpgsql volatile security invoker set search_path = public as $$
+declare sid uuid; it jsonb;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  insert into public.shops (slug, name, owner_id) values (lower(p_slug), p_name, auth.uid()) returning id into sid;
+  insert into public.shop_admin (shop_id, data) values (sid, p_admin);
+  insert into public.shop_public (shop_id, data) values (sid, p_public);
+  for it in select value from jsonb_array_elements(coalesce(p_inventory, '[]')) loop
+    insert into public.inventory (shop_id, product_id, variant_id, stock) values (sid, it->>'productId', coalesce(it->>'variantId', ''), greatest(0, (it->>'stock')::int))
+      on conflict (shop_id, product_id, variant_id) do update set stock = excluded.stock;
+  end loop;
+  return sid;
+end $$;
+
+-- ---------- Dueño: ajustar stock por diferencia (no pisa las ventas que entran mientras edita) ----------
+create or replace function public.adjust_stock(p_shop uuid, p_items jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path = public as $$
+declare it jsonb;
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  for it in select value from jsonb_array_elements(p_items) loop
+    insert into public.inventory as i (shop_id, product_id, variant_id, stock)
+      values (p_shop, it->>'productId', coalesce(it->>'variantId', ''), greatest(0, coalesce((it->>'set')::int, (it->>'delta')::int)))
+      on conflict (shop_id, product_id, variant_id) do update set stock = greatest(0, i.stock + (it->>'delta')::int);
+  end loop;
+  return (select coalesce(jsonb_object_agg(product_id || case when variant_id = '' then '' else '::' || variant_id end, stock), '{}') from public.inventory where shop_id = p_shop);
+end $$;
+
+-- ---------- Público: estado del pedido (enlace privado con token) ----------
+-- Devuelve solo lo que el cliente puede ver: sin costos, notas internas, etiquetas ni riesgo.
+create or replace function public.nx_public_order(o jsonb, cust jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  select jsonb_build_object(
+    'number', o->'number', 'token', o->'token', 'createdAt', o->'createdAt', 'shippedAt', o->'shippedAt', 'deliveredAt', o->'deliveredAt',
+    'cancelledAt', o->'cancelledAt', 'cancelReason', o->'cancelReason',
+    'items', coalesce((select jsonb_agg(jsonb_build_object('title', i->'title', 'qty', i->'qty', 'price', i->'price', 'image', i->'image', 'tierOff', coalesce(i->'tierOff', '0'::jsonb),
+              'productId', i->'productId', 'variantId', i->'variantId')) from jsonb_array_elements(coalesce(o->'items', '[]'::jsonb)) i), '[]'::jsonb),
+    'subtotal', o->'subtotal', 'shipping', o->'shipping', 'discount', o->'discount', 'total', o->'total', 'refunded', coalesce(o->'refunded', '0'::jsonb), 'code', o->'code',
+    'payment', o->'payment', 'fulfillment', o->'fulfillment', 'paymentMethod', o->'paymentMethod', 'codStatus', o->'codStatus',
+    'carrier', o->'carrier', 'tracking', o->'tracking', 'city', o->'city', 'department', o->'department', 'address', o->'address',
+    'name', coalesce(cust->>'name', o->'customer'->>'name', ''))
+$$;
+
+create or replace function public.order_status(p_slug text, p_number int, p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; o jsonb; cust jsonb;
+begin
+  if length(coalesce(p_token, '')) < 16 then return null; end if;
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then return null; end if;
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;
+  if o is null then return null; end if;
+  select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;
+  return public.nx_public_order(public.nx_wompi_overlay(s.id, o), cust) || coalesce(public.nx_wompi_last(s.id, o->>'id'), '{}'::jsonb);
+end $$;
+
+-- "Buscar mi pedido": número + correo o celular con el que compró. Devuelve el enlace (número + token).
+create or replace function public.order_lookup(p_slug text, p_number int, p_contact text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; o jsonb; cust jsonb; v text := lower(btrim(coalesce(p_contact, ''))); d text;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null or v = '' then return null; end if;
+  d := right(regexp_replace(v, '\\D', '', 'g'), 10);
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number limit 1;
+  if o is null or o->>'token' is null then return null; end if;
+  select c into cust from public.shop_admin a, jsonb_array_elements(a.data->'customers') c where a.shop_id = s.id and c->>'id' = o->>'customerId' limit 1;
+  if (position('@' in v) > 0 and v in (lower(coalesce(o->'customer'->>'email', '')), lower(coalesce(cust->>'email', ''))))
+     or (length(d) >= 7 and d in (right(regexp_replace(coalesce(o->'customer'->>'phone', ''), '\\D', '', 'g'), 10), right(regexp_replace(coalesce(cust->>'phone', ''), '\\D', '', 'g'), 10))) then
+    return jsonb_build_object('number', o->'number', 'token', o->'token');
+  end if;
+  return null;
+end $$;
+
+-- Quién puede llamar qué.
+revoke execute on function public.nx_queue_hours(uuid) from public, anon, authenticated;
+revoke execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),
+  public.claim_prize(text, text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text), public.nx_public_order(jsonb, jsonb), public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb),
+  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) from public, anon;
+grant execute on function public.get_storefront(text), public.quote_cart(text, jsonb, jsonb), public.place_order(text, jsonb, jsonb, jsonb),
+  public.claim_prize(text, text, text, jsonb), public.play_game(text, text, jsonb), public.submit_inbox(text, text, jsonb), public.order_status(text, int, text), public.order_lookup(text, int, text) to anon, authenticated;
+grant execute on function public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb) to authenticated;
+revoke execute on function public.nx_class(jsonb), public.nx_combines(jsonb, jsonb) from public, anon;
+revoke execute on function public.nx_combos(jsonb), public.nx_okwith(jsonb, jsonb), public.nx_combines_all(jsonb, jsonb), public.nx_need(jsonb), public.nx_prod_offs(jsonb, jsonb), public.nx_value(jsonb, jsonb, numeric) from public, anon;
+
+-- "Mi cuenta" del comprador: con sesión (Supabase Auth) y correo confirmado, sus pedidos en esta tienda.
+-- Solo los pedidos cuyo correo es el de la cuenta; devuelve lo mismo que el enlace privado (sin costos ni notas).
+create or replace function public.my_orders(p_slug text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; em text; nm text; last jsonb;
+begin
+  select lower(btrim(u.email)), coalesce(u.raw_user_meta_data->>'name', '') into em, nm
+    from auth.users u where u.id = auth.uid() and u.email_confirmed_at is not null;
+  if coalesce(em, '') = '' then return null; end if;
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then return null; end if;
+  -- El perfil sale del último pedido hecho con ese mismo correo (no del CRM, que puede unir contactos por celular).
+  select r.data into last from public.records r
+    where r.shop_id = s.id and r.kind = 'orders' and lower(btrim(coalesce(r.data->'customer'->>'email', ''))) = em
+    order by (r.data->>'number')::int desc limit 1;
+  return jsonb_build_object(
+    'email', em,
+    'name', coalesce(nullif(last->'customer'->>'name', ''), nm),
+    'profile', case when last is null then null else jsonb_build_object('name', last->'customer'->'name', 'phone', last->'customer'->'phone', 'department', last->'department', 'city', last->'city', 'address', last->'address') end,
+    'orders', coalesce((select jsonb_agg(public.nx_public_order(public.nx_wompi_overlay(s.id, q.data), null) order by q.n desc) from (
+        select r.data, (r.data->>'number')::int n from public.records r
+        where r.shop_id = s.id and r.kind = 'orders' and r.data->>'token' is not null
+          and lower(btrim(coalesce(r.data->'customer'->>'email', ''))) = em
+        order by (r.data->>'number')::int desc limit 100) q), '[]'::jsonb));
+end $$;
+revoke execute on function public.my_orders(text) from public, anon;
+grant execute on function public.my_orders(text) to authenticated;
+grant execute on function public.nx_class(jsonb), public.nx_combines(jsonb, jsonb) to authenticated;
+grant execute on function public.nx_live(jsonb, timestamptz), public.nx_money(numeric), public.nx_phone(text), public.nx_same_person(jsonb, jsonb),
+  public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) to authenticated;
+
+-- ---------- PQR: peticiones, quejas y reclamos (Ley 1480 art. 50, mod. Ley 2439 de 2024) ----------
+-- El cliente radica desde la tienda y recibe un número de radicado con fecha y hora (constancia).
+-- Va a la bandeja del panel (tipo 'pqr'); el dueño tiene 15 días hábiles para responder.
+create or replace function public.submit_pqr(p_slug text, p_data jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; n int; rad text; v_kind text := coalesce(p_data->>'kind', ''); v_key text; letters text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  if coalesce(p_data->>'website', '') <> '' then return jsonb_build_object('radicado', 'PQR-0', 'at', now()); end if; -- trampa para robots
+  if v_kind not in ('peticion', 'queja', 'reclamo', 'garantia', 'retracto', 'reversion', 'datos', 'felicitacion') then raise exception 'Elige el tipo de solicitud'; end if;
+  if length(btrim(coalesce(p_data->>'name', ''))) not between 2 and 80 then raise exception 'Escribe tu nombre'; end if;
+  if coalesce(p_data->>'email', '') !~ '^\\S+@\\S+\\.\\S+$' and length(public.nx_phone(p_data->>'phone')) < 10 then raise exception 'Escribe un correo o un celular válido para responderte'; end if;
+  if length(btrim(coalesce(p_data->>'message', ''))) < 10 then raise exception 'Cuéntanos con más detalle qué pasó (mínimo 10 caracteres)'; end if;
+  if length(p_data::text) > 6000 then raise exception 'El mensaje es demasiado largo'; end if;
+  if not coalesce((p_data->>'consent')::boolean, false) then raise exception 'Debes autorizar el tratamiento de tus datos para poder responderte'; end if;
+  v_key := coalesce(nullif(lower(btrim(p_data->>'email')), ''), public.nx_phone(p_data->>'phone'));
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '10 minutes'
+    and coalesce(nullif(lower(data->>'email'), ''), public.nx_phone(data->>'phone')) = v_key;
+  if n >= 3 then raise exception 'Ya recibimos tus solicitudes. Espera unos minutos.'; end if;
+  select count(*) into n from public.records where shop_id = s.id and kind = 'inbox' and data->>'type' = 'pqr' and created_at > now() - interval '1 hour';
+  if n >= 60 then raise exception 'Intenta de nuevo en unos minutos'; end if;
+  rad := 'PQR-' || to_char(now() at time zone 'America/Bogota', 'YYMMDD') || '-' || (select string_agg(substr(letters, 1 + floor(random() * length(letters))::int, 1), '') from generate_series(1, 4));
+  insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'in_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+    jsonb_build_object('type', 'pqr', 'radicado', rad, 'kind', v_kind, 'name', left(btrim(p_data->>'name'), 80), 'email', left(lower(btrim(coalesce(p_data->>'email', ''))), 120),
+      'phone', left(coalesce(p_data->>'phone', ''), 20), 'orderNumber', left(coalesce(p_data->>'orderNumber', ''), 12), 'message', left(btrim(p_data->>'message'), 2000),
+      'wants', left(coalesce(p_data->>'wants', ''), 40), 'consent', true, 'at', now()));
+  return jsonb_build_object('radicado', rad, 'at', now());
+end $$;
+
+-- ---------- Claves privadas de la tienda (solo escritura) ----------
+-- La clave de Brevo (correos) no va en el documento del panel: se guarda aquí y nadie la puede leer
+-- desde el navegador, ni siquiera el dueño (solo cambiarla o borrarla). La usan los disparadores.
+create table if not exists public.shop_secrets (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  name text not null check (name in ('brevo_key', 'wompi_integrity', 'wompi_events')),
+  value text not null,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, name)
+);
+alter table public.shop_secrets enable row level security;
+revoke all on public.shop_secrets from anon, authenticated;
+
+create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_value text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events') then raise exception 'Clave no válida'; end if;
+  if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;
+  if length(p_value) > 300 then raise exception 'Clave demasiado larga'; end if;
+  if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;
+  if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;
+  insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))
+    on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();
+  return true;
+end $$;
+create or replace function public.shop_secret_status(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  return (select coalesce(jsonb_object_agg(name, jsonb_build_object('set', true, 'updatedAt', updated_at, 'hint', '…' || right(value, 4))), '{}') from public.shop_secrets where shop_id = p_shop);
+end $$;
+
+-- ---------- Correos al cliente (Brevo) ----------
+create or replace function public.nx_esc(t text) returns text language sql immutable as $$
+  select replace(replace(replace(replace(coalesce(t, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;') $$;
+
+-- Arma el correo con la marca de la tienda y lo encola en pg_net. Nunca bloquea el pedido.
+create or replace function public.nx_mail_req(p_shop uuid, p_to text, p_name text, p_subject text, p_body text) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare k text; m jsonb; st jsonb; html text; foot text; rid bigint;
+begin
+  if coalesce(p_to, '') !~ '^\\S+@\\S+\\.\\S+$' then return null; end if;
+  select value into k from public.shop_secrets where shop_id = p_shop and name = 'brevo_key';
+  select a.data->'settings' into st from public.shop_admin a where a.shop_id = p_shop;
+  m := st->'mail';
+  if k is null or m is null or not coalesce((m->>'enabled')::boolean, false) or coalesce(m->>'fromEmail', '') !~ '^\\S+@\\S+\\.\\S+$' then return null; end if;
+  foot := public.nx_esc(coalesce(st->'legal'->>'name', st->>'storeName')) || case when coalesce(st->'legal'->>'doc', '') <> '' then ' · ' || public.nx_esc(coalesce(st->'legal'->>'docType', 'CC')) || ' ' || public.nx_esc(st->'legal'->>'doc') else '' end
+    || ' · ' || public.nx_esc(coalesce(st->'legal'->>'city', 'Medellín')) || ', Colombia';
+  html := '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1c1c1e">'
+    || '<h2 style="margin:0 0 4px">' || public.nx_esc(st->>'storeName') || '</h2><hr style="border:0;border-top:1px solid #eee">'
+    || p_body
+    || '<hr style="border:0;border-top:1px solid #eee;margin-top:24px"><p style="font-size:12px;color:#888">' || foot
+    || '<br>¿Algo no salió bien? Responde este correo o radica una PQR en la tienda. Superintendencia de Industria y Comercio: <a href="https://www.sic.gov.co">www.sic.gov.co</a></p></div>';
+  select net.http_post(url := 'https://api.brevo.com/v3/smtp/email',
+    body := jsonb_build_object('sender', jsonb_build_object('email', m->>'fromEmail', 'name', coalesce(nullif(m->>'fromName', ''), st->>'storeName')),
+      'to', jsonb_build_array(jsonb_build_object('email', lower(btrim(p_to)), 'name', left(coalesce(p_name, ''), 80))),
+      'replyTo', jsonb_build_object('email', coalesce(nullif(m->>'replyTo', ''), m->>'fromEmail')),
+      'subject', left(p_subject, 150), 'htmlContent', html),
+    headers := jsonb_build_object('api-key', k, 'Content-Type', 'application/json', 'accept', 'application/json')) into rid;
+  return rid;
+exception when others then return null;
+end $$;
+create or replace function public.nx_mail(p_shop uuid, p_to text, p_name text, p_subject text, p_body text) returns boolean
+language sql volatile security definer set search_path = public as $$ select public.nx_mail_req(p_shop, p_to, p_name, p_subject, p_body) is not null $$;
+
+create or replace function public.nx_items_html(items jsonb) returns text language sql immutable as $$
+  select '<table style="width:100%;border-collapse:collapse;font-size:14px">' || coalesce(string_agg('<tr><td style="padding:6px 0">' || (i->>'qty') || ' × ' || public.nx_esc(i->>'title') || '</td><td style="text-align:right">'
+    || public.nx_money((i->>'price')::numeric * (i->>'qty')::int) || '</td></tr>', ''), '') || '</table>'
+  from jsonb_array_elements(coalesce(items, '[]')) i $$;
+
+create or replace function public.nx_mail_events() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare d jsonb := new.data; o jsonb := case when tg_op = 'UPDATE' then old.data else null end; url text; st jsonb; email text; nm text;
+begin
+  select a.data->'settings' into st from public.shop_admin a where a.shop_id = new.shop_id;
+  url := coalesce(nullif(st->>'storeUrl', ''), '');
+  if new.kind = 'orders' then
+    email := coalesce(nullif(d->'customer'->>'email', ''), d->>'email');
+    nm := split_part(btrim(coalesce(d->'customer'->>'name', d->>'name', '')), ' ', 1);
+    if tg_op = 'INSERT' and coalesce((d->>'pending')::boolean, false) then
+      perform public.nx_mail(new.shop_id, email, nm, 'Recibimos tu pedido #' || (d->>'number'),
+        '<p>Hola ' || public.nx_esc(nm) || ', recibimos tu pedido <b>#' || (d->>'number') || '</b>. Esta es tu constancia.</p>' || public.nx_items_html(d->'items')
+        || '<p>Envío: ' || case when coalesce((d->>'shipping')::numeric, 0) = 0 then 'gratis' else public.nx_money((d->>'shipping')::numeric) end || '<br><b>Total: ' || public.nx_money((d->>'total')::numeric) || '</b><br>Pago: '
+        || case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (te escribimos para confirmar)' when 'wompi' then 'en línea con Wompi (tarjeta, PSE o Nequi). Si no alcanzaste a pagar, hazlo desde «Ver mi pedido».' when 'transferencia' then 'transferencia' || case when coalesce(st->'checkout'->>'bankInfo', '') <> '' then ' a ' || public.nx_esc(st->'checkout'->>'bankInfo') || '. Escribe el número de pedido en la referencia.' else '' end else 'acordado por WhatsApp' end || '</p>'
+        || case when url <> '' and coalesce(d->>'token', '') <> '' then '<p><a href="' || url || '#/tienda/pedido/' || (d->>'number') || '/' || (d->>'token') || '" style="background:#111;color:#fff;padding:10px 16px;border-radius:999px;text-decoration:none">Ver mi pedido</a></p>' else '' end
+        || '<p style="font-size:13px;color:#666">Tienes derecho de retracto: 5 días hábiles desde que recibes (no aplica a piezas hechas a tu medida). Te devolvemos el dinero en máximo 15 días calendario.</p>');
+    elsif tg_op = 'UPDATE' and coalesce(d->>'fulfillment', '') = 'enviado' and coalesce(o->>'fulfillment', '') <> 'enviado' then
+      perform public.nx_mail(new.shop_id, email, nm, 'Tu pedido #' || (d->>'number') || ' va en camino',
+        '<p>Hola ' || public.nx_esc(nm) || ', tu pedido <b>#' || (d->>'number') || '</b> salió del taller.</p><p>Transportadora: <b>' || public.nx_esc(coalesce(nullif(d->>'carrier', ''), 'por confirmar')) || '</b>'
+        || case when coalesce(d->>'tracking', '') <> '' then '<br>Guía: <b>' || public.nx_esc(d->>'tracking') || '</b>' else '' end || '</p>');
+    end if;
+  elsif new.kind = 'inbox' and tg_op = 'INSERT' and d->>'type' = 'pqr' then
+    perform public.nx_mail(new.shop_id, d->>'email', '', 'Radicamos tu solicitud ' || (d->>'radicado'),
+      -- Texto fijo: nunca repite lo que escribió quien radicó (así no sirve para mandar spam a terceros).
+      '<p>Hola, recibimos tu solicitud.</p><p>Radicado: <b>' || (d->>'radicado') || '</b><br>Fecha y hora: '
+      || to_char((d->>'at')::timestamptz at time zone 'America/Bogota', 'DD/MM/YYYY HH24:MI') || ' (hora de Colombia)<br>Tipo: ' || public.nx_esc(d->>'kind') || '</p><p>Te respondemos por escrito en máximo 15 días hábiles. Si no hiciste esta solicitud, ignora este correo.</p>');
+  end if;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists nx_mail_events on public.records;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_net') then
+    create trigger nx_mail_events after insert or update on public.records for each row execute function public.nx_mail_events();
+  end if;
+end $$;
+
+-- Correo de prueba (solo el dueño). Devuelve el id de la solicitud para leer la respuesta de Brevo.
+drop function if exists public.send_test_email(uuid, text);
+drop function if exists public.mail_status(uuid, bigint);
+-- Cada prueba queda ligada a su tienda: nadie puede leer la respuesta de otra.
+create table if not exists public.shop_mail_tests (shop_id uuid not null references public.shops(id) on delete cascade, req_id bigint not null, at timestamptz not null default now(), primary key (shop_id, req_id));
+alter table public.shop_mail_tests enable row level security;
+revoke all on public.shop_mail_tests from anon, authenticated;
+create or replace function public.send_test_email(p_shop uuid, p_to text) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare rid bigint; n int;
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  select count(*) into n from public.shop_mail_tests where shop_id = p_shop and at > now() - interval '1 hour';
+  if n >= 10 then raise exception 'Demasiadas pruebas: espera un rato'; end if;
+  rid := public.nx_mail_req(p_shop, p_to, '', 'Prueba de correo de tu tienda', '<p>¡Funciona! Así les llegarán los correos a tus clientes. ✅</p>');
+  if rid is not null then insert into public.shop_mail_tests (shop_id, req_id) values (p_shop, rid); end if;
+  return rid;
+end $$;
+-- Respuesta de Brevo a ESA prueba (solo esa solicitud, nunca la de otra tienda).
+create or replace function public.mail_status(p_shop uuid, p_req bigint) returns jsonb
+language plpgsql stable security definer set search_path = public, net as $$
+declare r jsonb;
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  if not exists (select 1 from public.shop_mail_tests where shop_id = p_shop and req_id = p_req) then return null; end if;
+  select jsonb_build_object('status', status_code, 'body', left(coalesce(content::text, error_msg, ''), 300)) into r from net._http_response where id = p_req;
+  return r;
+exception when others then return null;
+end $$;
+
+-- ---------- Avisos al celular del dueño (ntfy) ----------
+-- Cuando entra un pedido de la tienda o una cotización, el servidor manda una notificación al tema
+-- de ntfy que el dueño eligió en Configuración → Notificaciones. Solo datos mínimos: número, total,
+-- nombre de pila, ciudad y productos (nunca celular ni dirección). Si algo falla, el pedido sigue.
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net with schema extensions; end if;
+end $$;
+
+create or replace function public.nx_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n jsonb; d jsonb := new.data; title text; msg text; tags jsonb;
+begin
+  select a.data->'settings'->'notify' into n from public.shop_admin a where a.shop_id = new.shop_id;
+  if n is null or not coalesce((n->>'enabled')::boolean, false) or coalesce(n->>'ntfyTopic', '') !~ '^[A-Za-z0-9_-]{16,64}$' then return new; end if;
+  if new.kind = 'orders' and coalesce((d->>'pending')::boolean, false) then
+    title := 'Pedido #' || coalesce(d->>'number', '?') || ' · ' || public.nx_money(coalesce((d->>'total')::numeric, 0));
+    msg := concat_ws(' · ', nullif(split_part(btrim(coalesce(d->'customer'->>'name', '')), ' ', 1), ''), nullif(d->>'city', ''),
+             case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' when 'wompi' then 'pago en línea (esperando a Wompi)' end)
+           || E'\\n' || coalesce((select string_agg((i->>'qty') || ' × ' || (i->>'title'), E'\\n') from (select value i from jsonb_array_elements(coalesce(d->'items', '[]')) limit 5) x), '');
+    tags := '["package"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'quote' then
+    title := 'Cotización 3D de ' || coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'un cliente');
+    msg := left(coalesce(d->'quote'->>'idea', ''), 160) || E'\\n' || 'Estimado: ' || public.nx_money(coalesce((d->'quote'->>'low')::numeric, 0)) || ' – ' || public.nx_money(coalesce((d->'quote'->>'high')::numeric, 0));
+    tags := '["printer"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'formId' then
+    title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d->>'source' = 'Página de contacto' then
+    title := '✉️ Mensaje de ' || coalesce(left(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 40), 'un cliente');
+    -- El texto del cliente no sale a ntfy: puede traer correos, direcciones o documentos.
+    msg := 'Léelo y respóndelo desde el panel.'; tags := '["envelope"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'pqr' then
+    title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Un cliente') || case when coalesce(d->>'orderNumber', '') <> '' then ' · pedido #' || (d->>'orderNumber') else '' end || E'\\n' || left(coalesce(d->>'message', ''), 160) || E'\\nTienes 15 días hábiles para responder.'; tags := '["warning"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'pago' then
+    title := case when d->>'status' = 'APPROVED' then '💳 Pago aprobado · pedido #' else '⚠️ Pago anulado · pedido #' end || coalesce(d->>'number', '?');
+    msg := public.nx_money(coalesce((d->>'amount')::numeric, 0)) || ' con Wompi' || case when coalesce(d->>'method', '') <> '' then ' (' || (d->>'method') || ')' else '' end || case when d->>'env' = 'test' then ' · PRUEBA' else '' end;
+    tags := '["moneybag"]';
+  elsif new.kind = 'inbox' and d->>'type' = 'resena' then
+    title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)) || ' ' || left(coalesce(d->>'text', ''), 120); tags := '["star"]';
+  else return new; end if;
+  perform net.http_post(url := 'https://ntfy.sh/',
+    body := jsonb_build_object('topic', n->>'ntfyTopic', 'title', title, 'message', msg, 'tags', tags, 'click', coalesce(n->>'clickUrl', '')),
+    headers := '{"Content-Type": "application/json"}'::jsonb);
+  return new;
+exception when others then return new;
+end $$;
+revoke execute on function public.nx_notify() from public, anon, authenticated;
+drop trigger if exists nx_notify on public.records;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_net') then
+    create trigger nx_notify after insert on public.records for each row execute function public.nx_notify();
+  end if;
+end $$;
+
+-- Pedidos en tiempo real para el panel del dueño.
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'records') then
+    alter publication supabase_realtime add table public.records;
+  end if;
+end $$;
+
+-- ── Fotos de productos (Supabase Storage) ─────────────────────────────────────
+-- Carpeta pública «media»: cualquiera puede ver las fotos; solo el dueño sube o borra en la carpeta de su tienda
+-- (la primera parte de la ruta es el id de la tienda). Se omite donde no existe Storage (pruebas locales).
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    execute $q$insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+      values ('media', 'media', true, 5242880, array['image/webp', 'image/jpeg', 'image/png', 'image/gif'])
+      on conflict (id) do nothing$q$;
+    execute 'drop policy if exists nx_media_insert on storage.objects';
+    execute 'drop policy if exists nx_media_delete on storage.objects';
+    execute $q$create policy nx_media_insert on storage.objects for insert to authenticated
+      with check (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;
+    execute $q$create policy nx_media_delete on storage.objects for delete to authenticated
+      using (bucket_id = 'media' and public.nx_is_owner(((storage.foldername(name))[1])::uuid))$q$;
+  end if;
+end $$;
+
+
+-- ---------- Pagos en línea con Wompi (tarjeta, PSE, Nequi, Bancolombia) ----------
+-- El navegador nunca ve los secretos: la firma de integridad se calcula aquí, y SOLO el evento
+-- firmado por Wompi (webhook → Edge Function «wompi» → wompi_event) marca un pago como aprobado.
+-- La vuelta del cliente desde Wompi (?id=…) es solo informativa: ese id lo controla quien compra,
+-- y con su propia cuenta de Wompi podría inventar un pago «aprobado» con la referencia de su pedido.
+alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events'));
+
+create table if not exists public.payments (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  tx_id text not null,
+  order_id text not null,
+  reference text not null,
+  status text not null,
+  amount_in_cents bigint not null default 0,
+  method text not null default '',
+  env text not null default '',
+  data jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, tx_id)
+);
+create index if not exists payments_order_idx on public.payments (shop_id, order_id);
+alter table public.payments enable row level security;
+revoke all on public.payments from anon, authenticated;
+
+-- Ambiente según la llave pública: pub_test_ → pruebas (sandbox), pub_prod_ → producción.
+create or replace function public.nx_wompi_mode(k text) returns text language sql immutable as $$
+  select case when k ~ '^pub_test_' then 'test' when k ~ '^pub_prod_' then 'prod' end $$;
+
+-- Lista para cobrar: activa, con llave pública y secreto de integridad del MISMO ambiente.
+create or replace function public.nx_wompi_ready(p_shop uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select coalesce((w->>'enabled')::boolean, false) and public.nx_wompi_mode(w->>'publicKey') is not null
+      and exists (select 1 from public.shop_secrets x where x.shop_id = p_shop and x.name = 'wompi_integrity' and x.value ~ ('^' || public.nx_wompi_mode(w->>'publicKey') || '_integrity_'))
+    from (select a.data->'settings'->'payments'->'wompi' w from public.shop_admin a where a.shop_id = p_shop) t), false) $$;
+
+-- Lo aprobado de un pedido (centavos) y cómo se ve para el cliente.
+create or replace function public.nx_wompi_paid(p_shop uuid, p_order text) returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(amount_in_cents), 0)::bigint from public.payments where shop_id = p_shop and order_id = p_order and status = 'APPROVED' $$;
+create or replace function public.nx_wompi_overlay(p_shop uuid, o jsonb) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when o->>'paymentMethod' = 'wompi' and coalesce(o->>'payment', '') = 'pendiente'
+      and public.nx_wompi_paid(p_shop, o->>'id') >= round(coalesce((o->>'total')::numeric, 0) * 100)
+    then o || '{"payment": "pagado"}'::jsonb else o end $$;
+create or replace function public.nx_wompi_last(p_shop uuid, p_order text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('wompi', jsonb_build_object('id', p.tx_id, 'status', p.status, 'method', p.method, 'at', p.updated_at, 'test', p.env = 'test'))
+  from public.payments p where p.shop_id = p_shop and p.order_id = p_order order by p.updated_at desc limit 1 $$;
+
+-- Público: datos firmados para ir a pagar un pedido a Wompi (al crearlo o con «Pagar ahora»).
+-- Cada intento tiene su propia referencia (<id del pedido>-<milisegundos>); el monto sale del pedido.
+create or replace function public.wompi_checkout(p_slug text, p_number int, p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; o jsonb; w jsonb; k text; ref text; cents bigint;
+begin
+  if length(coalesce(p_token, '')) < 16 then raise exception 'Pedido no encontrado'; end if;
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and (r.data->>'number')::int = p_number and r.data->>'token' = p_token limit 1;
+  if o is null then raise exception 'Pedido no encontrado'; end if;
+  if coalesce(o->>'paymentMethod', '') <> 'wompi' then raise exception 'Este pedido no se paga en línea'; end if;
+  if o->>'fulfillment' = 'cancelado' then raise exception 'Este pedido fue cancelado'; end if;
+  if public.nx_wompi_overlay(s.id, o)->>'payment' <> 'pendiente' then raise exception 'Este pedido ya está pagado'; end if;
+  if not public.nx_wompi_ready(s.id) then raise exception 'El pago en línea no está disponible en este momento. Escríbenos para pagar de otra forma.'; end if;
+  select a.data->'settings'->'payments'->'wompi' into w from public.shop_admin a where a.shop_id = s.id;
+  select x.value into k from public.shop_secrets x where x.shop_id = s.id and x.name = 'wompi_integrity';
+  cents := round(coalesce((o->>'total')::numeric, 0) * 100)::bigint;
+  if cents <= 0 then raise exception 'Este pedido no tiene saldo por pagar'; end if;
+  ref := (o->>'id') || '-' || floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  return jsonb_build_object('publicKey', w->>'publicKey', 'currency', 'COP', 'amountInCents', cents, 'reference', ref,
+    -- Wompi: SHA-256 de <referencia><monto en centavos><moneda><secreto de integridad>.
+    'signature', encode(sha256(convert_to(ref || cents::text || 'COP' || k, 'UTF8')), 'hex'),
+    'email', case when coalesce(o->'customer'->>'email', '') ~ '^\\S+@\\S+\\.\\S+$' then o->'customer'->>'email' end,
+    'name', nullif(btrim(coalesce(o->'customer'->>'name', '')), ''));
+end $$;
+
+-- Evento de Wompi (lo llama la Edge Function con la llave de servicio). Verifica el checksum con
+-- el secreto de eventos de la tienda: SHA-256 de los valores de signature.properties (en orden),
+-- luego timestamp y luego el secreto. Devuelve ok=true también cuando se ignora (Wompi no reintenta).
+create or replace function public.wompi_event(p_slug text, p_body jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; k text; tx jsonb; props jsonb; raw text := ''; p text; oid text; o jsonb; prev text; prev_ts bigint; ts bigint; st text; cents bigint; nm text;
+begin
+  select * into s from public.shops where slug = lower(coalesce(p_slug, ''));
+  if s.id is null then return jsonb_build_object('ok', false, 'why', 'tienda'); end if;
+  select x.value into k from public.shop_secrets x where x.shop_id = s.id and x.name = 'wompi_events';
+  if k is null then return jsonb_build_object('ok', false, 'why', 'falta el secreto de eventos'); end if;
+  props := p_body->'signature'->'properties';
+  if props is null or jsonb_typeof(props) <> 'array' then return jsonb_build_object('ok', false, 'why', 'firma'); end if;
+  for p in select value from jsonb_array_elements_text(props) with ordinality order by ordinality loop
+    raw := raw || coalesce((p_body->'data') #>> string_to_array(p, '.'), '');
+  end loop;
+  raw := raw || coalesce(p_body->>'timestamp', '') || k;
+  if encode(sha256(convert_to(raw, 'UTF8')), 'hex') <> lower(coalesce(p_body->'signature'->>'checksum', '')) then
+    return jsonb_build_object('ok', false, 'why', 'firma');
+  end if;
+  -- Un evento de pruebas nunca toca una tienda en producción (ni al revés).
+  if coalesce(p_body->>'environment', '') <> split_part(k, '_', 1) then return jsonb_build_object('ok', false, 'why', 'ambiente'); end if;
+  if coalesce(p_body->>'event', '') <> 'transaction.updated' then return jsonb_build_object('ok', true, 'ignored', true); end if;
+  tx := p_body->'data'->'transaction';
+  oid := regexp_replace(coalesce(tx->>'reference', ''), '-[0-9]+$', '');
+  select r.data into o from public.records r where r.shop_id = s.id and r.kind = 'orders' and r.id = oid;
+  if o is null then return jsonb_build_object('ok', true, 'ignored', true, 'why', 'no es un pedido de esta tienda'); end if;
+  if coalesce(tx->>'currency', '') <> 'COP' or coalesce(tx->>'id', '') = '' then return jsonb_build_object('ok', false, 'why', 'transacción'); end if;
+  st := upper(coalesce(tx->>'status', ''));
+  cents := coalesce((tx->>'amount_in_cents')::bigint, 0);
+  ts := coalesce(nullif(p_body->>'timestamp', '')::bigint, 0);
+  select y.status, coalesce((y.data->>'ts')::bigint, 0) into prev, prev_ts from public.payments y where y.shop_id = s.id and y.tx_id = tx->>'id' for update;
+  -- Wompi reintenta hasta 24 h después: un aviso viejo (o repetido) no puede deshacer uno más nuevo,
+  -- y anulado, rechazado y error son finales (un pago anulado no vuelve a quedar aprobado).
+  if prev is not null and (ts <= prev_ts or prev in ('VOIDED', 'DECLINED', 'ERROR')) then
+    return jsonb_build_object('ok', true, 'ignored', true, 'why', 'aviso viejo o pago ya cerrado', 'status', prev);
+  end if;
+  insert into public.payments (shop_id, tx_id, order_id, reference, status, amount_in_cents, method, env, data)
+    values (s.id, tx->>'id', oid, tx->>'reference', st, cents, coalesce(tx->>'payment_method_type', ''), p_body->>'environment',
+      jsonb_build_object('message', tx->>'status_message', 'sentAt', p_body->>'sent_at', 'ts', ts))
+    on conflict (shop_id, tx_id) do update set status = excluded.status, amount_in_cents = excluded.amount_in_cents, method = excluded.method,
+      data = excluded.data, updated_at = now();
+  -- Al panel solo llega lo que cambia la plata: un pago aprobado o un aprobado que luego se anuló.
+  if (st = 'APPROVED') <> (coalesce(prev, '') = 'APPROVED') and (st = 'APPROVED' or prev = 'APPROVED') then
+    insert into public.records (shop_id, kind, id, data) values (s.id, 'inbox', 'pay_' || (tx->>'id') || '_' || lower(st), jsonb_build_object(
+      'type', 'pago', 'status', st, 'orderId', oid, 'number', o->'number', 'txId', tx->>'id', 'amount', round(cents / 100.0, 2),
+      'method', coalesce(tx->>'payment_method_type', ''), 'env', p_body->>'environment', 'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))
+      on conflict do nothing;
+    if st = 'APPROVED' then
+      nm := split_part(btrim(coalesce(o->'customer'->>'name', '')), ' ', 1);
+      perform public.nx_mail(s.id, o->'customer'->>'email', nm, 'Recibimos tu pago del pedido #' || (o->>'number'),
+        '<p>Hola ' || public.nx_esc(nm) || ', Wompi nos confirmó tu pago de <b>' || public.nx_money(cents / 100.0) || '</b> por el pedido <b>#' || (o->>'number')
+        || '</b>. Ya lo estamos preparando y te avisamos cuando salga.</p>');
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'status', st);
+end $$;
+
+revoke execute on function public.wompi_event(text, jsonb), public.nx_wompi_ready(uuid), public.nx_wompi_paid(uuid, text), public.nx_wompi_overlay(uuid, jsonb), public.nx_wompi_last(uuid, text) from public, anon, authenticated;
+revoke execute on function public.wompi_checkout(text, int, text) from public;
+grant execute on function public.wompi_checkout(text, int, text) to anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.wompi_event(text, jsonb) to service_role;
+    grant select on public.payments to service_role;
+  end if;
+end $$;
+
+-- Permisos de PQR, correos y claves (después de crear las funciones).
+revoke execute on function public.nx_mail(uuid, text, text, text, text), public.nx_mail_req(uuid, text, text, text, text), public.nx_mail_events(), public.nx_items_html(jsonb), public.nx_esc(text) from public, anon, authenticated;
+revoke execute on function public.submit_pqr(text, jsonb), public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) from public, anon;
+grant execute on function public.submit_pqr(text, jsonb) to anon, authenticated;
+grant execute on function public.set_shop_secret(uuid, text, text), public.shop_secret_status(uuid), public.send_test_email(uuid, text), public.mail_status(uuid, bigint) to authenticated;
+
+
+-- ---------- Respaldo diario ----------
+-- El plan gratis de Supabase no guarda copias descargables. Cada madrugada (3:15 a. m. de Colombia)
+-- se guarda una foto de cada tienda: panel, página pública, inventario, códigos, pedidos y bandeja, y pagos.
+-- Las claves secretas (shop_secrets) NO se copian. Se guardan 14 días. Nadie desde la tienda ni desde el
+-- panel puede leer esta tabla: solo el dueño del proyecto con el SQL de Supabase.
+-- Para restaurar el panel de una tienda (ejemplo, en el editor SQL de Supabase):
+--   update public.shop_admin a set data = b.admin, version = a.version + 1
+--   from public.shop_backups b where b.id = <id> and a.shop_id = b.shop_id;
+create table if not exists public.shop_backups (
+  id bigint generated always as identity primary key,
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  taken_at timestamptz not null default now(),
+  shop jsonb, admin jsonb, admin_version int, public_doc jsonb,
+  inventory jsonb, codes jsonb, records jsonb, payments jsonb,
+  counts jsonb
+);
+create index if not exists shop_backups_shop_at on public.shop_backups (shop_id, taken_at desc);
+alter table public.shop_backups enable row level security;
+revoke all on public.shop_backups from public, anon, authenticated;
+
+create or replace function public.nx_backup(p_keep_days int default 14) returns int
+language plpgsql security definer set search_path = public as $$
+declare s public.shops; n int := 0;
+begin
+  for s in select * from public.shops loop
+    insert into public.shop_backups (shop_id, shop, admin, admin_version, public_doc, inventory, codes, records, payments, counts)
+    select s.id, to_jsonb(s),
+      (select a.data from public.shop_admin a where a.shop_id = s.id),
+      (select a.version from public.shop_admin a where a.shop_id = s.id),
+      (select to_jsonb(p) - 'shop_id' from public.shop_public p where p.shop_id = s.id),
+      coalesce((select jsonb_agg(to_jsonb(i) - 'shop_id') from public.inventory i where i.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(c) - 'shop_id') from public.codes c where c.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(r) - 'shop_id') from public.records r where r.shop_id = s.id), '[]'),
+      coalesce((select jsonb_agg(to_jsonb(y) - 'shop_id') from public.payments y where y.shop_id = s.id), '[]'),
+      jsonb_build_object(
+        'orders', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'orders'),
+        'inbox', (select count(*) from public.records r where r.shop_id = s.id and r.kind = 'inbox'),
+        'payments', (select count(*) from public.payments y where y.shop_id = s.id));
+    n := n + 1;
+  end loop;
+  delete from public.shop_backups where taken_at < now() - make_interval(days => greatest(p_keep_days, 1));
+  return n;
+end $$;
+revoke execute on function public.nx_backup(int) from public, anon, authenticated;
+
+-- Programarlo con pg_cron si el proyecto lo tiene (Supabase sí; las pruebas locales no).
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.unschedule(jobid) from cron.job where jobname = 'nx-backup-diario';
+    perform cron.schedule('nx-backup-diario', '15 8 * * *', 'select public.nx_backup(14)');
+  end if;
+end $$;
+
+-- =====================================================================================
+-- Nexo · atención al cliente de Nexlora Shop (chat web, WhatsApp oficial, SMS y correo)
+-- Se puede correr varias veces. Deshacer: 2026-12-22-nexo-deshacer.sql
+--
+-- · chat_threads: una conversación por cliente y canal (web, whatsapp, sms, email).
+-- · chat_messages: cada mensaje. dir = in (cliente), out (tienda), bot (respuesta automática).
+-- · El público solo usa funciones: chat_start / chat_post / chat_poll, con un token secreto
+--   por visitante (en la base se guarda solo su SHA-256).
+-- · Lo que llega de WhatsApp o SMS lo escribe la Edge Function «nexo» con la llave de servicio
+--   (nexo_inbound / nexo_status), después de verificar la firma de Meta o de Twilio.
+-- · El dueño lee y responde con RLS; el panel se entera al instante por Realtime.
+-- =====================================================================================
+
+create table if not exists public.chat_threads (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  channel text not null check (channel in ('web', 'whatsapp', 'sms', 'email')),
+  address text not null default '',            -- celular (solo dígitos) o correo; '' en el chat web
+  secret_hash text,                            -- chat web: sha256 del token del visitante
+  name text not null default '' check (length(name) <= 80),
+  contact jsonb not null default '{}',
+  last_in_at timestamptz,                      -- último mensaje del cliente (ventana de 24 h de WhatsApp)
+  last_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists chat_threads_addr on public.chat_threads (shop_id, channel, address) where channel <> 'web';
+create index if not exists chat_threads_recent on public.chat_threads (shop_id, last_at desc);
+
+create table if not exists public.chat_messages (
+  id bigint generated always as identity primary key,
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  thread_id uuid not null references public.chat_threads(id) on delete cascade,
+  dir text not null check (dir in ('in', 'out', 'bot')),
+  body text not null check (length(body) between 1 and 4096),
+  meta jsonb not null default '{}',
+  status text not null default 'ok',           -- out: sent / delivered / read / failed
+  ext_id text,                                 -- id del mensaje en WhatsApp o Twilio
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_messages_shop on public.chat_messages (shop_id, id);
+create index if not exists chat_messages_thread on public.chat_messages (thread_id, id);
+create unique index if not exists chat_messages_ext on public.chat_messages (shop_id, ext_id) where ext_id is not null;
+
+alter table public.chat_threads enable row level security;
+alter table public.chat_messages enable row level security;
+drop policy if exists chat_threads_owner on public.chat_threads;
+create policy chat_threads_owner on public.chat_threads for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id));
+drop policy if exists chat_messages_owner on public.chat_messages;
+create policy chat_messages_owner on public.chat_messages for all to authenticated
+  using (public.nx_is_owner(shop_id)) with check (public.nx_is_owner(shop_id) and exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_messages.shop_id));
+revoke all on public.chat_threads, public.chat_messages from anon;
+grant select, insert, update, delete on public.chat_threads, public.chat_messages to authenticated;
+
+-- El panel recibe cada mensaje al instante (Realtime respeta las reglas de arriba).
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'chat_messages') then
+    execute 'alter publication supabase_realtime add table public.chat_messages';
+  end if;
+end $$;
+
+-- Claves nuevas de los canales (solo escritura, como la de Brevo).
+alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events', 'wa_token', 'wa_app_secret', 'twilio_token'));
+
+create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_value text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events', 'wa_token', 'wa_app_secret', 'twilio_token') then raise exception 'Clave no válida'; end if;
+  if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;
+  if length(p_value) > 600 then raise exception 'Clave demasiado larga'; end if;
+  if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;
+  if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;
+  if p_name = 'wa_app_secret' and btrim(p_value) !~ '^[a-f0-9]{32}$' then raise exception 'La clave secreta de la app de Meta tiene 32 letras y números (a-f, 0-9)'; end if;
+  if p_name = 'twilio_token' and btrim(p_value) !~ '^[a-f0-9]{32}$' then raise exception 'El Auth Token de Twilio tiene 32 letras y números (a-f, 0-9)'; end if;
+  insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))
+    on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();
+  return true;
+end $$;
+
+-- ---------- Público: chat web ----------
+create or replace function public.nx_sha(t text) returns text language sql immutable as $$
+  select encode(sha256(convert_to(coalesce(t, ''), 'UTF8')), 'hex') $$;
+
+-- Abre una conversación nueva. Devuelve el id y un token que solo conoce el visitante.
+create or replace function public.chat_start(p_slug text, p_name text, p_contact jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; n int; tok text; tid uuid; ph text; em text;
+begin
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then raise exception 'Tienda no encontrada'; end if;
+  select count(*) into n from public.chat_threads where shop_id = s.id and channel = 'web' and created_at > now() - interval '10 minutes';
+  if n >= 60 then raise exception 'Hay muchos chats abiertos en este momento. Intenta en unos minutos o escríbenos por WhatsApp.'; end if;
+  ph := public.nx_phone(p_contact->>'phone'); em := lower(btrim(coalesce(p_contact->>'email', '')));
+  tok := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into public.chat_threads (shop_id, channel, address, secret_hash, name, contact)
+    values (s.id, 'web', '', public.nx_sha(tok), left(btrim(coalesce(p_name, '')), 80),
+      jsonb_build_object('phone', case when length(ph) >= 10 then ph else '' end, 'email', case when em ~ '^\\S+@\\S+\\.\\S+$' then left(em, 120) else '' end,
+        'page', left(coalesce(p_contact->>'page', ''), 200)))
+    returning id into tid;
+  return jsonb_build_object('thread', tid, 'token', tok);
+end $$;
+
+create or replace function public.nx_chat_thread(p_slug text, p_thread uuid, p_token text) returns public.chat_threads
+language sql stable security definer set search_path = public as $$
+  select t.* from public.chat_threads t join public.shops s on s.id = t.shop_id
+  where s.slug = lower(p_slug) and t.id = p_thread and t.channel = 'web' and t.secret_hash = public.nx_sha(p_token) and length(coalesce(p_token, '')) >= 32 $$;
+
+-- El visitante escribe. p_bot: respuesta automática que el asistente calculó en su navegador
+-- (queda marcada como «bot»; solo la ve ese visitante y el dueño).
+create or replace function public.chat_post(p_slug text, p_thread uuid, p_token text, p_text text, p_bot jsonb default null) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads; n int; mid bigint; b jsonb;
+begin
+  t := public.nx_chat_thread(p_slug, p_thread, p_token);
+  if t.id is null then raise exception 'Chat no encontrado. Recarga la página.'; end if;
+  if length(btrim(coalesce(p_text, ''))) = 0 then raise exception 'Escribe un mensaje'; end if;
+  if length(coalesce(p_bot::text, '')) > 6000 then raise exception 'Mensaje demasiado largo'; end if;
+  select count(*) into n from public.chat_messages where thread_id = t.id and dir = 'in' and created_at > now() - interval '1 minute';
+  if n >= 15 then raise exception 'Vas muy rápido: espera un momento.'; end if;
+  insert into public.chat_messages (shop_id, thread_id, dir, body) values (t.shop_id, t.id, 'in', left(btrim(p_text), 2000)) returning id into mid;
+  for b in select value from jsonb_array_elements(case when jsonb_typeof(p_bot) = 'array' then p_bot else '[]' end) limit 3 loop
+    if length(btrim(coalesce(b->>'text', ''))) > 0 then
+      insert into public.chat_messages (shop_id, thread_id, dir, body, meta) values (t.shop_id, t.id, 'bot', left(b->>'text', 2000),
+        jsonb_build_object('products', coalesce((select jsonb_agg(left(p #>> '{}', 60)) from (select p from jsonb_array_elements(case when jsonb_typeof(b->'products') = 'array' then b->'products' else '[]' end) p
+          where jsonb_typeof(p) = 'string' limit 6) x), '[]'), 'browser', true));
+    end if;
+  end loop;
+  update public.chat_threads set last_in_at = now(), last_at = now() where id = t.id;
+  return mid;
+end $$;
+
+-- El visitante trae lo nuevo (respuestas del asesor). Nunca devuelve notas internas: no existen aquí.
+create or replace function public.chat_poll(p_slug text, p_thread uuid, p_token text, p_after bigint) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare t public.chat_threads;
+begin
+  t := public.nx_chat_thread(p_slug, p_thread, p_token);
+  if t.id is null then return null; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'dir', m.dir, 'body', m.body, 'at', m.created_at, 'products', m.meta->'products') order by m.id), '[]')
+    from (select * from public.chat_messages where thread_id = t.id and id > coalesce(p_after, 0) order by id limit 200) m);
+end $$;
+
+-- ---------- Servidor (Edge Function con llave de servicio): lo que entra por WhatsApp / SMS / correo ----------
+create or replace function public.nexo_inbound(p_shop uuid, p_channel text, p_address text, p_name text, p_body text, p_ext text, p_meta jsonb) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare tid uuid; mid bigint;
+begin
+  if p_channel not in ('whatsapp', 'sms', 'email') then raise exception 'canal'; end if;
+  if coalesce(p_address, '') = '' then raise exception 'sin remitente'; end if;
+  insert into public.chat_threads as t (shop_id, channel, address, name, last_in_at, last_at)
+    values (p_shop, p_channel, left(p_address, 120), left(coalesce(p_name, ''), 80), now(), now())
+    on conflict (shop_id, channel, address) where channel <> 'web'
+    do update set last_in_at = now(), last_at = now(), name = case when t.name = '' then excluded.name else t.name end
+    returning id into tid;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, ext_id)
+    values (p_shop, tid, 'in', left(coalesce(nullif(btrim(p_body), ''), '[mensaje sin texto]'), 4096), coalesce(p_meta, '{}'), nullif(p_ext, ''))
+    on conflict (shop_id, ext_id) where ext_id is not null do nothing
+    returning id into mid;
+  return mid;
+end $$;
+
+-- Estados de entrega (enviado → entregado → leído). Nunca retrocede.
+create or replace function public.nexo_status(p_shop uuid, p_ext text, p_status text, p_error text default null) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  update public.chat_messages set status = p_status,
+    meta = case when p_error is null then meta else meta || jsonb_build_object('error', left(p_error, 300)) end
+  where shop_id = p_shop and ext_id = p_ext
+    and (array_position(array['ok', 'sent', 'delivered', 'read'], p_status) > coalesce(array_position(array['ok', 'sent', 'delivered', 'read'], status), 0) or p_status = 'failed');
+  return found;
+end $$;
+
+-- Hilo para escribirle primero a un cliente (la tienda inicia la conversación).
+create or replace function public.nexo_thread_for(p_shop uuid, p_channel text, p_address text, p_name text) returns public.chat_threads
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads;
+begin
+  if p_channel not in ('whatsapp', 'sms', 'email') or coalesce(p_address, '') = '' then raise exception 'destino'; end if;
+  insert into public.chat_threads as x (shop_id, channel, address, name) values (p_shop, p_channel, left(p_address, 120), left(coalesce(p_name, ''), 80))
+    on conflict (shop_id, channel, address) where channel <> 'web' do update set name = case when x.name = '' then excluded.name else x.name end
+    returning * into t;
+  return t;
+end $$;
+revoke execute on function public.nexo_thread_for(uuid, text, text, text) from public, anon, authenticated;
+
+-- Aviso al celular del dueño (ntfy) cuando un cliente escribe y nadie le ha respondido en 10 min.
+create or replace function public.nexo_notify() returns trigger
+language plpgsql volatile security definer set search_path = public as $$
+declare doc jsonb; topic text; t public.chat_threads; recent int;
+begin
+  if new.dir <> 'in' then return new; end if;
+  select a.data into doc from public.shop_admin a where a.shop_id = new.shop_id;
+  topic := doc->'settings'->'notify'->>'ntfyTopic';
+  if not coalesce((doc->'settings'->'notify'->>'enabled')::boolean, false) or coalesce(topic, '') = '' then return new; end if;
+  select count(*) into recent from public.chat_messages where thread_id = new.thread_id and id < new.id and created_at > now() - interval '10 minutes';
+  if recent > 0 then return new; end if;
+  select * into t from public.chat_threads where id = new.thread_id;
+  begin
+    perform net.http_post(url := 'https://ntfy.sh/',
+      body := jsonb_build_object('topic', topic, 'title', 'Mensaje nuevo · ' || case t.channel when 'whatsapp' then 'WhatsApp' when 'sms' then 'SMS' when 'email' then 'Correo' else 'Chat de la tienda' end,
+        'message', coalesce(nullif(split_part(t.name, ' ', 1), ''), 'Un cliente') || ': ' || left(new.body, 120),
+        'tags', jsonb_build_array('speech_balloon'), 'click', coalesce(doc->'settings'->'notify'->>'clickUrl', '')),
+      headers := '{"Content-Type": "application/json"}'::jsonb);
+  exception when others then null; -- el aviso nunca bloquea el mensaje
+  end;
+  return new;
+end $$;
+drop trigger if exists nexo_notify on public.chat_messages;
+create trigger nexo_notify after insert on public.chat_messages for each row execute function public.nexo_notify();
+
+revoke execute on function public.chat_start(text, text, jsonb), public.chat_post(text, uuid, text, text, jsonb), public.chat_poll(text, uuid, text, bigint),
+  public.nx_chat_thread(text, uuid, text), public.nexo_inbound(uuid, text, text, text, text, text, jsonb), public.nexo_status(uuid, text, text, text), public.nexo_notify() from public, anon, authenticated;
+grant execute on function public.chat_start(text, text, jsonb), public.chat_post(text, uuid, text, text, jsonb), public.chat_poll(text, uuid, text, bigint) to anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.nexo_inbound(uuid, text, text, text, text, text, jsonb), public.nexo_status(uuid, text, text, text), public.nexo_thread_for(uuid, text, text, text) to service_role';
+    execute 'grant select on public.shops, public.shop_admin, public.shop_secrets, public.chat_threads, public.chat_messages to service_role';
+    execute 'grant insert, update on public.chat_threads, public.chat_messages to service_role';
+  end if;
+end $$;
+
+-- =====================================================================================
+-- Nexo v2 · Nexo Web (tipo WhatsApp Web), equipo, cuentas de clientes, QR, tareas, fotos y avisos
+-- Requiere 2026-12-22-nexo.sql. Se puede correr varias veces. Deshacer: 2026-12-23-nexo-v2-deshacer.sql
+--
+-- · Cada tienda tiene un CÓDIGO corto (ej. N3D7KQ) para encontrarla y diferenciar sus chats.
+-- · Equipo: el dueño invita asesores (enlace o QR). Dueño y asesores leen y responden los chats
+--   de esa tienda (nx_can_chat). Los asesores NO ven el panel ni los datos del CRM.
+-- · Clientes con cuenta Nexo: ven todos sus chats con todas las tiendas en un solo lugar.
+--   Leen sus mensajes con RLS (nunca las notas internas) y escriben con funciones.
+-- · Inicio con QR (como WhatsApp Web): el computador muestra un QR, el celular con sesión lo
+--   aprueba y la Edge Function entrega un enlace de un solo uso que solo el computador puede cobrar.
+-- =====================================================================================
+
+-- ---------- Código de tienda ----------
+create or replace function public.nx_new_code() returns text
+language plpgsql volatile set search_path = public as $$
+declare a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; c text; i int;
+begin
+  loop
+    c := '';
+    for i in 1..6 loop c := c || substr(a, 1 + floor(random() * length(a))::int, 1); end loop;
+    exit when not exists (select 1 from public.shops where code = c);
+  end loop;
+  return c;
+end $$;
+alter table public.shops add column if not exists code text;
+do $$ declare r record; begin
+  for r in select id from public.shops where code is null loop
+    update public.shops set code = public.nx_new_code() where id = r.id;
+  end loop;
+end $$;
+-- Sin valor por defecto: create_shop corre con permisos del cliente y no puede llamar nx_new_code; lo pone el disparador.
+alter table public.shops alter column code drop default;
+alter table public.shops alter column code set not null;
+create unique index if not exists shops_code on public.shops (code);
+alter table public.shops drop constraint if exists shops_code_check;
+alter table public.shops add constraint shops_code_check check (code ~ '^[A-HJ-NP-Z2-9]{6}$');
+-- El código lo pone el servidor y no cambia (nadie puede copiar el de otra tienda).
+create or replace function public.nx_code_lock() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then new.code := public.nx_new_code();
+  elsif new.code is distinct from old.code then raise exception 'El código de la tienda no se puede cambiar'; end if;
+  return new;
+end $$;
+drop trigger if exists nx_code_lock on public.shops;
+create trigger nx_code_lock before insert or update on public.shops for each row execute function public.nx_code_lock();
+
+-- ---------- Equipo ----------
+create table if not exists public.shop_members (
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null default 'agente' check (role in ('admin', 'agente')),
+  name text not null default '' check (length(name) <= 60),
+  email text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (shop_id, user_id)
+);
+create index if not exists shop_members_user on public.shop_members (user_id);
+
+create or replace function public.nx_can_chat(p_shop uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.shops where id = p_shop and owner_id = auth.uid())
+      or exists (select 1 from public.shop_members where shop_id = p_shop and user_id = auth.uid()) $$;
+
+-- Rol en la tienda: 'dueño', 'admin', 'agente' o '' (nunca null, para que los «not in» sí frenen).
+create or replace function public.nx_shop_role(p_shop uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(case when exists (select 1 from public.shops where id = p_shop and owner_id = auth.uid()) then 'dueño'
+    else (select role from public.shop_members where shop_id = p_shop and user_id = auth.uid()) end, '') $$;
+
+-- ¿Este chat es del cliente con sesión? (sin pasar por las reglas de chat_threads)
+create or replace function public.nx_my_thread(p_thread uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin return exists (select 1 from public.chat_threads where id = p_thread and customer_id = auth.uid() and auth.uid() is not null); end $$;
+
+alter table public.shop_members enable row level security;
+drop policy if exists shop_members_read on public.shop_members;
+create policy shop_members_read on public.shop_members for select to authenticated using (public.nx_can_chat(shop_id));
+revoke all on public.shop_members from anon, authenticated;
+grant select on public.shop_members to authenticated;
+
+create table if not exists public.shop_invites (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  token_hash text not null unique,
+  role text not null default 'agente' check (role in ('admin', 'agente')),
+  name text not null default '' check (length(name) <= 60),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '7 days',
+  used_by uuid references auth.users(id) on delete set null,
+  used_at timestamptz
+);
+alter table public.shop_invites add column if not exists created_by uuid default auth.uid() references auth.users(id) on delete cascade;
+alter table public.shop_invites enable row level security;
+revoke all on public.shop_invites from anon, authenticated;
+
+-- ---------- Perfil del usuario de Nexo (clientes y equipo) ----------
+create table if not exists public.nexo_profiles (
+  user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  name text not null default '' check (length(name) <= 60),
+  phone text not null default '' check (length(phone) <= 20),
+  updated_at timestamptz not null default now()
+);
+alter table public.nexo_profiles enable row level security;
+drop policy if exists nexo_profiles_own on public.nexo_profiles;
+create policy nexo_profiles_own on public.nexo_profiles for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.nexo_profiles from anon;
+grant select, insert, update on public.nexo_profiles to authenticated;
+
+-- ---------- Conversaciones: estado, asignado, etiquetas, cliente con cuenta, no leídos ----------
+alter table public.chat_threads drop constraint if exists chat_threads_channel_check;
+alter table public.chat_threads add constraint chat_threads_channel_check check (channel in ('web', 'whatsapp', 'sms', 'email', 'messenger', 'instagram'));
+alter table public.chat_threads add column if not exists status text not null default 'abierto';
+alter table public.chat_threads drop constraint if exists chat_threads_status_check;
+alter table public.chat_threads add constraint chat_threads_status_check check (status in ('abierto', 'pendiente', 'cerrado'));
+alter table public.chat_threads add column if not exists assignee uuid references auth.users(id) on delete set null;
+alter table public.chat_threads add column if not exists tags text[] not null default '{}';
+alter table public.chat_threads add column if not exists pinned boolean not null default false;
+alter table public.chat_threads add column if not exists customer_id uuid references auth.users(id) on delete set null;
+alter table public.chat_threads add column if not exists unread int not null default 0;
+alter table public.chat_threads add column if not exists cust_unread int not null default 0;
+alter table public.chat_threads add column if not exists last_preview text not null default '';
+alter table public.chat_threads drop constraint if exists chat_threads_tags_check;
+alter table public.chat_threads add constraint chat_threads_tags_check check (cardinality(tags) <= 12);
+create unique index if not exists chat_threads_customer on public.chat_threads (shop_id, customer_id) where customer_id is not null and channel = 'web';
+create index if not exists chat_threads_cust on public.chat_threads (customer_id, last_at desc) where customer_id is not null;
+
+-- Solo se asigna a alguien del equipo de esa tienda (dueño o miembro).
+create or replace function public.nexo_assignee_check() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.assignee is not null and new.assignee is distinct from old.assignee
+     and not exists (select 1 from public.shops where id = new.shop_id and owner_id = new.assignee)
+     and not exists (select 1 from public.shop_members where shop_id = new.shop_id and user_id = new.assignee) then
+    raise exception 'Solo puedes asignar el chat a alguien del equipo';
+  end if;
+  return new;
+end $$;
+drop trigger if exists nexo_assignee_check on public.chat_threads;
+create trigger nexo_assignee_check before update of assignee on public.chat_threads for each row execute function public.nexo_assignee_check();
+
+-- El equipo solo cambia lo de atención (nunca de tienda, canal, dirección ni cliente).
+revoke insert, update, delete on public.chat_threads from authenticated;
+grant update (name, contact, status, assignee, tags, pinned, unread) on public.chat_threads to authenticated;
+
+-- ---------- Mensajes: notas internas, quién envió, respuesta citada, reacciones ----------
+alter table public.chat_messages drop constraint if exists chat_messages_dir_check;
+alter table public.chat_messages add constraint chat_messages_dir_check check (dir in ('in', 'out', 'bot', 'note'));
+alter table public.chat_messages add column if not exists sender uuid default auth.uid() references auth.users(id) on delete set null;
+alter table public.chat_messages add column if not exists reply_to bigint;
+alter table public.chat_messages add column if not exists reaction text not null default '' check (length(reaction) <= 16);
+revoke insert, update, delete on public.chat_messages from authenticated;
+grant insert (shop_id, thread_id, dir, body, meta, status, reply_to) on public.chat_messages to authenticated;
+grant update (reaction) on public.chat_messages to authenticated;
+
+-- Dueño y equipo (antes solo el dueño).
+drop policy if exists chat_threads_owner on public.chat_threads;
+create policy chat_threads_owner on public.chat_threads for all to authenticated
+  using (public.nx_can_chat(shop_id)) with check (public.nx_can_chat(shop_id));
+drop policy if exists chat_messages_owner on public.chat_messages;
+create policy chat_messages_owner on public.chat_messages for all to authenticated
+  using (public.nx_can_chat(shop_id))
+  with check (public.nx_can_chat(shop_id) and dir in ('out', 'note') and exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_messages.shop_id));
+-- El cliente con cuenta lee sus mensajes (nunca las notas internas). Así también le llega Realtime.
+drop policy if exists chat_messages_customer on public.chat_messages;
+create policy chat_messages_customer on public.chat_messages for select to authenticated
+  using (dir <> 'note' and public.nx_my_thread(thread_id));
+
+-- No leídos y vista previa, en el servidor (sirve igual para panel, Nexo Web y el cliente).
+create or replace function public.nexo_touch() returns trigger
+language plpgsql volatile security definer set search_path = public as $$
+declare prev text;
+begin
+  if new.dir = 'note' then return new; end if;
+  prev := left(regexp_replace(new.body, '\\s+', ' ', 'g'), 120);
+  if new.dir = 'in' then
+    update public.chat_threads set unread = unread + 1, last_preview = prev, last_at = now(), last_in_at = now(),
+      status = case when status = 'cerrado' then 'abierto' else status end where id = new.thread_id;
+  else
+    update public.chat_threads set cust_unread = cust_unread + 1, last_preview = prev, last_at = now(),
+      unread = case when new.dir = 'out' then 0 else unread end where id = new.thread_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists nexo_touch on public.chat_messages;
+create trigger nexo_touch after insert on public.chat_messages for each row execute function public.nexo_touch();
+
+-- El chat web público nunca devuelve notas internas; ahora incluye fotos y archivos.
+create or replace function public.chat_poll(p_slug text, p_thread uuid, p_token text, p_after bigint) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare t public.chat_threads;
+begin
+  t := public.nx_chat_thread(p_slug, p_thread, p_token);
+  if t.id is null then return null; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'dir', m.dir, 'body', m.body, 'at', m.created_at, 'products', m.meta->'products', 'media', m.meta->'media', 'status', m.status) order by m.id), '[]')
+    from (select * from public.chat_messages where thread_id = t.id and dir <> 'note' and id > coalesce(p_after, 0) order by id limit 200) m);
+end $$;
+
+-- Lo que entra por canales externos (ahora también Messenger e Instagram).
+create or replace function public.nexo_inbound(p_shop uuid, p_channel text, p_address text, p_name text, p_body text, p_ext text, p_meta jsonb) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare tid uuid; mid bigint;
+begin
+  if p_channel not in ('whatsapp', 'sms', 'email', 'messenger', 'instagram') then raise exception 'canal'; end if;
+  if coalesce(p_address, '') = '' then raise exception 'sin remitente'; end if;
+  insert into public.chat_threads as t (shop_id, channel, address, name, last_in_at, last_at)
+    values (p_shop, p_channel, left(p_address, 120), left(coalesce(p_name, ''), 80), now(), now())
+    on conflict (shop_id, channel, address) where channel <> 'web'
+    do update set last_in_at = now(), last_at = now(), name = case when t.name = '' then excluded.name else t.name end
+    returning id into tid;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, ext_id, sender)
+    values (p_shop, tid, 'in', left(coalesce(nullif(btrim(p_body), ''), '[mensaje sin texto]'), 4096), coalesce(p_meta, '{}'), nullif(p_ext, ''), null)
+    on conflict (shop_id, ext_id) where ext_id is not null do nothing
+    returning id into mid;
+  return mid;
+end $$;
+
+create or replace function public.nexo_thread_for(p_shop uuid, p_channel text, p_address text, p_name text) returns public.chat_threads
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads;
+begin
+  if p_channel not in ('whatsapp', 'sms', 'email', 'messenger', 'instagram') or coalesce(p_address, '') = '' then raise exception 'destino'; end if;
+  insert into public.chat_threads as x (shop_id, channel, address, name) values (p_shop, p_channel, left(p_address, 120), left(coalesce(p_name, ''), 80))
+    on conflict (shop_id, channel, address) where channel <> 'web' do update set name = case when x.name = '' then excluded.name else x.name end
+    returning * into t;
+  return t;
+end $$;
+revoke execute on function public.nexo_thread_for(uuid, text, text, text) from public, anon, authenticated;
+
+-- ---------- Tareas y respuestas rápidas del equipo ----------
+create table if not exists public.chat_tasks (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  thread_id uuid references public.chat_threads(id) on delete set null,
+  title text not null check (length(title) between 1 and 200),
+  notes text not null default '' check (length(notes) <= 2000),
+  due_at timestamptz,
+  done boolean not null default false,
+  done_at timestamptz,
+  assignee uuid references auth.users(id) on delete set null,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_tasks_shop on public.chat_tasks (shop_id, done, due_at);
+alter table public.chat_tasks enable row level security;
+drop policy if exists chat_tasks_team on public.chat_tasks;
+create policy chat_tasks_team on public.chat_tasks for all to authenticated using (public.nx_can_chat(shop_id))
+  with check (public.nx_can_chat(shop_id) and (thread_id is null or exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_tasks.shop_id)));
+revoke all on public.chat_tasks from anon;
+grant select, insert, update, delete on public.chat_tasks to authenticated;
+
+create table if not exists public.chat_quick (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references public.shops(id) on delete cascade,
+  shortcut text not null check (shortcut ~ '^[a-z0-9_-]{1,24}$'),
+  body text not null check (length(body) between 1 and 1000),
+  created_at timestamptz not null default now(),
+  unique (shop_id, shortcut)
+);
+alter table public.chat_quick enable row level security;
+drop policy if exists chat_quick_team on public.chat_quick;
+create policy chat_quick_team on public.chat_quick for all to authenticated using (public.nx_can_chat(shop_id)) with check (public.nx_can_chat(shop_id));
+revoke all on public.chat_quick from anon;
+grant select, insert, update, delete on public.chat_quick to authenticated;
+
+-- ---------- Avisos push (celular y computador) ----------
+create table if not exists public.nexo_push (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  endpoint text not null unique check (length(endpoint) <= 800
+    and endpoint ~ '^https://(fcm\\.googleapis\\.com|updates\\.push\\.services\\.mozilla\\.com|([a-z0-9-]+\\.)*push\\.apple\\.com|([a-z0-9-]+\\.)*notify\\.windows\\.com)/'),
+  p256dh text not null check (length(p256dh) <= 200),
+  auth text not null check (length(auth) <= 100),
+  created_at timestamptz not null default now()
+);
+alter table public.nexo_push enable row level security;
+drop policy if exists nexo_push_own on public.nexo_push;
+create policy nexo_push_own on public.nexo_push for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.nexo_push from anon;
+grant select, insert, delete on public.nexo_push to authenticated;
+
+-- Secreto interno: la base le avisa a la Edge Function (avisos push e IA) firmando con él.
+create table if not exists public.nexo_internal (id int primary key check (id = 1), secret text not null);
+insert into public.nexo_internal (id, secret) values (1, replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')) on conflict (id) do nothing;
+alter table public.nexo_internal enable row level security;
+revoke all on public.nexo_internal from anon, authenticated;
+
+-- Cada mensaje de cliente despierta a la Edge Function (avisos push + IA en el servidor).
+create or replace function public.nexo_wake() returns trigger
+language plpgsql volatile security definer set search_path = public as $$
+declare k text; base text;
+begin
+  if new.dir = 'note' then return new; end if;
+  -- Respuestas de la tienda: solo si el cliente tiene cuenta (para avisarle a su celular).
+  if new.dir <> 'in' and not exists (select 1 from public.chat_threads where id = new.thread_id and customer_id is not null) then return new; end if;
+  select secret into k from public.nexo_internal where id = 1;
+  base := current_setting('app.nexo_url', true);
+  if coalesce(base, '') = '' then base := (select value from public.nexo_settings where key = 'functions_url'); end if;
+  if coalesce(base, '') = '' or k is null then return new; end if;
+  begin
+    perform net.http_post(url := base || '/nexo?canal=interno', body := jsonb_build_object('message', new.id),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-nexo-internal', k));
+  exception when others then null;
+  end;
+  return new;
+end $$;
+create table if not exists public.nexo_settings (key text primary key, value text not null);
+alter table public.nexo_settings enable row level security;
+revoke all on public.nexo_settings from anon, authenticated;
+drop trigger if exists nexo_wake on public.chat_messages;
+create trigger nexo_wake after insert on public.chat_messages for each row execute function public.nexo_wake();
+
+-- ---------- Inicio con QR ----------
+create table if not exists public.nexo_qr (
+  id uuid primary key default gen_random_uuid(),
+  secret_hash text not null,
+  ua text not null default '',
+  created_at timestamptz not null default now(),
+  seen boolean not null default false,
+  approved_by uuid references auth.users(id) on delete cascade,
+  token_hash text,
+  done boolean not null default false
+);
+alter table public.nexo_qr enable row level security;
+revoke all on public.nexo_qr from anon, authenticated;
+
+-- El computador pide un QR. Devuelve el id (va en el QR) y un secreto (solo lo guarda el computador).
+create or replace function public.nexo_qr_new(p_ua text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare sec text; qid uuid; n int;
+begin
+  delete from public.nexo_qr where created_at < now() - interval '1 hour';
+  select count(*) into n from public.nexo_qr where created_at > now() - interval '1 minute';
+  if n >= 120 then raise exception 'Muchos códigos a la vez. Intenta en un minuto.'; end if;
+  sec := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into public.nexo_qr (secret_hash, ua) values (public.nx_sha(sec), left(coalesce(p_ua, ''), 160)) returning id into qid;
+  return jsonb_build_object('id', qid, 'secret', sec);
+end $$;
+
+-- El computador pregunta si ya lo aprobaron. El enlace de un solo uso sale UNA vez.
+create or replace function public.nexo_qr_poll(p_id uuid, p_secret text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare q public.nexo_qr; tok text;
+begin
+  select * into q from public.nexo_qr where id = p_id and secret_hash = public.nx_sha(p_secret) and length(coalesce(p_secret, '')) >= 32;
+  if q.id is null or q.done then return jsonb_build_object('estado', 'vencido'); end if;
+  if q.token_hash is not null then
+    tok := q.token_hash;
+    update public.nexo_qr set token_hash = null, done = true where id = q.id;
+    return jsonb_build_object('estado', 'listo', 'token_hash', tok);
+  end if;
+  if q.created_at < now() - interval '3 minutes' then return jsonb_build_object('estado', 'vencido'); end if;
+  return jsonb_build_object('estado', case when q.seen then 'escaneado' else 'esperando' end);
+end $$;
+
+-- El celular (con sesión) abre el QR: ve en qué navegador va a entrar antes de aprobar.
+create or replace function public.nexo_qr_info(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare q public.nexo_qr;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  select * into q from public.nexo_qr where id = p_id;
+  if q.id is null or q.done or q.approved_by is not null or q.created_at < now() - interval '3 minutes' then return jsonb_build_object('ok', false); end if;
+  update public.nexo_qr set seen = true where id = q.id;
+  return jsonb_build_object('ok', true, 'ua', q.ua, 'at', q.created_at);
+end $$;
+
+-- Solo la Edge Function (llave de servicio) guarda el enlace aprobado.
+create or replace function public.nexo_qr_set(p_id uuid, p_user uuid, p_hash text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  update public.nexo_qr set approved_by = p_user, token_hash = p_hash
+    where id = p_id and approved_by is null and not done and created_at > now() - interval '3 minutes';
+  return found;
+end $$;
+
+-- ---------- Tiendas del usuario y equipo ----------
+create or replace function public.nexo_my_shops() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by x->>'name'), '[]') from (
+    select jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name, 'code', s.code, 'role', 'dueño') x from public.shops s where s.owner_id = auth.uid()
+    union all
+    select jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name, 'code', s.code, 'role', m.role) from public.shop_members m join public.shops s on s.id = m.shop_id where m.user_id = auth.uid()
+  ) q $$;
+
+-- Busca una tienda por su código (o su dirección) para escribirle.
+create or replace function public.nexo_shop_by_code(p_code text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('slug', slug, 'name', name, 'code', code) from public.shops
+  where code = upper(btrim(coalesce(p_code, ''))) or slug = lower(btrim(coalesce(p_code, '')))
+  order by (code = upper(btrim(coalesce(p_code, '')))) desc limit 1 $$;
+
+create or replace function public.nexo_team(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare own uuid;
+begin
+  if not public.nx_can_chat(p_shop) then raise exception 'Sin permiso'; end if;
+  select owner_id into own from public.shops where id = p_shop;
+  return jsonb_build_object(
+    'members', (select coalesce(jsonb_agg(jsonb_build_object('user_id', u.id, 'role', 'dueño', 'name', coalesce(nullif(p.name, ''), split_part(u.email, '@', 1)), 'email', u.email)), '[]')
+                from auth.users u left join public.nexo_profiles p on p.user_id = u.id where u.id = own)
+             || (select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'role', m.role, 'name', coalesce(nullif(m.name, ''), nullif(p.name, ''), split_part(m.email, '@', 1)), 'email', m.email) order by m.created_at), '[]')
+                from public.shop_members m left join public.nexo_profiles p on p.user_id = m.user_id where m.shop_id = p_shop),
+    'invites', case when public.nx_shop_role(p_shop) in ('dueño', 'admin') then
+                (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'role', i.role, 'name', i.name, 'expires_at', i.expires_at) order by i.created_at desc), '[]')
+                 from public.shop_invites i where i.shop_id = p_shop and i.used_at is null and i.expires_at > now()) else '[]' end);
+end $$;
+
+-- El dueño (o un admin) crea una invitación. El enlace lleva un token; en la base queda su SHA-256.
+create or replace function public.nexo_invite_create(p_shop uuid, p_role text, p_name text) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare tok text; n int;
+begin
+  if public.nx_shop_role(p_shop) not in ('dueño', 'admin') then raise exception 'Solo el dueño o un administrador invita al equipo'; end if;
+  if p_role not in ('admin', 'agente') then raise exception 'Rol no válido'; end if;
+  if p_role = 'admin' and public.nx_shop_role(p_shop) <> 'dueño' then raise exception 'Solo el dueño crea administradores'; end if;
+  select count(*) into n from public.shop_invites where shop_id = p_shop and used_at is null and expires_at > now();
+  if n >= 30 then raise exception 'Tienes muchas invitaciones abiertas: borra alguna primero'; end if;
+  select count(*) into n from public.shop_members where shop_id = p_shop;
+  if n >= 50 then raise exception 'El equipo llegó al máximo de 50 personas'; end if;
+  tok := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into public.shop_invites (shop_id, token_hash, role, name) values (p_shop, public.nx_sha(tok), p_role, left(btrim(coalesce(p_name, '')), 60));
+  return tok;
+end $$;
+
+create or replace function public.nexo_invite_info(p_token text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('shop', s.name, 'code', s.code, 'role', i.role) from public.shop_invites i join public.shops s on s.id = i.shop_id
+  where i.token_hash = public.nx_sha(p_token) and i.used_at is null and i.expires_at > now() and length(coalesce(p_token, '')) >= 32 $$;
+
+create or replace function public.nexo_invite_accept(p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare i public.shop_invites; em text;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  select * into i from public.shop_invites where token_hash = public.nx_sha(p_token) and used_at is null and expires_at > now() and length(coalesce(p_token, '')) >= 32 for update;
+  if i.id is null then raise exception 'La invitación venció o ya se usó. Pide una nueva.'; end if;
+  if exists (select 1 from public.shops where id = i.shop_id and owner_id = auth.uid()) then raise exception 'Ya eres el dueño de esta tienda'; end if;
+  -- Quien invitó debe seguir siendo dueño o administrador (si lo sacaron, su invitación no vale).
+  if i.created_by is not null and public.nexo_srv_role(i.shop_id, i.created_by) not in ('dueño', 'admin') then raise exception 'La invitación venció o ya se usó. Pide una nueva.'; end if;
+  select email into em from auth.users where id = auth.uid();
+  insert into public.shop_members (shop_id, user_id, role, name, email) values (i.shop_id, auth.uid(), i.role, i.name, coalesce(em, ''))
+    on conflict (shop_id, user_id) do update set role = excluded.role;
+  update public.shop_invites set used_by = auth.uid(), used_at = now() where id = i.id;
+  return jsonb_build_object('shop', i.shop_id);
+end $$;
+
+create or replace function public.nexo_invite_revoke(p_shop uuid, p_id uuid) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.nx_shop_role(p_shop) not in ('dueño', 'admin') then raise exception 'Sin permiso'; end if;
+  delete from public.shop_invites where id = p_id and shop_id = p_shop;
+  return found;
+end $$;
+
+-- El dueño quita a alguien (un admin quita asesores); cualquiera puede salirse.
+create or replace function public.nexo_member_remove(p_shop uuid, p_user uuid) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare me text; target text;
+begin
+  me := public.nx_shop_role(p_shop);
+  select role into target from public.shop_members where shop_id = p_shop and user_id = p_user;
+  if target is null then return false; end if;
+  if not (p_user = auth.uid() or me = 'dueño' or (me = 'admin' and target = 'agente')) then raise exception 'Sin permiso'; end if;
+  delete from public.shop_members where shop_id = p_shop and user_id = p_user;
+  delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null;
+  update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user;
+  return true;
+end $$;
+
+-- ---------- Cliente con cuenta Nexo ----------
+create or replace function public.nexo_me_threads() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'shop', s.name, 'code', s.code, 'slug', s.slug, 'preview', t.last_preview,
+    'at', t.last_at, 'unread', t.cust_unread, 'status', t.status) order by t.last_at desc), '[]')
+  from public.chat_threads t join public.shops s on s.id = t.shop_id where t.customer_id = auth.uid() $$;
+
+create or replace function public.nexo_me_start(p_code text) returns uuid
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; tid uuid; em text; nm text; n int;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  select * into s from public.shops where code = upper(btrim(coalesce(p_code, ''))) or slug = lower(btrim(coalesce(p_code, '')))
+    order by (code = upper(btrim(coalesce(p_code, '')))) desc limit 1;
+  if s.id is null then raise exception 'No encontramos una tienda con ese código'; end if;
+  select id into tid from public.chat_threads where shop_id = s.id and customer_id = auth.uid() and channel = 'web';
+  if tid is not null then return tid; end if;
+  select count(*) into n from public.chat_threads where customer_id = auth.uid() and created_at > now() - interval '1 hour';
+  if n >= 20 then raise exception 'Abriste muchos chats seguidos. Intenta más tarde.'; end if;
+  select email into em from auth.users where id = auth.uid();
+  select name into nm from public.nexo_profiles where user_id = auth.uid();
+  insert into public.chat_threads (shop_id, channel, address, name, contact, customer_id)
+    values (s.id, 'web', '', left(coalesce(nullif(nm, ''), split_part(coalesce(em, ''), '@', 1)), 80),
+      jsonb_build_object('email', coalesce(em, ''), 'account', true, 'phone', coalesce((select phone from public.nexo_profiles where user_id = auth.uid()), '')), auth.uid())
+    returning id into tid;
+  return tid;
+end $$;
+
+create or replace function public.nexo_me_post(p_thread uuid, p_text text, p_reply bigint default null) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads; n int; mid bigint;
+begin
+  select * into t from public.chat_threads where id = p_thread and customer_id = auth.uid() and auth.uid() is not null;
+  if t.id is null then raise exception 'Chat no encontrado'; end if;
+  if length(btrim(coalesce(p_text, ''))) = 0 then raise exception 'Escribe un mensaje'; end if;
+  select count(*) into n from public.chat_messages where thread_id = t.id and dir = 'in' and created_at > now() - interval '1 minute';
+  if n >= 15 then raise exception 'Vas muy rápido: espera un momento.'; end if;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, reply_to, sender, meta)
+    values (t.shop_id, t.id, 'in', left(btrim(p_text), 2000),
+      (select id from public.chat_messages where id = p_reply and thread_id = t.id and dir <> 'note'), auth.uid(), '{"account":true}')
+    returning id into mid;
+  return mid;
+end $$;
+
+create or replace function public.nexo_me_read(p_thread uuid) returns boolean
+language sql volatile security definer set search_path = public as $$
+  update public.chat_threads set cust_unread = 0 where id = p_thread and customer_id = auth.uid() returning true $$;
+
+-- Pasa un chat que empezó en la tienda (sin cuenta) a la cuenta del cliente.
+create or replace function public.chat_claim(p_slug text, p_thread uuid, p_token text) returns uuid
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads; other uuid; em text;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  t := public.nx_chat_thread(p_slug, p_thread, p_token);
+  if t.id is null then raise exception 'Chat no encontrado'; end if;
+  if t.customer_id = auth.uid() then return t.id; end if;
+  if t.customer_id is not null then raise exception 'Este chat ya pertenece a otra cuenta'; end if;
+  select id into other from public.chat_threads where shop_id = t.shop_id and customer_id = auth.uid() and channel = 'web';
+  if other is not null then
+    update public.chat_messages set thread_id = other where thread_id = t.id;
+    delete from public.chat_threads where id = t.id;
+    return other;
+  end if;
+  select email into em from auth.users where id = auth.uid();
+  -- El token del navegador deja de servir: desde ahora el chat solo se abre con la cuenta.
+  update public.chat_threads set customer_id = auth.uid(), secret_hash = null, contact = contact || jsonb_build_object('account', true, 'email', coalesce(em, '')) where id = t.id;
+  return t.id;
+end $$;
+
+-- ---------- Fotos y archivos (Storage privado) ----------
+create or replace function public.nx_try_uuid(t text) returns uuid language plpgsql immutable as $$
+begin return t::uuid; exception when others then return null; end $$;
+
+do $$ begin
+  if exists (select 1 from information_schema.schemata where schema_name = 'storage') then
+    insert into storage.buckets (id, name, public, file_size_limit)
+      values ('nexo-media', 'nexo-media', false, 16777216) on conflict (id) do nothing;
+    -- El equipo solo lee y sube archivos nuevos: nadie puede borrar ni reemplazar las fotos de un chat.
+    execute 'drop policy if exists nexo_media_team on storage.objects';
+    execute 'drop policy if exists nexo_media_team_read on storage.objects';
+    execute $p$create policy nexo_media_team_read on storage.objects for select to authenticated
+      using (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))$p$;
+    execute 'drop policy if exists nexo_media_team_insert on storage.objects';
+    execute $p$create policy nexo_media_team_insert on storage.objects for insert to authenticated
+      with check (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))$p$;
+    execute 'drop policy if exists nexo_media_customer on storage.objects';
+    execute $p$create policy nexo_media_customer on storage.objects for select to authenticated
+      using (bucket_id = 'nexo-media' and public.nx_my_thread(public.nx_try_uuid((storage.foldername(name))[2]))
+        and exists (select 1 from public.chat_threads t where t.id = public.nx_try_uuid((storage.foldername(name))[2]) and t.shop_id = public.nx_try_uuid((storage.foldername(name))[1]) and public.nx_my_thread(t.id)))$p$;
+  end if;
+end $$;
+
+-- ---------- Realtime: también hilos (no leídos, asignado) y tareas ----------
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'chat_threads') then
+      execute 'alter publication supabase_realtime add table public.chat_threads'; end if;
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'chat_tasks') then
+      execute 'alter publication supabase_realtime add table public.chat_tasks'; end if;
+  end if;
+end $$;
+
+-- ---------- Claves nuevas: página de Facebook (Messenger/Instagram) e IA ----------
+alter table public.shop_secrets drop constraint if exists shop_secrets_name_check;
+alter table public.shop_secrets add constraint shop_secrets_name_check check (name in ('brevo_key', 'wompi_integrity', 'wompi_events', 'wa_token', 'wa_app_secret', 'twilio_token', 'fb_page_token', 'ai_key'));
+
+create or replace function public.set_shop_secret(p_shop uuid, p_name text, p_value text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.nx_is_owner(p_shop) then raise exception 'Sin permiso'; end if;
+  if p_name not in ('brevo_key', 'wompi_integrity', 'wompi_events', 'wa_token', 'wa_app_secret', 'twilio_token', 'fb_page_token', 'ai_key') then raise exception 'Clave no válida'; end if;
+  if coalesce(btrim(p_value), '') = '' then delete from public.shop_secrets where shop_id = p_shop and name = p_name; return false; end if;
+  if length(p_value) > 600 then raise exception 'Clave demasiado larga'; end if;
+  if p_name = 'wompi_integrity' and btrim(p_value) !~ '^(test|prod)_integrity_[A-Za-z0-9_-]+$' then raise exception 'El secreto de integridad empieza por test_integrity_ o prod_integrity_'; end if;
+  if p_name = 'wompi_events' and btrim(p_value) !~ '^(test|prod)_events_[A-Za-z0-9_-]+$' then raise exception 'El secreto de eventos empieza por test_events_ o prod_events_'; end if;
+  if p_name = 'wa_app_secret' and btrim(p_value) !~ '^[a-f0-9]{32}$' then raise exception 'La clave secreta de la app de Meta tiene 32 letras y números (a-f, 0-9)'; end if;
+  if p_name = 'twilio_token' and btrim(p_value) !~ '^[a-f0-9]{32}$' then raise exception 'El Auth Token de Twilio tiene 32 letras y números (a-f, 0-9)'; end if;
+  if p_name = 'ai_key' and btrim(p_value) !~ '^sk-ant-[A-Za-z0-9_-]{20,}$' then raise exception 'La clave de Claude empieza por sk-ant-'; end if;
+  insert into public.shop_secrets (shop_id, name, value) values (p_shop, p_name, btrim(p_value))
+    on conflict (shop_id, name) do update set value = excluded.value, updated_at = now();
+  return true;
+end $$;
+
+-- ---------- Permisos ----------
+revoke execute on function public.nexo_qr_set(uuid, uuid, text), public.nexo_touch(), public.nexo_wake(), public.nx_new_code() from public, anon, authenticated;
+revoke execute on function public.nexo_qr_new(text), public.nexo_qr_poll(uuid, text), public.nexo_qr_info(uuid), public.nexo_my_shops(), public.nexo_shop_by_code(text),
+  public.nexo_team(uuid), public.nexo_invite_create(uuid, text, text), public.nexo_invite_info(text), public.nexo_invite_accept(text), public.nexo_invite_revoke(uuid, uuid),
+  public.nexo_member_remove(uuid, uuid), public.nexo_me_threads(), public.nexo_me_start(text), public.nexo_me_post(uuid, text, bigint), public.nexo_me_read(uuid),
+  public.chat_claim(text, uuid, text), public.nx_can_chat(uuid), public.nx_shop_role(uuid), public.nx_my_thread(uuid) from public, anon;
+grant execute on function public.nexo_qr_new(text), public.nexo_qr_poll(uuid, text), public.nexo_shop_by_code(text), public.nexo_invite_info(text) to anon, authenticated;
+grant execute on function public.nexo_qr_info(uuid), public.nexo_my_shops(), public.nexo_team(uuid), public.nexo_invite_create(uuid, text, text), public.nexo_invite_accept(text),
+  public.nexo_invite_revoke(uuid, uuid), public.nexo_member_remove(uuid, uuid), public.nexo_me_threads(), public.nexo_me_start(text), public.nexo_me_post(uuid, text, bigint),
+  public.nexo_me_read(uuid), public.chat_claim(text, uuid, text), public.nx_can_chat(uuid), public.nx_shop_role(uuid), public.nx_my_thread(uuid) to authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.nexo_qr_set(uuid, uuid, text), public.nexo_inbound(uuid, text, text, text, text, text, jsonb), public.nexo_thread_for(uuid, text, text, text) to service_role';
+    execute 'grant select on public.nexo_internal, public.nexo_push, public.shop_members, public.nexo_profiles, public.chat_quick to service_role';
+    execute 'grant delete on public.nexo_push to service_role';
+    execute 'grant select, insert, update on public.chat_threads, public.chat_messages to service_role';
+  end if;
+end $$;
+
+-- ---------- Solo para la Edge Function (llave de servicio) ----------
+create or replace function public.nexo_srv_role(p_shop uuid, p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(case when exists (select 1 from public.shops where id = p_shop and owner_id = p_user) then 'dueño'
+    else (select role from public.shop_members where shop_id = p_shop and user_id = p_user) end, '') $$;
+
+create or replace function public.nexo_srv_internal_ok(p_key text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.nexo_internal where id = 1 and secret = p_key and length(coalesce(p_key, '')) >= 32) $$;
+
+-- Hilo para subir un archivo: visitante web (token) o cliente con cuenta (p_user). Frena abusos.
+create or replace function public.nexo_srv_upload_thread(p_slug text, p_thread uuid, p_token text, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare t public.chat_threads; n int;
+begin
+  if p_user is not null then select * into t from public.chat_threads where id = p_thread and customer_id = p_user;
+  else t := public.nx_chat_thread(p_slug, p_thread, p_token); end if;
+  if t.id is null then return null; end if;
+  select count(*) into n from public.chat_messages where thread_id = t.id and dir = 'in' and meta ? 'media' and created_at > now() - interval '10 minutes';
+  if n >= 10 then raise exception 'Enviaste muchos archivos seguidos. Espera unos minutos.'; end if;
+  return jsonb_build_object('id', t.id, 'shop_id', t.shop_id, 'channel', t.channel);
+end $$;
+
+-- Todo lo que la función necesita saber cuando entra un mensaje (avisos push e IA).
+create or replace function public.nexo_srv_event(p_message bigint) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare m public.chat_messages; t public.chat_threads; s public.shops; pub jsonb;
+begin
+  select * into m from public.chat_messages where id = p_message;
+  if m.id is null then return null; end if;
+  select * into t from public.chat_threads where id = m.thread_id;
+  select * into s from public.shops where id = m.shop_id;
+  select data into pub from public.shop_public where shop_id = s.id;
+  return jsonb_build_object(
+    'message', jsonb_build_object('id', m.id, 'dir', m.dir, 'body', m.body, 'meta', m.meta),
+    'thread', jsonb_build_object('id', t.id, 'channel', t.channel, 'address', t.address, 'name', t.name, 'assignee', t.assignee, 'last_in_at', t.last_in_at),
+    'customer_id', t.customer_id,
+    'shop', jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name),
+    'staff', (select coalesce(jsonb_agg(u), '[]') from (select s.owner_id u union select user_id from public.shop_members where shop_id = s.id) x),
+    'human_recent', exists (select 1 from public.chat_messages where thread_id = t.id and dir = 'out' and not coalesce((meta->>'auto')::boolean, false) and created_at > now() - interval '30 minutes'),
+    'answered', exists (select 1 from public.chat_messages where thread_id = t.id and id > m.id and dir in ('out', 'bot')),
+    'ai_today', (select count(*) from public.chat_messages where thread_id = t.id and meta ? 'ai' and created_at > now() - interval '1 day'),
+    'ai_shop_today', (select count(*) from public.chat_messages where shop_id = s.id and meta ? 'ai' and created_at > now() - interval '1 day'),
+    -- Las respuestas que calculó el navegador del visitante NO cuentan como de la tienda (no son confiables).
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('dir', h.dir, 'body', h.body) order by h.id), '[]') from (select id, dir, body from public.chat_messages where thread_id = t.id and dir <> 'note' and not (dir = 'bot' and coalesce((meta->>'browser')::boolean, false)) and id <= m.id order by id desc limit 14) h),
+    'store', jsonb_build_object('name', coalesce(pub->'settings'->>'storeName', s.name), 'url', coalesce(pub->'settings'->>'storeUrl', ''),
+      'currency', coalesce(pub->'settings'->>'currency', 'COP'),
+      'products', (select coalesce(jsonb_agg(jsonb_build_object('t', p->>'title', 'p', p->>'price', 's', p->>'slug', 'q', p->>'stock', 'd', left(regexp_replace(coalesce(p->>'description', ''), '<[^>]+>', ' ', 'g'), 160))), '[]')
+        from (select p from jsonb_array_elements(coalesce(pub->'products', '[]')) p where coalesce(p->>'status', 'active') in ('active', 'activo') limit 80) x)));
+end $$;
+
+create or replace function public.nexo_srv_subs(p_users uuid[]) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'endpoint', endpoint, 'p256dh', p256dh, 'auth', auth)), '[]') from public.nexo_push where user_id = any(p_users) $$;
+create or replace function public.nexo_srv_unsub(p_id bigint) returns boolean
+language sql volatile security definer set search_path = public as $$ delete from public.nexo_push where id = p_id returning true $$;
+
+create or replace function public.nexo_srv_set_media(p_message bigint, p_media jsonb) returns boolean
+language sql volatile security definer set search_path = public as $$
+  update public.chat_messages set meta = meta || jsonb_build_object('media', p_media) where id = p_message returning true $$;
+
+-- Envía y guarda un mensaje de la tienda (quién lo envió, respuesta citada y archivo).
+create or replace function public.nexo_srv_out(p_shop uuid, p_thread uuid, p_dir text, p_body text, p_ext text, p_status text, p_meta jsonb, p_sender uuid, p_reply bigint) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare r public.chat_messages;
+begin
+  if p_dir not in ('out', 'bot') then raise exception 'dir'; end if;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, ext_id, status, meta, sender, reply_to)
+    values (p_shop, p_thread, p_dir, left(coalesce(nullif(btrim(p_body), ''), '📎 Archivo'), 4096), nullif(p_ext, ''), coalesce(p_status, 'ok'), coalesce(p_meta, '{}'), p_sender,
+      (select id from public.chat_messages where id = p_reply and thread_id = p_thread))
+    returning * into r;
+  return to_jsonb(r);
+end $$;
+
+-- La IA pidió un asesor: el chat queda «pendiente» y con la etiqueta «asesor».
+create or replace function public.nexo_srv_handoff(p_thread uuid) returns boolean
+language sql volatile security definer set search_path = public as $$
+  update public.chat_threads set status = 'pendiente', tags = case when 'asesor' = any(tags) or cardinality(tags) >= 12 then tags else tags || '{asesor}'::text[] end
+  where id = p_thread returning true $$;
+
+create or replace function public.nexo_srv_in_media(p_thread uuid, p_body text, p_media jsonb, p_user uuid) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare t public.chat_threads; mid bigint;
+begin
+  select * into t from public.chat_threads where id = p_thread;
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, sender) values (t.shop_id, t.id, 'in', left(coalesce(nullif(btrim(p_body), ''), '📎 Archivo'), 2000), jsonb_build_object('media', p_media), p_user)
+    returning id into mid;
+  return mid;
+end $$;
+
+revoke execute on function public.nexo_srv_role(uuid, uuid), public.nexo_srv_internal_ok(text), public.nexo_srv_upload_thread(text, uuid, text, uuid), public.nexo_srv_event(bigint),
+  public.nexo_srv_subs(uuid[]), public.nexo_srv_unsub(bigint), public.nexo_srv_set_media(bigint, jsonb), public.nexo_srv_out(uuid, uuid, text, text, text, text, jsonb, uuid, bigint),
+  public.nexo_srv_in_media(uuid, text, jsonb, uuid), public.nexo_srv_handoff(uuid) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.nexo_srv_role(uuid, uuid), public.nexo_srv_internal_ok(text), public.nexo_srv_upload_thread(text, uuid, text, uuid), public.nexo_srv_event(bigint),
+      public.nexo_srv_subs(uuid[]), public.nexo_srv_unsub(bigint), public.nexo_srv_set_media(bigint, jsonb), public.nexo_srv_out(uuid, uuid, text, text, text, text, jsonb, uuid, bigint),
+      public.nexo_srv_in_media(uuid, text, jsonb, uuid), public.nexo_srv_handoff(uuid) to service_role';
+  end if;
+end $$;
+
+-- Funciones de disparador: nadie las llama por la API.
+revoke execute on function public.nexo_assignee_check(), public.nx_code_lock() from public, anon, authenticated;
+alter function public.nx_try_uuid(text) set search_path = public;
+
+-- Claves de avisos push (VAPID): las genera la Edge Function una vez y las guarda aquí (solo la llave de servicio).
+alter table public.nexo_internal add column if not exists vapid_public text;
+alter table public.nexo_internal add column if not exists vapid_private text;
+create or replace function public.nexo_srv_vapid() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('publicKey', vapid_public, 'privateKey', vapid_private) from public.nexo_internal where id = 1 $$;
+create or replace function public.nexo_srv_vapid_set(p_public text, p_private text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if p_public !~ '^[A-Za-z0-9_-]{80,90}$' or p_private !~ '^[A-Za-z0-9_-]{40,45}$' then raise exception 'claves'; end if;
+  update public.nexo_internal set vapid_public = p_public, vapid_private = p_private where id = 1 and vapid_public is null;
+  return public.nexo_srv_vapid();
+end $$;
+revoke execute on function public.nexo_srv_vapid(), public.nexo_srv_vapid_set(text, text) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.nexo_srv_vapid(), public.nexo_srv_vapid_set(text, text) to service_role';
+  end if;
+end $$;
+
+-- La base avisa a la Edge Function (avisos push e IA). Cambia el proyecto si usas otro.
+-- La URL de las funciones NO va aquí: cada instalación pone la suya (en Nexlora ya está guardada).
+-- Mientras falte, nexo_wake no llama a nadie. Para activarlo:
+--   insert into public.nexo_settings (key, value) values ('functions_url', 'https://<proyecto>.supabase.co/functions/v1');
+
+-- Nexo: niveles del equipo (23/12/2026). Requiere Nexo v2.
+-- dueño (5) > admin (4) > supervisor (3) > agente (2) > lector (1).
+--   lector:     ve los chats y las tareas; no escribe nada.
+--   agente:     responde, asigna, crea y cierra tareas; borra solo las tareas que él creó.
+--   supervisor: además, difusiones, respuestas rápidas y borrar cualquier tarea.
+--   admin:      además, invitar, quitar y cambiar niveles (sin tocar a otros admin).
+-- (Borrar chats y mensajes no lo puede hacer nadie del equipo: no tiene permiso de columnas desde v2.)
+--   dueño:      todo, y es el único que crea administradores.
+
+alter table public.shop_members drop constraint if exists shop_members_role_check;
+alter table public.shop_members add constraint shop_members_role_check check (role in ('admin', 'supervisor', 'agente', 'lector'));
+alter table public.shop_invites drop constraint if exists shop_invites_role_check;
+alter table public.shop_invites add constraint shop_invites_role_check check (role in ('admin', 'supervisor', 'agente', 'lector'));
+
+create or replace function public.nx_role_rank(p_role text) returns int
+language sql immutable set search_path = public as $$
+  select case p_role when 'dueño' then 5 when 'admin' then 4 when 'supervisor' then 3 when 'agente' then 2 when 'lector' then 1 else 0 end $$;
+
+-- Nivel de quien llama en la tienda (0 si no es del equipo).
+create or replace function public.nx_shop_rank(p_shop uuid) returns int
+language sql stable security definer set search_path = public as $$ select public.nx_role_rank(public.nx_shop_role(p_shop)) $$;
+
+-- Chats
+drop policy if exists chat_threads_owner on public.chat_threads;
+drop policy if exists chat_threads_team_read on public.chat_threads;
+drop policy if exists chat_threads_team_edit on public.chat_threads;
+create policy chat_threads_team_read on public.chat_threads for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);
+create policy chat_threads_team_edit on public.chat_threads for update to authenticated using (public.nx_shop_rank(shop_id) >= 2) with check (public.nx_shop_rank(shop_id) >= 2);
+
+-- Mensajes
+drop policy if exists chat_messages_owner on public.chat_messages;
+drop policy if exists chat_messages_team_read on public.chat_messages;
+drop policy if exists chat_messages_team_write on public.chat_messages;
+drop policy if exists chat_messages_team_edit on public.chat_messages;
+create policy chat_messages_team_read on public.chat_messages for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);
+create policy chat_messages_team_write on public.chat_messages for insert to authenticated
+  with check (public.nx_shop_rank(shop_id) >= 2 and dir in ('out', 'note') and exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_messages.shop_id));
+create policy chat_messages_team_edit on public.chat_messages for update to authenticated using (public.nx_shop_rank(shop_id) >= 2) with check (public.nx_shop_rank(shop_id) >= 2);
+
+-- Tareas
+drop policy if exists chat_tasks_team on public.chat_tasks;
+drop policy if exists chat_tasks_team_read on public.chat_tasks;
+drop policy if exists chat_tasks_team_write on public.chat_tasks;
+drop policy if exists chat_tasks_team_edit on public.chat_tasks;
+drop policy if exists chat_tasks_team_delete on public.chat_tasks;
+create policy chat_tasks_team_read on public.chat_tasks for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);
+create policy chat_tasks_team_write on public.chat_tasks for insert to authenticated
+  with check (public.nx_shop_rank(shop_id) >= 2 and (thread_id is null or exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_tasks.shop_id)));
+create policy chat_tasks_team_edit on public.chat_tasks for update to authenticated using (public.nx_shop_rank(shop_id) >= 2)
+  with check (public.nx_shop_rank(shop_id) >= 2 and (thread_id is null or exists (select 1 from public.chat_threads t where t.id = thread_id and t.shop_id = chat_tasks.shop_id)));
+create policy chat_tasks_team_delete on public.chat_tasks for delete to authenticated
+  using (public.nx_shop_rank(shop_id) >= 3 or (public.nx_shop_rank(shop_id) >= 2 and created_by = auth.uid()));
+
+-- Respuestas rápidas: todos las usan; las crean y borran supervisor en adelante.
+drop policy if exists chat_quick_team on public.chat_quick;
+drop policy if exists chat_quick_team_read on public.chat_quick;
+drop policy if exists chat_quick_team_manage on public.chat_quick;
+create policy chat_quick_team_read on public.chat_quick for select to authenticated using (public.nx_shop_rank(shop_id) >= 1);
+create policy chat_quick_team_manage on public.chat_quick for all to authenticated using (public.nx_shop_rank(shop_id) >= 3) with check (public.nx_shop_rank(shop_id) >= 3);
+
+-- Archivos: el lector solo mira.
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') and exists (select 1 from pg_tables where schemaname = 'storage' and tablename = 'objects') then
+    execute 'drop policy if exists nexo_media_team_insert on storage.objects';
+    execute $p$create policy nexo_media_team_insert on storage.objects for insert to authenticated
+      with check (bucket_id = 'nexo-media' and public.nx_shop_rank(public.nx_try_uuid((storage.foldername(name))[1])) >= 2)$p$;
+  end if;
+end $$;
+
+-- Invitar: admin crea supervisor/agente/lector; solo el dueño crea admin.
+create or replace function public.nexo_invite_create(p_shop uuid, p_role text, p_name text) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare tok text; n int;
+begin
+  if public.nx_shop_rank(p_shop) < 4 then raise exception 'Solo el dueño o un administrador invita al equipo'; end if;
+  if p_role not in ('admin', 'supervisor', 'agente', 'lector') then raise exception 'Nivel no válido'; end if;
+  if p_role = 'admin' and public.nx_shop_role(p_shop) <> 'dueño' then raise exception 'Solo el dueño crea administradores'; end if;
+  select count(*) into n from public.shop_invites where shop_id = p_shop and used_at is null and expires_at > now();
+  if n >= 30 then raise exception 'Tienes muchas invitaciones abiertas: borra alguna primero'; end if;
+  select count(*) into n from public.shop_members where shop_id = p_shop;
+  if n >= 50 then raise exception 'El equipo llegó al máximo de 50 personas'; end if;
+  tok := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into public.shop_invites (shop_id, token_hash, role, name) values (p_shop, public.nx_sha(tok), p_role, left(btrim(coalesce(p_name, '')), 60));
+  return tok;
+end $$;
+
+-- Quitar a alguien: el dueño a cualquiera, un admin a quien esté por debajo; cualquiera puede salirse.
+create or replace function public.nexo_member_remove(p_shop uuid, p_user uuid) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare target text;
+begin
+  select role into target from public.shop_members where shop_id = p_shop and user_id = p_user;
+  if target is null then return false; end if;
+  if not (p_user = auth.uid() or public.nx_shop_role(p_shop) = 'dueño' or (public.nx_shop_rank(p_shop) = 4 and public.nx_role_rank(target) < 4)) then raise exception 'Sin permiso'; end if;
+  delete from public.shop_members where shop_id = p_shop and user_id = p_user;
+  delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null;
+  update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user;
+  return true;
+end $$;
+
+-- Cambiar el nivel de alguien del equipo.
+create or replace function public.nexo_member_role(p_shop uuid, p_user uuid, p_role text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare target text; me text := public.nx_shop_role(p_shop);
+begin
+  if p_role not in ('admin', 'supervisor', 'agente', 'lector') then raise exception 'Nivel no válido'; end if;
+  if p_user = auth.uid() then raise exception 'No puedes cambiar tu propio nivel'; end if;
+  select role into target from public.shop_members where shop_id = p_shop and user_id = p_user;
+  if target is null then return false; end if;
+  if not (me = 'dueño' or (me = 'admin' and public.nx_role_rank(target) < 4 and p_role <> 'admin')) then raise exception 'Sin permiso para cambiar ese nivel'; end if;
+  update public.shop_members set role = p_role where shop_id = p_shop and user_id = p_user;
+  if public.nx_role_rank(p_role) < 4 then delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null; end if;
+  if p_role = 'lector' then update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user; end if;
+  return true;
+end $$;
+
+-- Asignar chats: solo a quien puede responder (agente en adelante).
+create or replace function public.nexo_assignee_check() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.assignee is not null and new.assignee is distinct from old.assignee then
+    if not (exists (select 1 from public.shops where id = new.shop_id and owner_id = new.assignee)
+         or exists (select 1 from public.shop_members where shop_id = new.shop_id and user_id = new.assignee and role <> 'lector')) then
+      raise exception 'Solo puedes asignar el chat a alguien del equipo que pueda responder';
+    end if;
+  end if;
+  return new;
+end $$;
+
+revoke execute on function public.nx_shop_rank(uuid), public.nexo_member_role(uuid, uuid, text) from public, anon;
+grant execute on function public.nx_shop_rank(uuid), public.nexo_member_role(uuid, uuid, text) to authenticated;
+revoke execute on function public.nexo_assignee_check() from public, anon, authenticated;
+`;export{e as default};
