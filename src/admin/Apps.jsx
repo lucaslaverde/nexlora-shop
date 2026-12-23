@@ -8,6 +8,7 @@ import './discounts.css';
 import { FileText, Bell, Stamp } from 'lucide-react';
 import { NUDGES } from '../storefront/Nudges.jsx';
 import { LOYALTY_DEFAULT } from '../commerce/loyalty.js';
+import { downloadOdoo, ODOO_LABEL } from './odoo.js';
 
 // Apps propias de Nexlora: se instalan con un clic y funcionan en la tienda sin código.
 export const NATIVE_APPS = [
@@ -22,6 +23,7 @@ export const NATIVE_APPS = [
   { id: 'minorder', icon: ShoppingBag, name: 'Pedido mínimo', cat: 'Operación', text: 'Fija un valor mínimo de compra. El carrito y el checkout avisan cuánto falta y no dejan pedir por menos.' },
   { id: 'gift', icon: GiftIc, name: 'Opción de regalo', cat: 'Ventas', text: 'Casilla «Es para regalo» y mensaje para la tarjeta en el checkout. Llega en las notas del pedido.' },
   { id: 'together', icon: Link2, name: 'Se compran juntos', cat: 'Conversión', paid: true, text: 'En cada producto sugiere el que más se compra con él (según tus pedidos) con un botón «Agregar los dos». Puedes fijar parejas a mano.' },
+  { id: 'cuotas', icon: CreditCard, name: 'Pago a cuotas', cat: 'Ventas', text: 'Debajo del precio: «O págalo en 4 cuotas de $X con Addi». Tú eliges la entidad (Addi, Sistecrédito…), las cuotas y desde qué precio sale. El cobro en cuotas lo hace esa entidad con tu cuenta.' },
   { id: 'badges', icon: Tag, name: 'Etiquetas inteligentes', cat: 'Conversión', paid: true, text: 'Etiquetas «Más vendido», «Nuevo» y «Envío gratis» en las tarjetas. Marca tus 5 más vendidos con un clic, según tus pedidos.' },
 ];
 const BUILT_IN = [
@@ -43,6 +45,7 @@ const EXTERNAL = [
   { cat: 'Marketing', icon: Instagram, name: 'Instagram y Facebook Shop', text: 'Catálogo en Meta.' },
   { cat: 'Marketing', icon: Search, name: 'Google Shopping', text: 'Tus productos en Google.' },
   { cat: 'Analítica', icon: BarChart3, name: 'API de Conversiones de Meta', text: 'Ventas web y de chat enviadas desde el servidor.' },
+  { cat: 'Operación', icon: Boxes, name: 'Odoo (ERP)', text: 'Exporta productos, clientes y pedidos en archivos que Odoo importa directo (Inventario, Contactos y Ventas).', to: '#/apps/conexiones/odoo' },
   { cat: 'Operación', icon: Receipt, name: 'Facturación electrónica', text: 'Factura por pedido (DIAN).' },
   { cat: 'Operación', icon: Globe, name: 'Dominio propio', text: 'tutienda.com con https, gratis en GitHub Pages.', to: '#/configuracion/dominios' },
 ];
@@ -59,7 +62,7 @@ export default function Apps({ sub, id, sub2 }) {
       <Tabs className="subnav-tabs" value={tab} onChange={setTab} tabs={[{ id: 'instaladas', label: 'Instaladas', count: installed.length + BUILT_IN.length }, { id: 'tienda', label: 'Tienda de apps' }, { id: 'conexiones', label: 'Conexiones externas' }]} />
       {tab === 'instaladas' && <Installed installed={installed} />}
       {tab === 'tienda' && <AppStore />}
-      {tab === 'conexiones' && <External />}
+      {tab === 'conexiones' && (id === 'odoo' ? <OdooExport /> : <External />)}
     </div>
   );
 }
@@ -154,6 +157,12 @@ function AppSettings({ a }) {
         <Field label="Ayuda del mensaje"><input className="input" value={cfg.placeholder ?? 'Mensaje para la tarjeta (opcional)'} onChange={e => set('placeholder', e.target.value)} /></Field>
         <Field label="Nota debajo (opcional)" hint="Ej.: «Lo enviamos sin precio y con moño»."><input className="input" value={cfg.note ?? ''} onChange={e => set('note', e.target.value)} /></Field>
       </div>}
+      {a.id === 'cuotas' && <div className="grid-2">
+        <Field label="Entidad" hint="Aparece en el texto. Activa el pago con ella en su página."><input className="input" value={cfg.provider ?? 'Addi'} onChange={e => set('provider', e.target.value.slice(0, 30))} /></Field>
+        <Field label="Número de cuotas"><input className="input" type="number" min="2" max="24" value={cfg.n ?? 4} onChange={e => set('n', Math.min(24, Math.max(2, +e.target.value || 4)))} /></Field>
+        <Field label="Desde qué precio se muestra" hint="0 = en todos los productos."><input className="input" type="number" min="0" value={cfg.min ?? 0} onChange={e => set('min', Math.max(0, +e.target.value || 0))} /></Field>
+        <Field label="Texto" hint="{{n}} cuotas, {{valor}} de cada una, {{entidad}}."><input className="input" value={cfg.text ?? 'O págalo en {{n}} cuotas de {{valor}} con {{entidad}}'} onChange={e => set('text', e.target.value.slice(0, 120))} /></Field>
+      </div>}
       {a.id === 'together' && <TogetherSettings cfg={cfg} set={set} />}
       {a.id === 'badges' && <BadgeSettings cfg={cfg} set={set} />}
       {a.id === 'reviews' && <>
@@ -207,6 +216,27 @@ function BadgeSettings({ cfg, set }) {
     <label className="check"><input type="checkbox" checked={!!cfg.ship} onChange={e => set('ship', e.target.checked)} />«Envío gratis» cuando el producto solo ya alcanza el monto de envío gratis</label>
     <div className="row" style={{ gap: 8, marginTop: 8 }}><Btn onClick={markBest}>Marcar mis 5 más vendidos</Btn>{msg && <span className="muted sm">{msg}</span>}</div>
   </>;
+}
+
+function OdooExport() {
+  const { state } = useStore();
+  const [msg, setMsg] = useState('');
+  const go = kind => { const n = downloadOdoo(state, kind); setMsg(`Listo: ${n} fila${n === 1 ? '' : 's'} en el archivo de ${ODOO_LABEL[kind]}.`); };
+  return (
+    <div className="stack">
+      <a className="btn" href="#/apps/conexiones" style={{ alignSelf: 'flex-start' }}>← Conexiones</a>
+      <Card title="Odoo (ERP)">
+        <p className="muted sm" style={{ marginTop: 0 }}>Descarga archivos CSV con las columnas que Odoo reconoce solo. En Odoo: abre la lista (Productos, Contactos o Pedidos de venta) → ⚙ → <b>Importar registros</b> → sube el archivo → <b>Probar</b> → <b>Importar</b>. Importa primero productos y clientes, después los pedidos.</p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Btn variant="primary" onClick={() => go('productos')}>Productos y variantes</Btn>
+          <Btn onClick={() => go('clientes')}>Clientes</Btn>
+          <Btn onClick={() => go('pedidos')}>Pedidos</Btn>
+        </div>
+        {msg && <p className="tc-msg blue">{msg}</p>}
+        <p className="muted sm">Cada producto lleva su referencia interna (SKU o el id de Nexlora), así Odoo no lo duplica si lo vuelves a importar. Los precios salen tal cual están en tu tienda.</p>
+      </Card>
+    </div>
+  );
 }
 
 function External() {

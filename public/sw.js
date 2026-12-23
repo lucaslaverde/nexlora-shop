@@ -12,6 +12,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // Las demos 3D (public/demos) van directo a la red: no se guardan ni pisan la copia de la app.
+  if (new URL(req.url).pathname.includes('/demos/')) return;
   if (req.mode === 'navigate') {
     // Nexo Web y la tienda/panel se guardan cada uno en su propia copia.
     const page = new URL(req.url).pathname.endsWith('/nexo.html') ? './nexo.html' : './index.html';

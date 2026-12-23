@@ -415,6 +415,28 @@ function RichText({ s }) {
 }
 
 // El reproductor de YouTube pesa ~1 MB y deja cookies: se carga solo si el cliente toca «reproducir».
+// Proyecto inmobiliario en 3D (modelos de Blender en public/demos, con Three.js): torre con pisos o casa con recorrido.
+const DEMOS_3D = { 'Torre de apartamentos': 'torre3d', 'Casa campestre': 'lago3d' };
+function Proyecto3D({ s }) {
+  const [on, setOn] = useState(false);
+  const carpeta = DEMOS_3D[s.demo] || 'torre3d';
+  const base = import.meta.env.BASE_URL || '/';
+  const alto = Math.max(420, Math.min(900, +s.height || 640));
+  return (
+    <div className="sf-wrap">
+      <T k="title" as="h2" className="sf-h2 center" />
+      {s.text ? <p className="sf-sub center" style={{ maxWidth: 720, margin: '0 auto 18px' }}>{s.text}</p> : null}
+      <div className="sf-3d" style={{ height: alto }}>
+        {on ? <iframe src={`${base}demos/${carpeta}/index.html?embed=1`} title={s.title || 'Proyecto en 3D'} allow="fullscreen" loading="lazy" />
+          : <button type="button" className="sf-3d-go" onClick={() => setOn(true)} aria-label={'Abrir en 3D: ' + (s.title || 'proyecto')}>
+              <img src={`${base}demos/${carpeta}/portada.jpg`} alt="" loading="lazy" style={{ objectPosition: carpeta === 'torre3d' ? 'center 30%' : 'center' }} />
+              <span>{s.button || 'Ver en 3D'}</span>
+            </button>}
+      </div>
+    </div>
+  );
+}
+
 function Video({ s }) {
   const { editing } = useContext(EditCtx);
   const [on, setOn] = useState(false);
@@ -707,6 +729,11 @@ export const SECTIONS = {
   gallery: { name: 'Galería', cat: 'Contenido', C: Gallery, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Imágenes', type: 'items', sub: [{ key: 'image', label: 'URL de imagen', type: 'image' }], blank: { image: 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=800&h=800&fit=crop' } }], defaults: { title: 'Galería', items: [{ image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800&h=800&fit=crop' }, { image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800&h=800&fit=crop' }, { image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=800&h=800&fit=crop' }] } },
   logos: { name: 'Logos / prensa', cat: 'Confianza', C: Logos, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'items', label: 'Marcas', type: 'items', sub: [{ key: 'text', label: 'Nombre' }], blank: { text: 'Marca' } }], defaults: { title: 'Confían en nosotros', items: [{ text: 'Marca 1' }, { text: 'Marca 2' }, { text: 'Marca 3' }] } },
   'rich-text': { name: 'Texto enriquecido', cat: 'Contenido', C: RichText, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }, { key: 'align', label: 'Alineación', type: 'select', options: ['izquierda', 'centro'] }], defaults: { title: 'Título', text: 'Escribe aquí tu contenido.', align: 'centro' } },
+  'proyecto-3d': {
+    name: 'Proyecto inmobiliario en 3D', cat: 'Destacado', C: Proyecto3D,
+    fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' }, { key: 'demo', label: 'Modelo', type: 'select', options: Object.keys(DEMOS_3D) }, { key: 'button', label: 'Botón', type: 'text' }, { key: 'height', label: 'Alto (px)', type: 'range', min: 420, max: 900 }],
+    defaults: { title: 'Recorre el proyecto en 3D', text: 'Gira la torre, elige tu piso y mira precio y disponibilidad. Entra al apartamento y recórrelo cuarto por cuarto.', demo: 'Torre de apartamentos', button: 'Ver en 3D', height: 640 },
+  },
   video: { name: 'Video', cat: 'Contenido', C: Video, fields: [{ key: 'title', label: 'Título', type: 'text' }, { key: 'url', label: 'Enlace de YouTube', type: 'text' }], defaults: { title: 'Mira cómo funciona', url: '' } },
   footer: { name: 'Pie de página', cat: 'Pie', C: Footer, pad: [0, 0], fields: [{ key: 'layout', label: 'Estilo', type: 'select', options: ['clasico', 'prestige'] }, { key: 'text', label: 'Texto', type: 'text' }, { key: 'newsletterTitle', label: 'Título del boletín (Prestige)', type: 'text' }, { key: 'helpTitle', label: 'Título de ayuda (Prestige)', type: 'text' }, { key: 'help', label: 'Texto de ayuda: correo, teléfono (Prestige)', type: 'textarea' }, { key: 'instagram', label: 'Enlace de Instagram', type: 'text' }, { key: 'columns', label: 'Columnas', type: 'items', sub: [{ key: 'title', label: 'Título' }, { key: 'links', label: 'Enlaces', type: 'links' }], blank: { title: 'Columna', links: 'Enlace 1, Enlace 2' } }], defaults: { text: 'Gracias por visitarnos.', columns: [] } },
   'custom-code': {
