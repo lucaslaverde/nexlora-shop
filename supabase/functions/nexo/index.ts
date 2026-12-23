@@ -162,7 +162,8 @@ async function waGuard(shop: Shop, msg: { template?: unknown }) {
   if (msg.template) throw new Error('Modo solo responder (gratis): las plantillas y difusiones por WhatsApp están apagadas. Actívalas en Configuración → Canales si quieres pagar por ellas.');
   if (w.freeCap === false) return;
   const lim = freeLimit(w);
-  if (await waMonthCount(shop) >= lim) throw new Error(`Llegaste a las ${lim} respuestas gratis de WhatsApp de este mes: Nexo las pausó para que Meta no te cobre. Se reanudan el día 1, o sube el tope en Configuración → Canales.`);
+  const used = await waMonthCount(shop).catch(e => { console.warn('tope gratis', (e as Error).message); return -1; }); // si no se puede contar, no se deja al cliente sin respuesta
+  if (used >= lim) throw new Error(`Llegaste a las ${lim} respuestas gratis de WhatsApp de este mes: Nexo las pausó para que Meta no te cobre. Se reanudan el día 1, o sube el tope en Configuración → Canales.`);
 }
 type Media = { url: string; mime: string; name?: string };
 type Out = { text?: string; template?: { name: string; lang?: string; params?: string[] }; media?: Media; replyExt?: string; subject?: string };
