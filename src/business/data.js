@@ -107,8 +107,9 @@ export async function liveBiz(shop, onContact, onDeal) {
 
 // ---------- Descargas CSV (seguras para Excel) ----------
 // Una celda que empieza por = + - @ (o tab/salto) se abre como fórmula en Excel: se le antepone ' para que sea texto.
-// Neutraliza fórmulas al inicio y tras cualquier separador o salto (Excel en español usa «;»).
-const cell = v => `"${String(v ?? '').replace(/(^|[;,\t\r\n])(\s*)([=+\-@])/g, "$1$2'$3").replace(/"/g, '""')}"`;
+// Sin ambigüedad para Excel (que en español separa con «;»): dentro de la celda no quedan «;», tabuladores, saltos ni comillas,
+// y si empieza como fórmula se antepone «'».
+const cell = v => { const t = String(v ?? '').replace(/;/g, ',').replace(/[\t\r\n]+/g, ' ').replace(/"/g, '”').trim(); return `"${/^[=+\-@]/.test(t) ? "'" + t : t}"`; };
 export function downloadCsv(name, rows) {
   const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
