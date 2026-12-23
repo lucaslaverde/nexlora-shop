@@ -2570,11 +2570,15 @@ create table if not exists public.biz_settings (
 );
 
 -- ---------- Identidades ----------
--- Celular completo con indicativo: un celular colombiano de 10 dígitos (3…) recibe el 57; lo demás se deja
--- como llega (WhatsApp ya trae el indicativo). Así +57 300… y +1 300… nunca se confunden.
+-- Celular en formato internacional con «+». Si ya trae «+» o «00» (WhatsApp, números de otro país), se deja tal cual;
+-- solo un celular colombiano escrito a mano (10 dígitos que empiezan por 3) recibe el +57. Así +57 300… y +354 6…
+-- nunca se confunden, y normalizar dos veces da lo mismo.
 create or replace function public.biz_norm_phone(t text) returns text language sql immutable as $$
-  select case when d ~ '^3\d{9}$' then '57' || d when length(d) between 8 and 15 then d else null end
-  from (select regexp_replace(regexp_replace(coalesce(t, ''), '\D', '', 'g'), '^00', '') d) q $$;
+  select case when intl and length(d) between 8 and 15 then '+' || d
+              when not intl and d ~ '^3\d{9}$' then '+57' || d
+              when not intl and d ~ '^57\d{10}$' then '+' || d
+              else null end
+  from (select btrim(coalesce(t, '')) ~ '^(\+|00)' intl, regexp_replace(regexp_replace(btrim(coalesce(t, '')), '^00', ''), '\D', '', 'g') d) q $$;
 -- Últimos 10 dígitos: solo para sugerir posibles duplicados, nunca para unir solos.
 create or replace function public.biz_tail(t text) returns text language sql immutable as $$ select right(regexp_replace(coalesce(t, ''), '\D', '', 'g'), 10) $$;
 create or replace function public.biz_norm_email(t text) returns text language sql immutable as $$
@@ -2606,7 +2610,8 @@ create or replace function public.biz_thread_keys(t public.chat_threads) returns
 language plpgsql stable security definer set search_path = public as $$
 declare k text[] := '{}'; em text;
 begin
-  if t.channel = 'whatsapp' and public.biz_norm_phone(t.address) is not null then k := k || ('tel:' || public.biz_norm_phone(t.address)); end if;
+  -- WhatsApp entrega el número completo con indicativo (sin «+»): se usa tal cual.
+  if t.channel = 'whatsapp' and public.biz_norm_phone('+' || t.address) is not null then k := k || ('tel:' || public.biz_norm_phone('+' || t.address)); end if;
   if t.channel = 'instagram' and t.address <> '' then k := k || ('ig:' || t.address); end if;
   if t.channel = 'messenger' and t.address <> '' then k := k || ('fb:' || t.address); end if;
   if t.channel = 'nexsocial' and t.address <> '' then k := k || ('ns:' || t.address); end if;
@@ -2624,7 +2629,7 @@ language plpgsql volatile security definer set search_path = public as $$
 declare cid uuid; k text[]; ph text; em text; nm text; cl jsonb;
 begin
   k := public.biz_thread_keys(t);
-  ph := case when t.channel = 'whatsapp' then public.biz_norm_phone(t.address) end;
+  ph := case when t.channel = 'whatsapp' then public.biz_norm_phone('+' || t.address) end;
   select public.biz_norm_email(email) into em from auth.users where id = t.customer_id and email_confirmed_at is not null;
   select contact_id into cid from public.biz_contact_threads where thread_id = t.id;
   if cid is not null then
@@ -2643,7 +2648,7 @@ begin
     nm := left(coalesce(nullif(btrim(t.name), ''), nullif(btrim(t.contact->>'name'), ''),
       case when t.channel = 'email' then split_part(t.address, '@', 1) when t.channel in ('whatsapp', 'sms') then '+' || t.address else 'Visitante' end), 80);
     cl := jsonb_build_object(
-      'phones', to_jsonb(array_remove(array[case when t.channel = 'sms' then public.biz_norm_phone(t.address) end, public.biz_norm_phone(t.contact->>'phone')], null)),
+      'phones', to_jsonb(array_remove(array[case when t.channel = 'sms' then public.biz_norm_phone('+' || t.address) end, public.biz_norm_phone(t.contact->>'phone')], null)),
       'emails', to_jsonb(array_remove(array[case when t.channel = 'email' then public.biz_norm_email(t.address) end, public.biz_norm_email(t.contact->>'email')], null)));
     insert into public.biz_contacts (shop_id, name, phones, emails, keys, verified, claimed, source, last_at)
       values (t.shop_id, nm, array_remove(array[ph], null), array_remove(array[em], null), k, array(select x from unnest(k) x where x ~ '^(tel|mail):'), cl, t.channel, t.last_at)
@@ -2858,13 +2863,14 @@ begin
   return a.id;
 end $$;
 
--- Pasar un dato que la persona «dijo» a confirmado (asesor o más), p. ej. después de llamarla.
+-- Pasar un dato que la persona «dijo» a confirmado (supervisor o más), p. ej. después de llamarla.
 create or replace function public.biz_confirm(p_contact uuid, p_kind text, p_value text) returns boolean
 language plpgsql volatile security definer set search_path = public as $$
 declare c public.biz_contacts; v text;
 begin
   select * into c from public.biz_contacts where id = p_contact for update;
-  if c.id is null or public.nx_shop_rank(c.shop_id) < 2 then raise exception 'Sin permiso'; end if;
+  -- Confirmar da acceso a los pedidos de ese dato: solo supervisor o más (después de comprobarlo, p. ej. llamando).
+  if c.id is null or public.nx_shop_rank(c.shop_id) < 3 then raise exception 'Solo un supervisor, administrador o el dueño confirma datos'; end if;
   if p_kind = 'phone' then v := public.biz_norm_phone(p_value);
     if v is null or not (c.claimed->'phones') ? v then raise exception 'Ese celular no está por confirmar'; end if;
     update public.biz_contacts set phones = phones || v, verified = verified || ('tel:' || v), claimed = jsonb_set(claimed, '{phones}', (claimed->'phones') - v) where id = c.id;

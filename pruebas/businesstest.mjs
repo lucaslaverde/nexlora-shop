@@ -40,17 +40,17 @@ await q(`insert into public.shop_admin (shop_id, data) values ($1, '{"settings":
 await q(`insert into public.shop_members (shop_id, user_id, role, name) values ($1, '${SUP}', 'supervisor', 'Sofi'), ($1, '${AGE}', 'agente', 'Ana'), ($1, '${LEC}', 'lector', 'Leo')`, [shop]);
 
 // ---------- Contactos desde los chats ----------
-const wa = (await q(`select public.nexo_inbound($1, 'whatsapp', '573001112233', 'Laura WA', 'Hola', 'w1', '{}')`, [shop])).rows[0];
+const wa = (await q(`select public.nexo_inbound($1, 'whatsapp', '+573001112233', 'Laura WA', 'Hola', 'w1', '{}')`, [shop])).rows[0];
 const waTh = (await q(`select id from public.chat_threads where channel = 'whatsapp'`)).rows[0].id;
 const c1 = (await q(`select c.* from public.biz_contacts c join public.biz_contact_threads ct on ct.contact_id = c.id where ct.thread_id = $1`, [waTh])).rows[0];
-ok(c1 && c1.phones[0] === '573001112233' && c1.keys.includes('tel:573001112233') && c1.verified.includes('tel:573001112233') && c1.name === 'Laura WA', 'un WhatsApp nuevo crea un contacto con su celular confirmado');
-await q(`select public.nexo_inbound($1, 'whatsapp', '573001112233', '', 'Otro mensaje', 'w2', '{}')`, [shop]);
+ok(c1 && c1.phones[0] === '+573001112233' && c1.keys.includes('tel:+573001112233') && c1.verified.includes('tel:+573001112233') && c1.name === 'Laura WA', 'un WhatsApp nuevo crea un contacto con su celular confirmado');
+await q(`select public.nexo_inbound($1, 'whatsapp', '+573001112233', '', 'Otro mensaje', 'w2', '{}')`, [shop]);
 ok((await q(`select count(*)::int n from public.biz_contacts where shop_id = $1`, [shop])).rows[0].n === 1, 'más mensajes del mismo número no crean otro contacto');
 
 // SMS con el mismo número: el remitente de un SMS se puede falsificar → contacto aparte, con el dato «dicho»
-await q(`select public.nexo_inbound($1, 'sms', '573001112233', '', 'Soy Laura por SMS', 's1', '{}')`, [shop]);
+await q(`select public.nexo_inbound($1, 'sms', '+573001112233', '', 'Soy Laura por SMS', 's1', '{}')`, [shop]);
 const sms = (await q(`select c.* from public.biz_contacts c where source = 'sms'`)).rows[0];
-ok(sms && sms.id !== c1.id && !sms.phones.length && sms.claimed.phones[0] === '573001112233', 'un SMS con el mismo número NO se une solo (queda como dato por confirmar)');
+ok(sms && sms.id !== c1.id && !sms.phones.length && sms.claimed.phones[0] === '+573001112233', 'un SMS con el mismo número NO se une solo (queda como dato por confirmar)');
 // Chat web que dice ser Laura
 await q(`insert into public.chat_threads (shop_id, channel, address, name, contact) values ($1, 'web', '', 'Laura', '{"phone":"3001112233","email":"laura@x.co"}')`, [shop]);
 const web = (await q(`select * from public.biz_contacts where source = 'web'`)).rows[0];
@@ -66,7 +66,9 @@ await q(`insert into public.chat_threads (shop_id, channel, address, name, custo
 const noc = (await q(`select * from public.biz_contacts where keys @> array['uid:${NOC}']`)).rows[0];
 ok(noc && !noc.emails.length && !noc.keys.some(k => k.startsWith('mail:')), 'una cuenta con el correo sin confirmar no aporta ese correo');
 await q(`select public.nexo_inbound($1, 'whatsapp', '13001112233', 'Gringo', 'hi', 'w4', '{}')`, [shop]);
-ok((await q(`select count(*)::int n from public.biz_contacts where phones @> array['13001112233']`)).rows[0].n === 1 && (await q(`select count(*)::int n from public.biz_contacts where phones @> array['573001112233']`)).rows[0].n === 1, 'un número de otro país que termina igual NO se une con el colombiano');
+await q(`select public.nexo_inbound($1, 'whatsapp', '3546661234', 'Islandia', 'hæ', 'w5', '{}')`, [shop]);
+ok((await q(`select phones from public.biz_contacts where name = 'Islandia'`)).rows[0]?.phones[0] === '+3546661234', 'un número internacional corto de WhatsApp se guarda tal cual (no se le pega el 57)');
+ok((await q(`select count(*)::int n from public.biz_contacts where phones @> array['+13001112233']`)).rows[0].n === 1 && (await q(`select count(*)::int n from public.biz_contacts where phones @> array['+573001112233']`)).rows[0].n === 1, 'un número de otro país que termina igual NO se une con el colombiano');
 const pedro = (await one(AGE, `insert into public.biz_contacts (shop_id, name, phones) values ($1, 'Pedro', array['320 777 8899']) returning id`, [shop])).id;
 await q(`select public.nexo_inbound($1, 'whatsapp', '573207778899', 'Pedrito', 'hola', 'w3', '{}')`, [shop]);
 ok((await q(`select ct.contact_id from public.biz_contact_threads ct join public.chat_threads t on t.id = ct.thread_id where t.address = '573207778899'`)).rows[0]?.contact_id === pedro, 'un WhatsApp de un celular que el equipo ya anotó se une a ese contacto');
@@ -85,7 +87,7 @@ ok(!(await rows(OTRO, `select id from public.biz_contacts where shop_id = $1`, [
 ok(!(await rows('anon', `select 1 from public.biz_contacts`).catch(() => [])).length, 'el público no ve contactos');
 await as(AGE, () => q(`update public.biz_contacts set name = 'Laura Gómez', tags = array['VIP', ' vip ', 'mayorista'], phones = phones || '3105550000'::text where id = $1`, [c1.id]));
 const c1b = (await q(`select * from public.biz_contacts where id = $1`, [c1.id])).rows[0];
-ok(c1b.name === 'Laura Gómez' && c1b.tags.length === 2 && c1b.keys.includes('tel:573105550000') && !c1b.verified.includes('tel:573105550000') && c1b.verified.includes('tel:573001112233'), 'el asesor edita nombre, etiquetas (limpias) y celulares; las identidades se recalculan');
+ok(c1b.name === 'Laura Gómez' && c1b.tags.length === 2 && c1b.keys.includes('tel:+573105550000') && !c1b.verified.includes('tel:+573105550000') && c1b.verified.includes('tel:+573001112233'), 'el asesor edita nombre, etiquetas (limpias) y celulares; las identidades se recalculan');
 ok(!!(await as(AGE, () => err(() => q(`update public.biz_contacts set keys = array['uid:${DUE}'] where id = $1`, [c1.id])))), 'nadie del equipo puede escribir identidades a mano');
 ok(!!(await as(AGE, () => err(() => q(`update public.biz_contacts set merged_into = $2 where id = $1`, [c1.id, sms.id])))), 'nadie puede marcar uniones a mano');
 ok(!!(await as(AGE, () => err(() => q(`select public.biz_merge($1, $2)`, [c1.id, sms.id])))), 'un asesor no une contactos');
@@ -93,9 +95,10 @@ const delA = await as(AGE, () => q(`delete from public.biz_contacts where id = $
 ok(delA.affectedRows === 0, 'un asesor no borra contactos');
 
 // Confirmar un dato dicho y unir
-ok(await as(AGE, () => err(() => q(`select public.biz_confirm($1, 'phone', '3001112233')`, [sms.id]))) === null
-  && (await q(`select phones, verified from public.biz_contacts where id = $1`, [sms.id])).rows[0].verified.includes('tel:573001112233'), 'el asesor confirma el celular dicho (por ejemplo, después de llamar)');
-ok(!!(await as(AGE, () => err(() => q(`select public.biz_confirm($1, 'phone', '3110000000')`, [sms.id])))), 'no se puede «confirmar» un dato que la persona nunca dio');
+ok(!!(await as(AGE, () => err(() => q(`select public.biz_confirm($1, 'phone', '3001112233')`, [sms.id])))), 'un asesor no confirma datos (daría acceso a pedidos sin prueba)');
+ok(await as(SUP, () => err(() => q(`select public.biz_confirm($1, 'phone', '3001112233')`, [sms.id]))) === null
+  && (await q(`select phones, verified from public.biz_contacts where id = $1`, [sms.id])).rows[0].verified.includes('tel:+573001112233'), 'el supervisor confirma el celular dicho (por ejemplo, después de llamar)');
+ok(!!(await as(SUP, () => err(() => q(`select public.biz_confirm($1, 'phone', '3110000000')`, [sms.id])))), 'no se puede «confirmar» un dato que la persona nunca dio');
 ok(!!(await as(AGE, () => err(() => q(`insert into public.biz_notes (shop_id, contact_id, body, by_user, by_name) values ($1, $2, 'x', '${AGE}', 'El dueño')`, [shop, sms.id])))), 'nadie escribe el nombre del autor de una nota');
 await as(SUP, () => q(`insert into public.biz_notes (shop_id, contact_id, body, by_user) values ($1, $2, 'Llamó por SMS', '${SUP}')`, [shop, sms.id]));
 ok((await q(`select by_name from public.biz_notes limit 1`)).rows[0].by_name === 'Sofi', 'el autor de la nota lo pone el servidor');
@@ -152,7 +155,7 @@ await q(`insert into public.chat_messages (shop_id, thread_id, dir, body, sender
 ok(!!(await as(AGE, () => err(() => q(`select public.biz_stats($1, 30)`, [shop])))), 'el asesor no ve estadísticas del negocio');
 const st = (await one(SUP, `select public.biz_stats($1, 30) r`, [shop])).r;
 ok(st.sales.orders === 2 && Number(st.sales.total) === 170000 && st.sales.paidOrders === 1, 'ventas del periodo: 2 pedidos, 1 pagado');
-ok(st.chats.inByChannel.whatsapp === 5 && st.chats.inByChannel.sms === 1, 'mensajes por canal');
+ok(st.chats.inByChannel.whatsapp === 6 && st.chats.inByChannel.sms === 1, 'mensajes por canal');
 ok(st.response.byAgent.length === 1 && st.response.byAgent[0].name === 'Ana' && st.response.answered === 1, 'tiempo de respuesta por asesor');
 ok(st.whatsapp.limit === 500 && st.whatsapp.replyOnly === true && st.whatsapp.usedThisMonth === 1, 'cupo gratis de WhatsApp con el tope configurado');
 ok(st.funnel.won === 1 && Number(st.funnel.wonValue) === 800000 && st.funnel.buyers === 1 && st.funnel.fromAds === 1, 'embudo: oportunidades ganadas, compradores y ventas desde anuncios');
