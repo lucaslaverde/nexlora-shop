@@ -18,7 +18,8 @@ create table if not exists public.biz_contacts (
   name text not null default '' check (length(name) <= 80),
   phones text[] not null default '{}',          -- confirmados (canal verificado o escritos por el equipo)
   emails text[] not null default '{}',
-  keys text[] not null default '{}',            -- identidades: tel:3001234567, mail:x@y.co, uid:…, ig:…, fb:…, ns:…
+  keys text[] not null default '{}',            -- identidades para unir chats: tel:573001234567, mail:x@y.co, uid:…, ig:…, fb:…, ns:…
+  verified text[] not null default '{}',        -- solo el servidor: celulares/correos que el canal verificó o el equipo confirmó (tel:…, mail:…)
   claimed jsonb not null default '{}',          -- lo que la persona dijo y nadie verificó: {phones:[], emails:[]}
   tags text[] not null default '{}',
   stage text not null default 'nuevo' check (length(stage) between 1 and 40),
@@ -97,8 +98,13 @@ create table if not exists public.biz_settings (
 );
 
 -- ---------- Identidades ----------
+-- Celular completo con indicativo: un celular colombiano de 10 dígitos (3…) recibe el 57; lo demás se deja
+-- como llega (WhatsApp ya trae el indicativo). Así +57 300… y +1 300… nunca se confunden.
 create or replace function public.biz_norm_phone(t text) returns text language sql immutable as $$
-  select case when length(regexp_replace(coalesce(t, ''), '\D', '', 'g')) >= 7 then public.nx_phone(t) else null end $$;
+  select case when d ~ '^3\d{9}$' then '57' || d when length(d) between 8 and 15 then d else null end
+  from (select regexp_replace(regexp_replace(coalesce(t, ''), '\D', '', 'g'), '^00', '') d) q $$;
+-- Últimos 10 dígitos: solo para sugerir posibles duplicados, nunca para unir solos.
+create or replace function public.biz_tail(t text) returns text language sql immutable as $$ select right(regexp_replace(coalesce(t, ''), '\D', '', 'g'), 10) $$;
 create or replace function public.biz_norm_email(t text) returns text language sql immutable as $$
   select case when lower(btrim(coalesce(t, ''))) ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then lower(btrim(t)) else null end $$;
 
@@ -110,6 +116,9 @@ begin
   new.emails := coalesce((select array_agg(distinct e) from (select public.biz_norm_email(x) e from unnest(new.emails) x) q where e is not null), '{}');
   new.tags := coalesce((select array_agg(distinct t) from (select left(lower(btrim(x)), 30) t from unnest(new.tags) x) q where t <> ''), '{}');
   if array_length(new.phones, 1) > 10 or array_length(new.emails, 1) > 10 or array_length(new.tags, 1) > 30 then raise exception 'Demasiados datos en un contacto'; end if;
+  -- Lo verificado solo vale mientras el dato siga en el contacto.
+  new.verified := coalesce((select array_agg(distinct v) from unnest(new.verified) v where ('tel:' || public.biz_norm_phone(substr(v, 5))) = v and substr(v, 5) = any(new.phones)
+    or (v like 'mail:%' and substr(v, 6) = any(new.emails))), '{}');
   new.keys := coalesce((select array_agg(distinct k) from (
       select k from unnest(new.keys) k where k !~ '^(tel|mail):'
       union all select 'tel:' || p from unnest(new.phones) p
@@ -131,7 +140,7 @@ begin
   if t.channel = 'nexsocial' and t.address <> '' then k := k || ('ns:' || t.address); end if;
   if t.customer_id is not null then
     k := k || ('uid:' || t.customer_id::text);
-    select public.biz_norm_email(email) into em from auth.users where id = t.customer_id; -- correo confirmado por la cuenta
+    select public.biz_norm_email(email) into em from auth.users where id = t.customer_id and email_confirmed_at is not null; -- correo confirmado por la cuenta
     if em is not null then k := k || ('mail:' || em); end if;
   end if;
   return k;
@@ -144,14 +153,15 @@ declare cid uuid; k text[]; ph text; em text; nm text; cl jsonb;
 begin
   k := public.biz_thread_keys(t);
   ph := case when t.channel = 'whatsapp' then public.biz_norm_phone(t.address) end;
-  select public.biz_norm_email(email) into em from auth.users where id = t.customer_id;
+  select public.biz_norm_email(email) into em from auth.users where id = t.customer_id and email_confirmed_at is not null;
   select contact_id into cid from public.biz_contact_threads where thread_id = t.id;
   if cid is not null then
     -- Puede llegar una identidad nueva (p. ej. el cliente inició sesión): se suma, sin unir con otros.
     update public.biz_contacts set keys = (select coalesce(array_agg(distinct x), '{}') from unnest(keys || k) x),
       emails = case when em is null or em = any(emails) then emails else emails || em end,
+      verified = (select coalesce(array_agg(distinct x), '{}') from unnest(verified || array(select x from unnest(k) x where x ~ '^(tel|mail):')) x),
       last_at = greatest(last_at, t.last_at), name = case when name = '' then left(t.name, 80) else name end
-      where id = cid and (not keys @> k or last_at < t.last_at or name = '');
+      where id = cid and (not keys @> k or not verified @> array(select x from unnest(k) x where x ~ '^(tel|mail):') or last_at < t.last_at or name = '');
     return cid;
   end if;
   if array_length(k, 1) > 0 then
@@ -163,13 +173,14 @@ begin
     cl := jsonb_build_object(
       'phones', to_jsonb(array_remove(array[case when t.channel = 'sms' then public.biz_norm_phone(t.address) end, public.biz_norm_phone(t.contact->>'phone')], null)),
       'emails', to_jsonb(array_remove(array[case when t.channel = 'email' then public.biz_norm_email(t.address) end, public.biz_norm_email(t.contact->>'email')], null)));
-    insert into public.biz_contacts (shop_id, name, phones, emails, keys, claimed, source, last_at)
-      values (t.shop_id, nm, array_remove(array[ph], null), array_remove(array[em], null), k, cl, t.channel, t.last_at)
+    insert into public.biz_contacts (shop_id, name, phones, emails, keys, verified, claimed, source, last_at)
+      values (t.shop_id, nm, array_remove(array[ph], null), array_remove(array[em], null), k, array(select x from unnest(k) x where x ~ '^(tel|mail):'), cl, t.channel, t.last_at)
       returning id into cid;
   else
     update public.biz_contacts set keys = (select coalesce(array_agg(distinct x), '{}') from unnest(keys || k) x),
       phones = case when ph is null or ph = any(phones) then phones else phones || ph end,
       emails = case when em is null or em = any(emails) then emails else emails || em end,
+      verified = (select coalesce(array_agg(distinct x), '{}') from unnest(verified || array(select x from unnest(k) x where x ~ '^(tel|mail):')) x),
       last_at = greatest(last_at, t.last_at) where id = cid;
   end if;
   insert into public.biz_contact_threads (thread_id, contact_id, shop_id) values (t.id, cid, t.shop_id) on conflict (thread_id) do nothing;
@@ -241,7 +252,20 @@ create policy biz_notes_add on public.biz_notes for insert to authenticated with
   and exists (select 1 from public.biz_contacts c where c.id = contact_id and c.shop_id = biz_notes.shop_id));
 create policy biz_notes_del on public.biz_notes for delete to authenticated using (public.nx_shop_rank(shop_id) >= 3 or (public.nx_shop_rank(shop_id) >= 2 and by_user = auth.uid()));
 grant select, delete on public.biz_notes to authenticated;
-grant insert (shop_id, contact_id, body, by_user, by_name) on public.biz_notes to authenticated;
+grant insert (shop_id, contact_id, body, by_user) on public.biz_notes to authenticated;
+-- El autor lo pone el servidor (nadie firma una nota con otro nombre).
+create or replace function public.biz_note_author() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null then
+    new.by_user := auth.uid();
+    new.by_name := left(coalesce(nullif((select name from public.shop_members where shop_id = new.shop_id and user_id = auth.uid()), ''),
+      nullif((select name from public.nexo_profiles where user_id = auth.uid()), ''), case when public.nx_shop_role(new.shop_id) = 'dueño' then 'Dueño' else 'Equipo' end), 60);
+  end if;
+  return new;
+end $$;
+drop trigger if exists biz_note_author on public.biz_notes;
+create trigger biz_note_author before insert on public.biz_notes for each row execute function public.biz_note_author();
 
 drop policy if exists biz_posts_read on public.biz_posts;
 drop policy if exists biz_posts_add on public.biz_posts;
@@ -298,6 +322,11 @@ declare c public.biz_contacts;
 begin
   select * into c from public.biz_contacts where id = p_contact;
   if c.id is null or public.nx_shop_rank(c.shop_id) < 2 then raise exception 'Sin permiso'; end if;
+  -- Un asesor ve pedidos solo por datos verificados (del canal o confirmados); un supervisor o más, también por lo que el equipo escribió.
+  if public.nx_shop_rank(c.shop_id) < 3 then
+    c.phones := array(select substr(v, 5) from unnest(c.verified) v where v like 'tel:%');
+    c.emails := array(select substr(v, 6) from unnest(c.verified) v where v like 'mail:%');
+  end if;
   return coalesce((select jsonb_agg(o order by o->>'createdAt' desc) from (
     select jsonb_build_object('id', r.id, 'number', r.data->'number', 'total', r.data->'total', 'payment', r.data->>'payment', 'fulfillment', r.data->>'fulfillment',
       'createdAt', r.data->>'createdAt', 'items', (select coalesce(sum((i->>'qty')::int), 0) from jsonb_array_elements(coalesce(r.data->'items', '[]')) i),
@@ -316,14 +345,13 @@ declare c public.biz_contacts; ph text[]; em text[];
 begin
   select * into c from public.biz_contacts where id = p_contact;
   if c.id is null or public.nx_shop_rank(c.shop_id) < 2 then raise exception 'Sin permiso'; end if;
-  ph := c.phones || coalesce(array(select jsonb_array_elements_text(c.claimed->'phones')), '{}');
+  ph := array(select public.biz_tail(x) from unnest(c.phones || coalesce(array(select jsonb_array_elements_text(c.claimed->'phones')), '{}')) x);
   em := c.emails || coalesce(array(select jsonb_array_elements_text(c.claimed->'emails')), '{}');
   return coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'source', o.source, 'phones', o.phones, 'emails', o.emails,
-      'why', case when o.phones && ph or coalesce(array(select jsonb_array_elements_text(o.claimed->'phones')), '{}') && ph then 'mismo celular'
+      'why', case when array(select public.biz_tail(x) from unnest(o.phones || coalesce(array(select jsonb_array_elements_text(o.claimed->'phones')), '{}')) x) && ph then 'mismo celular'
                   when o.emails && em or coalesce(array(select jsonb_array_elements_text(o.claimed->'emails')), '{}') && em then 'mismo correo' else 'mismo nombre' end))
     from (select * from public.biz_contacts o where o.shop_id = c.shop_id and o.id <> c.id and o.merged_into is null and (
-      o.phones && ph or o.emails && em
-      or coalesce(array(select jsonb_array_elements_text(o.claimed->'phones')), '{}') && ph
+      array(select public.biz_tail(x) from unnest(o.phones || coalesce(array(select jsonb_array_elements_text(o.claimed->'phones')), '{}')) x) && ph or o.emails && em
       or coalesce(array(select jsonb_array_elements_text(o.claimed->'emails')), '{}') && em
       or (length(btrim(c.name)) >= 4 and lower(btrim(o.name)) = lower(btrim(c.name)) and c.name !~* '^(visitante|\+)')) limit 5) o), '[]');
 end $$;
@@ -346,6 +374,7 @@ begin
     phones = (select coalesce(array_agg(distinct x), '{}') from unnest(a.phones || b.phones) x),
     emails = (select coalesce(array_agg(distinct x), '{}') from unnest(a.emails || b.emails) x),
     keys = (select coalesce(array_agg(distinct x), '{}') from unnest(a.keys || b.keys) x),
+    verified = (select coalesce(array_agg(distinct x), '{}') from unnest(a.verified || b.verified) x),
     tags = (select coalesce(array_agg(distinct x), '{}') from unnest(a.tags || b.tags) x),
     claimed = jsonb_build_object(
       'phones', (select coalesce(jsonb_agg(distinct x), '[]') from (select jsonb_array_elements_text(coalesce(a.claimed->'phones', '[]') || coalesce(b.claimed->'phones', '[]')) x) q),
@@ -353,7 +382,7 @@ begin
     owner = coalesce(a.owner, b.owner), city = case when a.city = '' then b.city else a.city end,
     last_at = greatest(a.last_at, b.last_at), created_at = least(a.created_at, b.created_at)
   where id = a.id;
-  update public.biz_contacts set merged_into = a.id, keys = '{}', phones = '{}', emails = '{}' where id = b.id;
+  update public.biz_contacts set merged_into = a.id, keys = '{}', verified = '{}', phones = '{}', emails = '{}' where id = b.id;
   return a.id;
 end $$;
 
@@ -366,10 +395,10 @@ begin
   if c.id is null or public.nx_shop_rank(c.shop_id) < 2 then raise exception 'Sin permiso'; end if;
   if p_kind = 'phone' then v := public.biz_norm_phone(p_value);
     if v is null or not (c.claimed->'phones') ? v then raise exception 'Ese celular no está por confirmar'; end if;
-    update public.biz_contacts set phones = phones || v, claimed = jsonb_set(claimed, '{phones}', (claimed->'phones') - v) where id = c.id;
+    update public.biz_contacts set phones = phones || v, verified = verified || ('tel:' || v), claimed = jsonb_set(claimed, '{phones}', (claimed->'phones') - v) where id = c.id;
   elsif p_kind = 'email' then v := public.biz_norm_email(p_value);
     if v is null or not (c.claimed->'emails') ? v then raise exception 'Ese correo no está por confirmar'; end if;
-    update public.biz_contacts set emails = emails || v, claimed = jsonb_set(claimed, '{emails}', (claimed->'emails') - v) where id = c.id;
+    update public.biz_contacts set emails = emails || v, verified = verified || ('mail:' || v), claimed = jsonb_set(claimed, '{emails}', (claimed->'emails') - v) where id = c.id;
   else raise exception 'Tipo no válido'; end if;
   return true;
 end $$;

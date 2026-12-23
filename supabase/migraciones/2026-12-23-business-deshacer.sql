@@ -19,5 +19,7 @@ drop function if exists public.biz_deal_touch();
 drop function if exists public.biz_link_thread(public.chat_threads);
 drop function if exists public.biz_thread_keys(public.chat_threads);
 drop function if exists public.biz_contact_keys();
+drop function if exists public.biz_note_author();
 drop function if exists public.biz_norm_email(text);
+drop function if exists public.biz_tail(text);
 drop function if exists public.biz_norm_phone(text);
