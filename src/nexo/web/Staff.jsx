@@ -115,13 +115,14 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
       <section className="nx-conv">
         <ChatHeader onBack={onBack} title={who} avatar={<Avatar name={who} size={38} account={th.contact?.account} />} onInfo={() => setSide(s => !s)}
           subtitle={<><i className="nx-dot" style={{ background: CH[th.channel]?.color }} />{CH[th.channel]?.label}{th.channel !== 'web' && th.address ? ` · ${th.channel === 'whatsapp' || th.channel === 'sms' ? '+' + th.address : th.address}` : ''} · {shop?.name} <span className="nx-chip">{shop?.code}</span>{WINDOW_CH.includes(th.channel) && windowOpen && <span className="nx-chip ok"><Clock size={10} /> {Math.floor(hoursLeft)} h para responder</span>}</>}>
-          <select value={th.status} onChange={e => patch({ status: e.target.value })} aria-label="Estado" className="nx-mini">{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          <select value={th.assignee || ''} onChange={e => patch({ assignee: e.target.value || null })} aria-label="Asignar a" className="nx-mini"><option value="">Sin asignar</option>{team.map(u => <option key={u.user_id} value={u.user_id}>{u.user_id === me.id ? 'Yo' : u.name}</option>)}</select>
+          <select value={th.status} onChange={e => patch({ status: e.target.value })} aria-label="Estado" className="nx-mini" disabled={!D.can(shop?.role, 2)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          <select value={th.assignee || ''} onChange={e => patch({ assignee: e.target.value || null })} aria-label="Asignar a" className="nx-mini" disabled={!D.can(shop?.role, 2)}><option value="">Sin asignar</option>{team.filter(u => u.role !== 'lector').map(u => <option key={u.user_id} value={u.user_id}>{u.user_id === me.id ? 'Yo' : u.name}</option>)}</select>
           <button className="nx-icon" onClick={() => patch({ pinned: !th.pinned })} aria-label={th.pinned ? 'Desfijar' : 'Fijar arriba'}>{th.pinned ? <PinOff size={18} /> : <Pin size={18} />}</button>
         </ChatHeader>
         <MessageList msgs={msgs} staff who={who} isMine={m => m.dir !== 'in'} onReply={setReply} more={more} onMore={loadMore} />
+        {!D.can(shop?.role, 2) ? <div className="nx-readonly">Tu nivel es <b>Solo lectura</b>: puedes ver este chat, pero no responder.</div> :
         <Composer allowNote quick={quick} onSend={send} onFile={windowOpen ? sendFile : null} disabled={!windowOpen && false} banner={banner} reply={reply} onCancelReply={() => setReply(null)}
-          placeholder={windowOpen ? `Responder por ${CH[th.channel]?.label}…` : 'Ventana cerrada: usa una plantilla o deja una nota'} />
+          placeholder={windowOpen ? `Responder por ${CH[th.channel]?.label}…` : 'Ventana cerrada: usa una plantilla o deja una nota'} />}
       </section>
       {side && <Side th={th} shop={shop} patch={patch} tasks={tasks} setTasks={setTasks} me={me} team={team} onClose={() => setSide(false)} />}
     </>
@@ -161,24 +162,25 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose }) {
         <div className="nx-inline"><input value={tag} onChange={e => setTag(e.target.value)} onKeyDown={e => e.key === 'Enter' && addTag()} placeholder="vip, mayorista, reclamo…" /><button className="nx-ghost" onClick={addTag}>Agregar</button></div>
       </div>
       <div className="nx-side-card"><b className="nx-side-t"><CheckCircle2 size={14} /> Tareas de este chat</b>
-        {tasks.map(t => <TaskRow key={t.id} t={t} setTasks={setTasks} team={team} />)}
-        <div className="nx-taskadd"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="Ej. Llamar para confirmar el pago" onKeyDown={e => e.key === 'Enter' && addTask()} /><input type="datetime-local" value={task.due} onChange={e => setTask({ ...task, due: e.target.value })} aria-label="Fecha límite" /><button className="nx-btn" onClick={addTask}><Plus size={14} /> Tarea</button></div>
+        {tasks.map(t => <TaskRow key={t.id} t={t} setTasks={setTasks} team={team} me={me} role={shop?.role} />)}
+        {D.can(shop?.role, 2) && <div className="nx-taskadd"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="Ej. Llamar para confirmar el pago" onKeyDown={e => e.key === 'Enter' && addTask()} /><input type="datetime-local" value={task.due} onChange={e => setTask({ ...task, due: e.target.value })} aria-label="Fecha límite" /><button className="nx-btn" onClick={addTask}><Plus size={14} /> Tarea</button></div>}
       </div>
     </aside>
   );
 }
 
-function TaskRow({ t, setTasks, team, onOpen, shopCode }) {
+function TaskRow({ t, setTasks, team, onOpen, shopCode, me, role }) {
+  const canEdit = D.can(role, 2); const canDel = D.can(role, 3) || (canEdit && t.created_by === me?.id);
   const late = !t.done && t.due_at && new Date(t.due_at) < new Date();
   const toggle = async () => { const p = { done: !t.done, done_at: !t.done ? new Date().toISOString() : null }; setTasks(ts => ts.map(x => x.id === t.id ? { ...x, ...p } : x)); await D.setTask(t.id, p); };
   const del = async () => { if (!confirm('¿Borrar esta tarea?')) return; setTasks(ts => ts.filter(x => x.id !== t.id)); await D.delTask(t.id); };
   const who = team?.find(u => u.user_id === t.assignee)?.name;
   return (
     <div className={`nx-task ${t.done ? 'done' : ''} ${late ? 'late' : ''}`}>
-      <button className="nx-icon" onClick={toggle} aria-label={t.done ? 'Marcar pendiente' : 'Marcar hecha'}>{t.done ? <CheckCircle2 size={18} /> : <Circle size={18} />}</button>
+      <button className="nx-icon" onClick={toggle} disabled={!canEdit} aria-label={t.done ? 'Marcar pendiente' : 'Marcar hecha'}>{t.done ? <CheckCircle2 size={18} /> : <Circle size={18} />}</button>
       <span className="nx-task-b"><span>{t.title}</span><small>{t.due_at ? new Date(t.due_at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Sin fecha'}{late ? ' · atrasada' : ''}{who ? ` · ${who}` : ''}{shopCode ? ` · ${shopCode}` : ''}</small></span>
       {onOpen && t.thread_id && <button className="nx-link" onClick={() => onOpen(t.thread_id)}>Ver chat</button>}
-      <button className="nx-icon" onClick={del} aria-label="Borrar tarea"><Trash2 size={15} /></button>
+      {canDel && <button className="nx-icon" onClick={del} aria-label="Borrar tarea"><Trash2 size={15} /></button>}
     </div>
   );
 }
@@ -195,7 +197,7 @@ export function Tasks({ me, shops, tasks, setTasks, teamOf, onOpen }) {
       <h1>Tareas</h1><p className="nx-sub">Recordatorios del equipo, con fecha y responsable. Las que vienen de un chat te llevan a la conversación.</p>
       <div className="nx-filters">{[['mias', 'Mías'], ['todas', 'Todas'], ['atrasadas', 'Atrasadas'], ['hechas', 'Hechas']].map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}</div>
       <div className="nx-taskadd wide"><input value={n.title} onChange={e => setN({ ...n, title: e.target.value })} placeholder="Nueva tarea" onKeyDown={e => e.key === 'Enter' && add()} /><input type="datetime-local" value={n.due} onChange={e => setN({ ...n, due: e.target.value })} aria-label="Fecha" />{shops.length > 1 && <select value={n.shop} onChange={e => setN({ ...n, shop: e.target.value })} aria-label="Tienda">{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}<button className="nx-btn" onClick={add}><Plus size={14} /> Agregar</button></div>
-      <div className="nx-card">{list.length ? list.map(t => <TaskRow key={t.id} t={t} setTasks={setTasks} team={teamOf(t.shop_id)} onOpen={onOpen} shopCode={shops.length > 1 ? code[t.shop_id] : ''} />) : <div className="nx-empty">Nada por aquí. 🎉</div>}</div>
+      <div className="nx-card">{list.length ? list.map(t => <TaskRow key={t.id} t={t} setTasks={setTasks} team={teamOf(t.shop_id)} me={me} role={shops.find(s => s.id === t.shop_id)?.role} onOpen={onOpen} shopCode={shops.length > 1 ? code[t.shop_id] : ''} />) : <div className="nx-empty">Nada por aquí. 🎉</div>}</div>
     </div>
   );
 }
@@ -211,7 +213,10 @@ export function Team({ me, shops, reloadTeam }) {
   const load = () => shop && D.team(shop.id).then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); setLink(''); }, [shop?.id]);
   if (!shop) return null;
-  const canInvite = ['dueño', 'admin'].includes(shop.role);
+  const canInvite = D.can(shop.role, 4);
+  const canManage = u => u.role !== 'dueño' && u.user_id !== me.id && (shop.role === 'dueño' || (shop.role === 'admin' && D.RANK[u.role] < 4));
+  const levels = shop.role === 'dueño' ? ['admin', 'supervisor', 'agente', 'lector'] : ['supervisor', 'agente', 'lector'];
+  const setRole = async (u, role) => { setErr(''); try { await D.memberRole(shop.id, u.user_id, role); load(); reloadTeam?.(); } catch (e) { setErr(e.message); } };
   const create = async () => { setErr(''); try { const t = await D.inviteCreate(shop.id, inv.role, inv.name); setLink(`${base()}#/unirse?t=${t}`); setInv({ ...inv, name: '' }); load(); } catch (e) { setErr(e.message); } };
   const remove = async u => { if (!confirm(u.user_id === me.id ? '¿Salir de esta tienda?' : `¿Quitar a ${u.name} del equipo?`)) return; await D.memberRemove(shop.id, u.user_id).catch(e => setErr(e.message)); load(); reloadTeam?.(); };
   return (
@@ -229,13 +234,20 @@ export function Team({ me, shops, reloadTeam }) {
         </div>
         <div className="nx-card">
           <h3>Personas</h3>
-          {data.members.map(u => <div key={u.user_id} className="nx-member"><span className="nx-member-b"><b>{u.name}{u.user_id === me.id ? ' (tú)' : ''}</b><small>{u.email} · {u.role === 'dueño' ? 'Dueño' : u.role === 'admin' ? 'Administrador' : 'Asesor'}</small></span>{u.role !== 'dueño' && (canInvite || u.user_id === me.id) && <button className="nx-icon" onClick={() => remove(u)} aria-label="Quitar"><Trash2 size={15} /></button>}</div>)}
+          {data.members.map(u => <div key={u.user_id} className="nx-member"><span className="nx-member-b"><b>{u.name}{u.user_id === me.id ? ' (tú)' : ''}</b><small>{u.email}{canManage(u) ? '' : ` · ${D.ROLE_LABEL[u.role] || u.role}`}</small></span>{canManage(u) && <select className="nx-mini" value={u.role} onChange={e => setRole(u, e.target.value)} aria-label={`Nivel de ${u.name}`}>{levels.map(l => <option key={l} value={l}>{D.ROLE_LABEL[l]}</option>)}</select>}{u.role !== 'dueño' && (canManage(u) || u.user_id === me.id) && <button className="nx-icon" onClick={() => remove(u)} aria-label="Quitar"><Trash2 size={15} /></button>}</div>)}
           {canInvite && <>
             <h3 style={{ marginTop: 18 }}><UserPlus size={16} /> Invitar</h3>
-            <div className="nx-inline"><input placeholder="Nombre (opcional)" value={inv.name} onChange={e => setInv({ ...inv, name: e.target.value })} /><select value={inv.role} onChange={e => setInv({ ...inv, role: e.target.value })}><option value="agente">Asesor (solo chats)</option>{shop.role === 'dueño' && <option value="admin">Administrador (chats, equipo, difusiones)</option>}</select><button className="nx-btn" onClick={create}>Crear invitación</button></div>
+            <div className="nx-inline"><input placeholder="Nombre (opcional)" value={inv.name} onChange={e => setInv({ ...inv, name: e.target.value })} /><select value={inv.role} onChange={e => setInv({ ...inv, role: e.target.value })} aria-label="Nivel">{levels.map(l => <option key={l} value={l}>{D.ROLE_LABEL[l]}</option>)}</select><button className="nx-btn" onClick={create}>Crear invitación</button></div>
+            <p className="nx-sub small">{D.ROLE_LABEL[inv.role]}: {D.ROLE_HELP[inv.role]}.</p>
             {link && <div className="nx-invite"><Qr text={link} size={150} label="QR de la invitación" /><div><p>Envíale este enlace o que escanee el QR. Sirve <b>una vez</b> y vence en 7 días.</p><code>{link.slice(0, 60)}…</code><button className="nx-ghost" onClick={() => copy(link)}><Copy size={14} /> Copiar</button></div></div>}
-            {data.invites.length > 0 && <div className="nx-sub" style={{ marginTop: 10 }}>Invitaciones abiertas: {data.invites.map(i => <span key={i.id} className="nx-chip">{i.name || (i.role === 'admin' ? 'Admin' : 'Asesor')}<button onClick={async () => { await D.inviteRevoke(shop.id, i.id); load(); }} aria-label="Borrar invitación"><X size={10} /></button></span>)}</div>}
+            {data.invites.length > 0 && <div className="nx-sub" style={{ marginTop: 10 }}>Invitaciones abiertas: {data.invites.map(i => <span key={i.id} className="nx-chip">{i.name || D.ROLE_LABEL[i.role]}<button onClick={async () => { await D.inviteRevoke(shop.id, i.id); load(); }} aria-label="Borrar invitación"><X size={10} /></button></span>)}</div>}
           </>}
+        </div>
+        <div className="nx-card nx-levels"><h3>Qué puede hacer cada nivel</h3>
+          <table><thead><tr><th></th>{['admin', 'supervisor', 'agente', 'lector'].map(l => <th key={l}>{D.ROLE_LABEL[l]}</th>)}</tr></thead>
+            <tbody>{[['Ver chats y tareas', 1], ['Responder, asignar y notas', 2], ['Crear y cerrar tareas', 2], ['Difusiones y respuestas rápidas', 3], ['Borrar tareas de otros', 3], ['Invitar, quitar y cambiar niveles', 4]].map(([t, n]) =>
+              <tr key={t}><td>{t}</td>{[4, 3, 2, 1].map(r => <td key={r}>{r >= n ? '✓' : '—'}</td>)}</tr>)}</tbody></table>
+          <p className="nx-sub small">El dueño puede todo y es el único que crea administradores. Borrar chats o mensajes no lo puede nadie del equipo: queda el historial completo.</p>
         </div>
       </div>
     </div>
@@ -244,10 +256,10 @@ export function Team({ me, shops, reloadTeam }) {
 
 // ---------- Difusiones (envío masivo) ----------
 export function Broadcast({ shops }) {
-  const admin = shops.filter(s => ['dueño', 'admin'].includes(s.role));
+  const admin = shops.filter(s => D.can(s.role, 3));
   const [f, setF] = useState({ shop: admin[0]?.id || '', channel: 'whatsapp', list: '', text: '', subject: '', tpl: '', lang: 'es', params: '' });
   const [res, setRes] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  if (!admin.length) return <div className="nx-page"><h1>Difusiones</h1><p className="nx-sub">Solo el dueño o un administrador puede hacer envíos masivos.</p></div>;
+  if (!admin.length) return <div className="nx-page"><h1>Difusiones</h1><p className="nx-sub">Las difusiones las hacen el dueño, los administradores y los supervisores.</p></div>;
   const to = f.list.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const [address, ...n] = l.split(/[,;\t]/); return { address: address.trim(), name: n.join(' ').trim() }; }).slice(0, 200);
   const go = async () => {
     setErr(''); setRes(null);

@@ -172,6 +172,16 @@ try {
   await go(due); await clickText(due, '.nx-rail button', 'Ajustes');
   ok((await text(due)).includes('App de Nexo'), 'Ajustes explica cómo instalar Nexo');
 
+  // 11) Niveles: el dueño pasa a Ana a «Solo lectura» y ella ya no puede responder
+  await go(due); await clickText(due, '.nx-rail button', 'Equipo y tienda'); await sleep(600);
+  ok((await text(due)).includes('Qué puede hacer cada nivel'), 'Equipo muestra qué puede hacer cada nivel');
+  await due.select('.nx-member select', 'lector'); await sleep(1500);
+  ok((await sql(`select role from public.shop_members where user_id = '${U.ana}'`))[0].role === 'lector', 'el dueño cambia el nivel de Ana a Solo lectura');
+  ok((await sql(`select assignee from public.chat_threads where id = '${th.id}'`))[0].assignee === null, 'sus chats asignados quedan libres');
+  await go(ana); await sleep(800); await clickText(ana, '.nx-item', 'Carla Gómez'); await sleep(900);
+  ok(!!await ana.$('.nx-readonly') && !await ana.$('.nx-composer'), 'Ana (lectora) ve el chat pero no tiene dónde escribir');
+  ok(!await ana.$('.nx-task button[aria-label="Borrar tarea"]'), 'y no ve botones para borrar tareas');
+
   for (const [n, p] of [['dueño', due], ['Ana', ana], ['Carla', carla], ['computador', pc], ['celular', cel]]) ok(!p.errs.length, `sin errores (${n}): ${p.errs.slice(0, 3).join(' | ')}`);
 } catch (e) { ok(false, 'la prueba se cayó: ' + e.message); }
 await browser.close(); cleanup();

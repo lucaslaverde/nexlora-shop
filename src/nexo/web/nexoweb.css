@@ -212,3 +212,11 @@ a { color: var(--violet); }
 .nx-install small { color: var(--muted, #8a8fb0); font-size: 12px; }
 .nx-install .nx-btn { padding: 8px 14px; }
 .nx-steps.small { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+
+/* Niveles */
+.nx-readonly { padding: 14px 16px; text-align: center; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); font-size: 14px; }
+.nx-levels { grid-column: 1 / -1; overflow-x: auto; }
+.nx-levels table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.nx-levels th, .nx-levels td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; }
+.nx-levels td:first-child, .nx-levels th:first-child { text-align: left; }
+.nx-member .nx-mini { margin-left: auto; }

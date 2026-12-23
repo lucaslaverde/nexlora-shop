@@ -31,6 +31,17 @@ await as(DUE, () => q(`insert into public.chat_tasks (shop_id, thread_id, title)
 await q(`select public.nexo_inbound($1, 'messenger', '999', 'Meta', 'hola', 'm.1', '{}')`, [shop]);
 ok(true, 'v2 con datos: visitante, cliente con cuenta, nota, tarea y Messenger' + (mine ? '' : ''));
 
+// Primero se deshacen los niveles del equipo (van encima de v2)
+await q(`insert into public.shop_members (shop_id, user_id, role) values ($1, $2, 'lector')`, [shop, CLI]);
+await db.exec(rd('migraciones/2026-12-23-nexo-niveles-deshacer.sql'));
+ok((await q(`select role from public.shop_members where user_id = $1`, [CLI])).rows[0].role === 'agente', 'deshacer niveles: el lector vuelve a asesor');
+ok(!(await q(`select 1 from pg_proc where proname in ('nx_shop_rank', 'nexo_member_role')`)).rows.length, 'deshacer niveles: se fueron sus funciones');
+ok((await q(`select 1 from pg_policies where policyname = 'chat_tasks_team'`)).rows.length === 1, 'deshacer niveles: vuelven las reglas de v2');
+await q(`delete from public.shop_members where user_id = $1`, [CLI]);
+await db.exec(rd('migraciones/2026-12-23-nexo-niveles.sql'));
+await db.exec(rd('migraciones/2026-12-23-nexo-niveles-deshacer.sql'));
+ok(true, 'niveles → deshacer → niveles → deshacer corre sin errores');
+
 await db.exec(rd('migraciones/2026-12-23-nexo-v2-deshacer.sql'));
 ok(true, 'el archivo para deshacer corre sin errores');
 const has = async t => (await q(`select to_regclass($1) r`, ['public.' + t])).rows[0].r !== null;

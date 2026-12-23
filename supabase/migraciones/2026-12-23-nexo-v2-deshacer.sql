@@ -1,3 +1,4 @@
+-- Si ya aplicaste «niveles del equipo», corre antes 2026-12-23-nexo-niveles-deshacer.sql.
 -- Deshace 2026-12-23-nexo-v2.sql y deja Nexo como en la v1 (2026-12-22-nexo.sql).
 -- BORRA: equipos e invitaciones, perfiles, tareas, respuestas rápidas, avisos push, QR, notas internas,
 -- chats de Messenger/Instagram y el código corto de cada tienda. Los chats web, WhatsApp, SMS y correo se quedan.

@@ -275,7 +275,8 @@ async function userOf(req: Request): Promise<{ id: string; email: string } | nul
   const u = await r.json();
   return u?.id ? { id: u.id, email: u.email ?? '' } : null;
 }
-async function staffShop(req: Request, slug: string, roles = ['dueño', 'admin', 'agente']) {
+// Niveles: dueño > admin > supervisor > agente > lector (el lector solo mira: no envía).
+async function staffShop(req: Request, slug: string, roles = ['dueño', 'admin', 'supervisor', 'agente']) {
   const u = await userOf(req);
   if (!u) return { error: json({ ok: false, error: 'Inicia sesión.' }, 401) };
   const shop = await shopBySlug(slug);
@@ -325,7 +326,7 @@ async function send(req: Request, slug: string, b: any) {
 
 // ---------- Envío masivo (difusión) ----------
 async function broadcast(req: Request, slug: string, b: any) {
-  const g = await staffShop(req, slug, ['dueño', 'admin']); if (g.error) return g.error;
+  const g = await staffShop(req, slug, ['dueño', 'admin', 'supervisor']); if (g.error) return g.error;
   const { shop, user } = g as { shop: Shop; user: { id: string } };
   const channel = ['whatsapp', 'sms', 'email'].includes(b.channel) ? b.channel : '';
   const list = Array.isArray(b.to) ? b.to.slice(0, 200) : [];
@@ -488,7 +489,7 @@ Deno.serve(async (req: Request) => {
       if (b?.action === 'broadcast') return await broadcast(req, slug, b);
       if (b?.action === 'qr-approve') return await qrApprove(req, b);
       if (b?.action === 'ping') {
-        const g = await staffShop(req, slug); if (g.error) return json({ ok: false });
+        const g = await staffShop(req, slug, ['dueño', 'admin', 'supervisor', 'agente', 'lector']); if (g.error) return json({ ok: false });
         const shop = g.shop as Shop;
         return json({ ok: true, role: g.role, whatsapp: !!(shop.cfg?.whatsapp?.phoneId && await secret(shop.id, 'wa_token')), sms: !!(shop.cfg?.sms?.sid && await secret(shop.id, 'twilio_token')),
           email: !!(shop.mail?.fromEmail && await secret(shop.id, 'brevo_key')), messenger: !!((shop.cfg?.messenger?.pageId || shop.cfg?.instagram?.igId) && await secret(shop.id, 'fb_page_token')),
