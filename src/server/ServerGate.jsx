@@ -46,10 +46,12 @@ function Login() {
         const { error } = await c.auth.signInWithPassword(f); if (error) throw error;
         server.reload();
       } else if (mode === 'crear') {
+        try { localStorage.removeItem('nx-buyer-reset'); } catch { /* el correo del dueño vuelve al panel, no a una tienda */ }
         if (f.password.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
         const { data, error } = await c.auth.signUp({ ...f, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error;
         if (data.session) server.reload(); else setMsg('Te enviamos un correo para confirmar la cuenta. Ábrelo y luego entra aquí.');
       } else {
+        try { localStorage.removeItem('nx-buyer-reset'); } catch { /* */ }
         const { error } = await c.auth.resetPasswordForEmail(f.email, { redirectTo: location.origin + location.pathname }); if (error) throw error;
         setMsg('Si el correo existe, te llegó un enlace para cambiar la contraseña.');
       }

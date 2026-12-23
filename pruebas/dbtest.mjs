@@ -209,6 +209,7 @@ const ma = await mo(CA);
 const anaN = (await q(`select count(*)::int n from records where kind='orders' and lower(data->'customer'->>'email')='ana@x.co'`)).rows[0].n;
 ok(ma?.email === 'ana@x.co' && ma.orders.length === anaN && anaN >= 1 && ma.orders.some(o => o.number === o1.number && o.token === o1.token), `cuentas: Ana (correo confirmado) ve sus ${anaN} pedidos con su enlace`);
 ok(ma.orders.every(o => !('cost' in o) && !('notes' in o) && !('customer' in o) && !('utm' in o)) && !ma.orders.some(o => o.number === o2.number), 'cuentas: sin datos internos y sin pedidos de otros correos');
+ok(ma.profile?.phone === cust.phone && ma.profile.city === cust.city && ma.name === 'Ana Gómez', 'cuentas: el perfil sale de sus propios pedidos (no del CRM)');
 ok(ma.orders.find(o => o.number === o1.number).tracking === 'G123', 'cuentas: ve el estado y la guía del envío');
 ok((await mo(CB)) === null, 'cuentas: correo sin confirmar no ve nada (aunque tenga pedidos con ese correo)');
 const mn = await mo(CC);

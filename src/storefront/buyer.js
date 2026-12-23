@@ -59,7 +59,11 @@ export function captureAuthHash() {
     write(RESET, null); location.replace(back.url.split('#')[0] + h); return;
   }
   if (!publicSlug()) return; // sin tienda: es del dueño, lo maneja su propio inicio de sesión
+  const pending = back?.url && Date.now() - back.at < 3600e3;
   write(RESET, null);
+  // Solo si este navegador pidió ese correo: un enlace ajeno no puede abrir la sesión de otra cuenta aquí.
+  // (Si se abrió en otro aparato, el correo igual quedó confirmado: se entra con la contraseña.)
+  if (!pending) { history.replaceState(null, '', location.pathname + location.search + '#/tienda/cuenta'); return; }
   setSession(fromToken({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') }, { recovery: type === 'recovery' }));
   history.replaceState(null, '', location.pathname + location.search + '#/tienda/cuenta');
 }
@@ -125,10 +129,11 @@ export async function myOrders(localOrders, publicOrder, customers) {
   const s = buyerSession(); if (!s) return null;
   if (s.demo || !isServer()) {
     const em = s.email;
-    const cust = (customers || []).find(c => (c.email || '').trim().toLowerCase() === em);
-    const orders = (localOrders || []).filter(o => o.token && ((cust && o.customerId === cust.id) || (o.customer?.email || '').trim().toLowerCase() === em))
-      .sort((a, b) => b.number - a.number).slice(0, 100).map(o => publicOrder(o, cust));
-    return { email: em, name: cust?.name || s.name, profile: cust ? { name: cust.name, phone: cust.phone, department: cust.department, city: cust.city, address: cust.address } : null, orders };
+    // Como el servidor: solo pedidos con ese correo; el perfil, del último de ellos.
+    const mineO = (localOrders || []).filter(o => o.token && (o.customer?.email || (customers || []).find(c => c.id === o.customerId)?.email || '').trim().toLowerCase() === em)
+      .sort((a, b) => b.number - a.number).slice(0, 100);
+    const last = mineO[0]; const lc = last && (last.customer || (customers || []).find(c => c.id === last.customerId));
+    return { email: em, name: lc?.name || s.name, profile: lc ? { name: lc.name, phone: lc.phone, department: last.department, city: last.city, address: last.address } : null, orders: mineO.map(o => publicOrder(o)) };
   }
   const t = await token(); if (!t) return null;
   const c = getConfig();
