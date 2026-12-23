@@ -181,6 +181,11 @@ try {
   await go(ana); await sleep(800); await clickText(ana, '.nx-item', 'Carla Gómez'); await sleep(900);
   ok(!!await ana.$('.nx-readonly') && !await ana.$('.nx-composer'), 'Ana (lectora) ve el chat pero no tiene dónde escribir');
   ok(!await ana.$('.nx-task button[aria-label="Borrar tarea"]'), 'y no ve botones para borrar tareas');
+  await shot(ana, '08-lectora');
+  await go(due); await clickText(due, '.nx-rail button', 'Equipo y tienda'); await sleep(600); await shot(due, '07-niveles');
+  // Celular del dueño (como la app instalada)
+  await due.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true }); await go(due); await sleep(800); await shot(due, '09-celular-bandeja');
+  await clickText(due, '.nx-item', 'Carla Gómez'); await sleep(900); await shot(due, '10-celular-chat');
 
   for (const [n, p] of [['dueño', due], ['Ana', ana], ['Carla', carla], ['computador', pc], ['celular', cel]]) ok(!p.errs.length, `sin errores (${n}): ${p.errs.slice(0, 3).join(' | ')}`);
 } catch (e) { ok(false, 'la prueba se cayó: ' + e.message); }

@@ -200,7 +200,8 @@ a { color: var(--violet); }
   .nx-rail .nx-logo, .nx-rail-sp, .nx-rail-me { display: none; } .nx-rail button { width: auto; flex: 1; } .nx-rail button.on::before { display: none; }
   .nx-inbox { grid-template-columns: 1fr; } .nx-inbox.has-open .nx-list { display: none; } .nx-inbox:not(.has-open) .nx-blank { display: none; }
   .nx-back { display: inline-grid; } .nx-msgs { padding: 10px 3%; } .nx-bubble { max-width: 86%; }
-  .nx-chathead-a .nx-mini { max-width: 92px; font-size: 12px; } .nx-side { width: 100%; }
+  .nx-chathead { flex-wrap: wrap; row-gap: 6px; } .nx-chathead-a { order: 3; width: 100%; padding-left: 40px; }
+  .nx-chathead-a .nx-mini { flex: 1; min-width: 0; max-width: none; font-size: 13px; } .nx-side { width: 100%; }
   .nx-reply-btn { opacity: .55; } .nx-page { padding: 18px 16px 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .nx-logo.pulse, .nx-recdot { animation: none; } }
