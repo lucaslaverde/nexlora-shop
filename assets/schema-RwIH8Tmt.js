@@ -327,7 +327,7 @@ language plpgsql stable set search_path = public as $$
 declare
   subtotal numeric := 0; autos jsonb := '[]'; sset jsonb := '[]'; d jsonb; x jsonb; r jsonb; v jsonb; vs jsonb; i int := 0; solo numeric;
   k text; err text; code_errors jsonb := '{}'; first_err text; codes text[] := '{}'; ship_code jsonb; ncodes int := 0; miss int;
-  clash jsonb; clash_code jsonb; rest jsonb;
+  clash jsonb; clash_code jsonb; rest jsonb; seen text[] := '{}';
   tier_lines jsonb := '{}'; tier_disc numeric := 0; auto_disc numeric := 0; code_disc numeric := 0; auto jsonb; okcodes jsonb := '[]'; autos_out jsonb := '[]';
   sh jsonb; zone jsonb; rr jsonb; ship numeric := 0; after numeric; total numeric; free_ship boolean := false; code_note text := '';
   c jsonb; cod_ok boolean := true; cod_why text; dep text := coalesce(opts->>'department', '');
@@ -348,15 +348,18 @@ begin
   end loop;
   -- 2) Códigos, en el orden en que se escribieron.
   select coalesce(array_agg(u order by o), '{}') into codes from (
-    select u, min(o) o from (select upper(btrim(t)) u, o from (
+    select u, min(o) o from (select left(upper(btrim(t)), 40) u, o from (
       select value t, o from jsonb_array_elements_text(case when jsonb_typeof(opts->'codes') = 'array' then opts->'codes' else '[]' end) with ordinality a(value, o)
       union all select t, 1000 + o from unnest(string_to_array(left(coalesce(opts->>'code', ''), 1000), ',')) with ordinality b(t, o)) z) y
     where u <> '' group by u) w;
   -- Tope de códigos revisados por intento (válidos o no) y de largo: no sirve para adivinar códigos en masa.
-  codes := (select coalesce(array_agg(left(q.cx, 40) order by q.co), '{}') from unnest(codes[1:10]) with ordinality q(cx, co));
+  codes := codes[1:10]; -- (ya recortados a 40 antes de quitar repetidos, igual que la tienda)
   foreach k in array codes loop
     d := public.nx_find_code(p_shop, doc, k);
     err := public.nx_code_error(doc, d, subtotal, opts->'contact');
+    -- Dos textos que llevan al mismo descuento cuentan una sola vez.
+    if err is null and d->>'id' = any(seen) then err := 'Este descuento ya está aplicado'; end if;
+    if d is not null then seen := seen || (d->>'id'); end if;
     if err is null and coalesce((d->>'once')::boolean, false) and p_shop is not null and opts->'contact' is not null
        and exists (select 1 from public.records o where o.shop_id = p_shop and o.kind = 'orders' and coalesce(o.data->>'payment', '') <> 'cancelado'
                    and (upper(d->>'code') = any(string_to_array(upper(coalesce(o.data->>'code', '')), ',')) or coalesce(o.data->'codes', '[]') ? upper(d->>'code'))
