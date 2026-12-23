@@ -32,7 +32,7 @@ export default function NexSocialSettings() {
         </ol>
         {link && left > 0 ? (
           <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="mono" style={{ fontSize: 26, letterSpacing: 4 }}>{link.code}</span>
+            <span className="mono" style={{ fontSize: 26, letterSpacing: 4 }}>{link.code.slice(0, 5)}-{link.code.slice(5)}</span>
             <Btn icon={Copy} onClick={() => navigator.clipboard?.writeText(link.code).then(() => setMsg('Copiado.'))}>Copiar</Btn>
             <span className="muted sm">Vence en {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
           </div>
