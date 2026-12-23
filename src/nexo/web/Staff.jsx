@@ -17,7 +17,8 @@ export function Qr({ text, size = 200, label }) {
 function copy(t) { navigator.clipboard?.writeText(t).then(() => {}, () => {}); }
 
 // ---------- Bandeja ----------
-export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, teamOf, openId, setOpenId }) {
+// sideExtra(th): contenido extra arriba de la ficha del cliente (Nexlora Business lo usa para «Ver contacto»).
+export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, teamOf, openId, setOpenId, sideExtra }) {
   const [filter, setFilter] = useState('todos');
   const [shopF, setShopF] = useState('todas');
   const [chanF, setChanF] = useState('todos');
@@ -59,14 +60,14 @@ export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, 
           ))}
         </div>
       </section>
-      {open ? <Conversation key={open.id} me={me} th={open} shop={shopById[open.shop_id]} setThreads={setThreads} quick={quick.filter(q => q.shop_id === open.shop_id)} team={teamOf(open.shop_id)} tasks={tasks.filter(t => t.thread_id === open.id)} setTasks={setTasks} onBack={() => setOpenId(null)} />
+      {open ? <Conversation key={open.id} me={me} th={open} shop={shopById[open.shop_id]} setThreads={setThreads} quick={quick.filter(q => q.shop_id === open.shop_id)} team={teamOf(open.shop_id)} tasks={tasks.filter(t => t.thread_id === open.id)} setTasks={setTasks} onBack={() => setOpenId(null)} sideExtra={sideExtra} />
         : <section className="nx-blank"><div><span className="nx-logo-big">N</span><h2>Nexo Web</h2><p>Elige una conversación. Aquí llegan el chat de tu tienda, WhatsApp, Messenger, Instagram, SMS y correo, todo junto.</p></div></section>}
     </div>
   );
 }
 
 // ---------- Conversación del equipo ----------
-function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, onBack }) {
+function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, onBack, sideExtra }) {
   const [msgs, setMsgs] = useState([]);
   const [more, setMore] = useState(false);
   const [reply, setReply] = useState(null);
@@ -124,13 +125,13 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
         <Composer allowNote quick={quick} onSend={send} onFile={windowOpen ? sendFile : null} disabled={!windowOpen && false} banner={banner} reply={reply} onCancelReply={() => setReply(null)}
           placeholder={windowOpen ? `Responder por ${CH[th.channel]?.label}…` : 'Ventana cerrada: usa una plantilla o deja una nota'} />}
       </section>
-      {side && <Side th={th} shop={shop} patch={patch} tasks={tasks} setTasks={setTasks} me={me} team={team} onClose={() => setSide(false)} />}
+      {side && <Side th={th} shop={shop} patch={patch} tasks={tasks} setTasks={setTasks} me={me} team={team} onClose={() => setSide(false)} extra={sideExtra} />}
     </>
   );
 }
 
 // ---------- Ficha del cliente + tareas del chat ----------
-function Side({ th, shop, patch, tasks, setTasks, me, team, onClose }) {
+function Side({ th, shop, patch, tasks, setTasks, me, team, onClose, extra }) {
   const [tag, setTag] = useState('');
   const [task, setTask] = useState({ title: '', due: '' });
   const [name, setName] = useState(th.name);
@@ -145,6 +146,7 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose }) {
   return (
     <aside className="nx-side" aria-label="Datos del cliente">
       <div className="nx-side-h"><b>Datos del cliente</b><button className="nx-icon" onClick={onClose} aria-label="Cerrar"><X size={18} /></button></div>
+      {extra?.(th)}
       <div className="nx-side-card center"><Avatar name={th.name || th.address} size={64} account={c.account} />
         <input className="nx-name" value={name} onChange={e => setName(e.target.value)} onBlur={() => name !== th.name && patch({ name: name.slice(0, 80) })} aria-label="Nombre del cliente" />
         {c.account ? <span className="nx-chip ok" title="El correo es el de su cuenta de Nexo. Nombre y teléfono los escribió el cliente."><ShieldCheck size={11} /> Correo verificado</span> : th.channel === 'web' ? <span className="nx-chip warn">Datos sin verificar («dice ser»)</span> : null}

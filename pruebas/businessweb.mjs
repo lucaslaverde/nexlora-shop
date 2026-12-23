@@ -1,0 +1,196 @@
+// Prueba Nexlora Business en Chrome contra un Supabase local (fakebase): dueño en computador y asesora en celular.
+// Uso: npx vite build && node pruebas/businessweb.mjs   Fotos: SHOTS=carpeta   Puertos: 4395 / 54395
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { puppeteer } from './base.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '');
+const FB = +(process.env.FB || 54395), WEB = +(process.env.WEB || 4395), SHOTS = process.env.SHOTS;
+let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const procs = [];
+const start = (cmd, args, ready) => new Promise((res, rej) => {
+  const p = spawn(cmd, args, { cwd: ROOT, shell: process.platform === 'win32' }); procs.push(p);
+  const t = setTimeout(() => rej(new Error('no arrancó: ' + cmd)), 60000);
+  const on = d => { if (String(d).includes(ready)) { clearTimeout(t); res(p); } };
+  p.stdout.on('data', on); p.stderr.on('data', on);
+});
+const cleanup = () => procs.forEach(p => { try { process.platform === 'win32' ? spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']) : p.kill(); } catch { /* */ } });
+process.on('exit', cleanup);
+
+await start('node', ['pruebas/fakebase.mjs', ROOT, FB], 'fakebase en');
+await start('npx', ['vite', 'preview', '--port', WEB, '--strictPort'], String(WEB));
+const sql = async q => { const r = await fetch(`http://localhost:${FB + 1}`, { method: 'POST', body: q }); const j = await r.json(); if (!r.ok) throw new Error(j.message); return j; };
+const U = { due: '11111111-1111-4111-8111-111111111111', ana: '22222222-2222-4222-8222-222222222222', sofi: '44444444-4444-4444-8444-444444444444' };
+await sql(`insert into auth.users (id, email, password) values ('${U.due}', 'lucas@nexlora.co', 'clave-123'), ('${U.ana}', 'ana@nexlora.co', 'clave-123'), ('${U.sofi}', 'sofi@nexlora.co', 'clave-123')`);
+const [shop] = await sql(`insert into public.shops (owner_id, slug, name) values ('${U.due}', 'nexlora-3d', 'Nexlora 3D') returning id, code`);
+await sql(`insert into public.shop_admin (shop_id, data) values ('${shop.id}', '{"settings":{"nexo":{"whatsapp":{"replyOnly":true,"freeLimit":1000}}},"customers":[{"id":"c1","name":"Marta Ruiz","phone":"315 000 2222","tags":["vip"]},{"id":"c2","name":"Laura G.","phone":"3001112233"},{"id":"c3","name":"=HYPERLINK(1)","email":"x@y.co"}]}')`);
+await sql(`insert into public.nexo_profiles (user_id, name) values ('${U.due}', 'Lucas'), ('${U.ana}', 'Ana Ruiz'), ('${U.sofi}', 'Sofía')`);
+await sql(`insert into public.shop_members (shop_id, user_id, role, name, email) values ('${shop.id}', '${U.ana}', 'agente', 'Ana Ruiz', 'ana@nexlora.co'), ('${shop.id}', '${U.sofi}', 'supervisor', 'Sofía', 'sofi@nexlora.co')`);
+// Clientes que escriben por WhatsApp e Instagram, y un pedido de la tienda
+await sql(`select public.nexo_inbound('${shop.id}', 'whatsapp', '573001112233', 'Laura Gómez', 'Hola, ¿tienen el llavero de dragón en azul?', 'w1', '{}')`);
+await sql(`select public.nexo_inbound('${shop.id}', 'whatsapp', '573209998877', 'Camilo', '¿Hacen envíos a Cali?', 'w2', '{}')`);
+await sql(`select public.nexo_inbound('${shop.id}', 'instagram', '17841400000001', 'Vale 3D', 'Me encantó su último reel 😍', 'i1', '{}')`);
+await sql(`insert into public.records (shop_id, kind, id, data) values ('${shop.id}', 'orders', 'o1', '{"number":1001,"total":89000,"payment":"pagado","customer":{"name":"Laura Gómez","phone":"3001112233"},"items":[{"title":"Llavero dragón","qty":2}],"createdAt":"${new Date().toISOString()}","utm":{"source":"instagram","medium":"paid"}}')`);
+
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--no-sandbox'] });
+const BASE = `http://localhost:${WEB}/`;
+async function person(movil = false) {
+  const ctx = await browser.createBrowserContext();
+  const p = await ctx.newPage(); p.errs = [];
+  p.on('pageerror', e => p.errs.push(e.message));
+  if (process.env.NET) p.on('response', async r => { if (r.status() >= 400) console.log('NET', r.status(), r.request().method(), r.url().slice(0, 140), (await r.text().catch(() => '')).slice(0, 200)); });
+  p.on('console', m => { const t = m.text(); if (m.type() === 'error' && !/realtime|websocket|WebSocket|Failed to load resource|ERR_CONNECTION_REFUSED/i.test(t)) p.errs.push(t); });
+  p.on('dialog', d => d.accept());
+  await p.setViewport(movil ? { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { width: 1366, height: 860 });
+  await p.evaluateOnNewDocument(fb => { if (location.protocol === 'http:') localStorage.setItem('nx-server', JSON.stringify({ url: fb, key: 'sb_publishable_prueba' })); }, `http://localhost:${FB}`);
+  await p.setRequestInterception(true);
+  p.on('request', r => { const u = r.url(); if (/supabase\.co/.test(u)) { p.errs.push('pidió al Supabase real: ' + u); r.abort(); } else r.continue(); });
+  return p;
+}
+const open = async (p, hash = '#/inicio') => { await p.goto(BASE + 'business.html' + hash, { waitUntil: 'networkidle2' }); await sleep(700); };
+const nav = async (p, hash) => { await p.evaluate(h => { location.hash = h; }, hash); await sleep(900); };
+const login = async (p, email) => {
+  await p.waitForSelector('input[type=email]');
+  await p.type('input[type=email]', email); await p.type('input[type=password]', 'clave-123');
+  await p.click('.bz-auth-box form button.bz-btn');
+  await p.waitForFunction(() => !document.querySelector('.bz-auth'), { timeout: 10000 }).catch(() => {}); await sleep(1500);
+};
+const text = p => p.evaluate(() => document.body.innerText);
+const clickText = async (p, sel, t) => { const found = await p.evaluate((s, x) => { const el = [...document.querySelectorAll(s)].find(e => e.innerText.trim().includes(x) || e.getAttribute('aria-label') === x); if (el) el.click(); return !!el; }, sel, t); if (!found) throw new Error(`no encontré «${t}» en ${sel}`); await sleep(600); };
+const setVal = (p, sel, v) => p.evaluate((s, val) => { const el = document.querySelector(s); if (!el) return false; const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, val); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); return true; }, sel, v);
+const shot = (p, n) => SHOTS && p.screenshot({ path: `${SHOTS}/${n}.png` });
+const overflow = p => p.evaluate(() => [...document.querySelectorAll('.bz-page *, .bz-split *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 2 && !e.closest('.bz-board, .bz-chips.scroll'); }).map(e => e.className || e.tagName).slice(0, 5));
+
+try {
+  // 1) Entrar
+  const due = await person();
+  await open(due);
+  ok((await text(due)).includes('Todo tu negocio, en un solo lugar.'), 'pantalla de entrada de Business');
+  await shot(due, 'b01-entrar');
+  await login(due, 'lucas@nexlora.co');
+  const navs = await due.$$eval('.bz-side .bz-nav', a => a.map(x => x.innerText.trim()));
+  ok(['Inicio', 'Bandeja', 'Contactos', 'Ventas', 'Tareas', 'Publicar', 'Difusiones', 'Social', 'Estadísticas', 'Ajustes'].every(x => navs.some(n => n.startsWith(x))), 'el dueño ve las 10 secciones');
+
+  // 2) Inicio
+  const home = await text(due);
+  ok(/Esperando respuesta\s*3/.test(home), 'Inicio: 3 clientes esperando respuesta');
+  ok(home.includes('Ventas de hoy') && home.includes('$89 mil'), 'Inicio: ventas de hoy para el dueño');
+  ok(home.includes('de 1.000 respuestas gratis') && home.includes('Solo responder'), 'Inicio: cupo gratis de WhatsApp');
+  ok(home.includes('Laura Gómez') && home.includes('Vale 3D'), 'Inicio: lista de chats por responder');
+  await shot(due, 'b02-inicio');
+
+  // 3) Bandeja con el botón al contacto
+  await clickText(due, '.bz-row', 'Laura Gómez'); await sleep(1200);
+  ok(due.url().includes('#/bandeja/'), 'desde Inicio se abre el chat en la bandeja');
+  ok((await text(due)).includes('Ver contacto completo'), 'la ficha del chat lleva al contacto completo');
+  await shot(due, 'b03-bandeja');
+  await clickText(due, '.bz-contact-cta', 'Ver contacto completo'); await sleep(1500);
+
+  // 4) Contacto: pedidos, nota, etiqueta, oportunidad
+  let t4 = await text(due);
+  ok(due.url().includes('#/contactos/') && t4.includes('Pedido #1001') && t4.includes('1 pedido'), 'el contacto muestra su pedido de la tienda (por su WhatsApp verificado)');
+  await setVal(due, 'textarea[aria-label="Nota interna"]', 'Quiere 20 llaveros para su empresa en enero'); await sleep(200);
+  await clickText(due, 'button', 'Guardar nota'); await sleep(800);
+  ok((await text(due)).includes('Quiere 20 llaveros') && (await sql(`select by_name from public.biz_notes`))[0]?.by_name === 'Lucas', 'guarda la nota con el autor que pone el servidor');
+  await due.type('input[aria-label="Nueva etiqueta"]', 'mayorista'); await due.keyboard.press('Enter'); await sleep(900);
+  ok((await sql(`select tags from public.biz_contacts where name = 'Laura Gómez'`))[0]?.tags?.includes('mayorista'), 'agrega la etiqueta');
+  await clickText(due, 'button', 'Nueva'); await sleep(500);
+  await setVal(due, '.bz-sheet input[inputmode="numeric"]', '850000');
+  await clickText(due, '.bz-sheet-f button', 'Guardar'); await sleep(900);
+  ok((await sql(`select count(*)::int n from public.biz_deals where value = 850000`))[0].n === 1, 'crea una oportunidad desde el contacto');
+  await shot(due, 'b04-contacto');
+
+  // 5) Contacto a mano + lista
+  await nav(due, '#/contactos');
+  ok(await due.$$eval('.bz-split-list .bz-row', r => r.length) === 3, 'la lista tiene un contacto por persona (3)');
+  await clickText(due, 'button', 'Nuevo');
+  await setVal(due, '.bz-sheet input[required]', 'Pedro Pérez'); await setVal(due, '.bz-sheet input[inputmode="tel"]', '310 555 0000');
+  await clickText(due, '.bz-sheet-f button', 'Crear contacto'); await sleep(1000);
+  ok((await sql(`select phones from public.biz_contacts where name = 'Pedro Pérez'`))[0]?.phones?.[0] === '+573105550000', 'crea un contacto a mano con el celular normalizado');
+  await shot(due, 'b05-contactos');
+
+  // 6) Ventas: mover a Ganado
+  await nav(due, '#/ventas');
+  ok((await text(due)).includes('Venta a Laura Gómez'), 'el embudo muestra la oportunidad');
+  await due.select('.bz-deal select', 'ganado'); await sleep(1000);
+  ok(!!(await sql(`select won_at from public.biz_deals`))[0]?.won_at, 'mover a Ganado anota la venta');
+  await shot(due, 'b06-ventas');
+
+  // 7) Publicar
+  await nav(due, '#/publicar');
+  ok((await text(due)).includes('Aún no hay redes conectadas'), 'avisa que se puede programar antes de conectar redes');
+  await clickText(due, 'button', 'Nueva publicación');
+  await setVal(due, '.bz-sheet textarea', '¡Nuevos llaveros de dragón en 6 colores! 🐉 Pídelos por WhatsApp.');
+  const tomorrow = new Date(Date.now() + 864e5); const pad = n => String(n).padStart(2, '0');
+  await setVal(due, '.bz-sheet input[type="datetime-local"]', `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T19:00`);
+  await shot(due, 'b07-editor');
+  await clickText(due, '.bz-sheet-f button', 'Programar'); await sleep(1000);
+  ok((await sql(`select status from public.biz_posts`))[0]?.status === 'programada', 'programa la publicación');
+  ok((await text(due)).includes('¡Nuevos llaveros'), 'la publicación aparece en el calendario');
+  await shot(due, 'b08-calendario');
+
+  // 8) Estadísticas y Ajustes
+  await nav(due, '#/estadisticas'); await sleep(800);
+  const t8 = await text(due);
+  ok(t8.includes('Mensajes por canal') && t8.includes('WhatsApp') && t8.includes('Respuesta por asesor') && t8.includes('Embudo: de mensaje a venta'), 'estadísticas: canales, respuesta por asesor y embudo');
+  ok(/Ventas que vinieron de anuncios[^\n]*1/.test(t8), 'estadísticas: cuenta la venta que vino de un anuncio');
+  await shot(due, 'b09-estadisticas');
+  await nav(due, '#/ajustes'); await sleep(900);
+  const t9 = await text(due);
+  ok(t9.includes('Etapas del embudo') && t9.includes('Meta de ventas del mes') && t9.includes('Equipo y niveles') && t9.includes('Plan y facturación'), 'ajustes del dueño completos');
+  await shot(due, 'b10-ajustes');
+  await nav(due, '#/social'); await sleep(500);
+  ok((await text(due)).includes('Vale 3D'), 'Social muestra los mensajes de Instagram');
+  await shot(due, 'b11-social');
+  // Buscador global
+  await due.keyboard.down('Control'); await due.keyboard.press('k'); await due.keyboard.up('Control'); await sleep(400);
+  await due.type('.bz-finder input', '300 111'); await sleep(300);
+  ok((await text(due)).includes('Laura Gómez'), 'Ctrl+K encuentra a Laura por su celular');
+  await shot(due, 'b12-buscar');
+  await due.keyboard.press('ArrowDown'); await due.keyboard.press('ArrowUp'); await due.keyboard.press('Enter'); await sleep(900);
+  ok(due.url().includes('#/contactos/'), 'Enter abre el resultado');
+  // Tareas y Difusiones (de Nexo)
+  await nav(due, '#/tareas'); ok(!!(await due.$('.bz-nexo')), 'sección Tareas');
+  await nav(due, '#/difusiones'); ok((await text(due)).toLowerCase().includes('difusi'), 'sección Difusiones');
+  await shot(due, 'b13-difusiones');
+  // Traer clientes del panel
+  await nav(due, '#/ajustes'); await clickText(due, 'button', 'Revisar clientes del panel'); await sleep(800);
+  ok((await text(due)).includes('Traer 2 clientes'), 'propone traer 2 clientes (Laura ya existe por su celular)');
+  await clickText(due, 'button', 'Traer 2 clientes'); await sleep(1500);
+  ok((await sql(`select count(*)::int n from public.biz_contacts where source = 'panel'`))[0].n === 2, 'trae los clientes del panel sin repetir');
+  ok(!(await overflow(due)).length, 'nada se sale de la pantalla en el computador: ' + (await overflow(due)).join(', '));
+  ok(!due.errs.length, 'sin errores en la consola del dueño' + (due.errs.length ? ': ' + due.errs.slice(0, 3).join(' | ') : ''));
+
+  // 9) Asesora en el celular
+  const ana = await person(true);
+  await open(ana); await shot(ana, 'm01-entrar');
+  await login(ana, 'ana@nexlora.co');
+  const ta = await text(ana);
+  ok(!ta.includes('Ventas de hoy') && ta.includes('Esperando respuesta'), 'la asesora no ve montos de ventas en Inicio');
+  ok(await ana.$('.bz-tabs') && await ana.$eval('.bz-tabs', e => getComputedStyle(e).display) === 'flex', 'en el celular hay barra de pestañas abajo');
+  await shot(ana, 'm02-inicio');
+  ok(!(await overflow(ana)).length, 'Inicio no se sale de la pantalla del celular: ' + (await overflow(ana)).join(', '));
+  await clickText(ana, '.bz-tabs button', 'Más'); await sleep(400);
+  const more = await text(ana);
+  ok(more.includes('Ventas') && !more.includes('Estadísticas'), 'la asesora no tiene Estadísticas en «Más»');
+  await shot(ana, 'm03-mas');
+  await nav(ana, '#/estadisticas');
+  ok(!(await text(ana)).includes('Respuesta por asesor'), 'si abre Estadísticas por el enlace, no las ve');
+  await nav(ana, '#/bandeja'); await shot(ana, 'm04-bandeja');
+  await clickText(ana, '.nx-item', 'Camilo'); await sleep(900); await shot(ana, 'm05-chat');
+  await nav(ana, '#/contactos'); await shot(ana, 'm06-contactos');
+  await clickText(ana, '.bz-split-list .bz-row', 'Laura Gómez'); await sleep(1200);
+  const tc = await text(ana);
+  ok(tc.includes('Pedido #1001') && tc.includes('Quiere 20 llaveros'), 'la asesora ve pedido (por dato verificado) y la nota del dueño');
+  ok(!tc.includes('Borrar contacto'), 'la asesora no puede borrar contactos');
+  await shot(ana, 'm07-contacto');
+  ok(!(await overflow(ana)).length, 'la ficha no se sale de la pantalla del celular: ' + (await overflow(ana)).join(', '));
+  await nav(ana, '#/publicar'); await shot(ana, 'm08-publicar');
+  ok(!(await text(ana)).includes('Nueva publicación'), 'la asesora no publica');
+  await nav(ana, '#/ventas'); await shot(ana, 'm09-ventas');
+  ok(!ana.errs.length, 'sin errores en la consola de la asesora' + (ana.errs.length ? ': ' + ana.errs.slice(0, 3).join(' | ') : ''));
+} catch (e) { ok(false, 'la prueba se detuvo: ' + e.message); }
+await browser.close(); cleanup();
+console.log(fails ? `\n${fails} FALLAS` : '\nBUSINESS WEB OK');
+process.exit(fails ? 1 : 0);

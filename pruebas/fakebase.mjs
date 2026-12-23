@@ -9,7 +9,7 @@ const ROOT = process.argv[2]; const PORT = +(process.argv[3] || 54321);
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin;
-  create schema auth; create table auth.users (id uuid primary key, email text unique, password text);
+  create schema auth; create table auth.users (id uuid primary key, email text unique, password text, email_confirmed_at timestamptz default now());
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
   grant usage on schema public to anon, authenticated;
@@ -34,8 +34,9 @@ async function asRole(sub, fn) {
   });
 }
 const PK = { shops: ['id'], shop_admin: ['shop_id'], shop_public: ['shop_id'], inventory: ['shop_id', 'product_id', 'variant_id'], codes: ['shop_id', 'code'], records: ['shop_id', 'kind', 'id'],
-  chat_threads: ['id'], chat_messages: ['id'], chat_tasks: ['id'], chat_quick: ['id'], nexo_profiles: ['user_id'], nexo_push: ['id'], shop_members: ['shop_id', 'user_id'] };
-const JSONB = new Set(['contact', 'meta']);
+  chat_threads: ['id'], chat_messages: ['id'], chat_tasks: ['id'], chat_quick: ['id'], nexo_profiles: ['user_id'], nexo_push: ['id'], shop_members: ['shop_id', 'user_id'],
+  biz_contacts: ['id'], biz_contact_threads: ['thread_id'], biz_deals: ['id'], biz_notes: ['id'], biz_posts: ['id'], biz_settings: ['shop_id'] };
+const JSONB = new Set(['contact', 'meta', 'media', 'claimed', 'stages', 'goals', 'social', 'results']);
 const JSONCOLS = new Set(['data']);
 const col = c => { const m = c.match(/^(\w+)->>(\w+)$/); return m ? `${m[1]}->>'${m[2]}'` : `"${c.replace(/"/g, '')}"`; };
 function where(params, args) {
@@ -46,6 +47,7 @@ function where(params, args) {
     if (op === 'eq') { args.push(val); conds.push(`${col(k)} = $${args.length}`); }
     else if (['lt', 'gt', 'lte', 'gte', 'neq'].includes(op)) { args.push(val); conds.push(`${col(k)} ${{ lt: '<', gt: '>', lte: '<=', gte: '>=', neq: '<>' }[op]} $${args.length}`); }
     else if (op === 'in') { const list = val.replace(/^\(|\)$/g, '').split(',').map(x => x.replace(/^"|"$/g, '')); args.push(list); conds.push(`${col(k)}::text = any($${args.length})`); }
+    else if (op === 'is' && ['null', 'true', 'false'].includes(val)) conds.push(`${col(k)} is ${val}`);
     else throw new Error('filtro no soportado ' + k + '=' + v);
   }
   return conds.length ? ' where ' + conds.join(' and ') : '';

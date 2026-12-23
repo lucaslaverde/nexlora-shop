@@ -1,0 +1,26 @@
+{
+  "id": "./business.html",
+  "name": "Nexlora Business",
+  "short_name": "Business",
+  "description": "Tu negocio en un solo lugar: chats de todos los canales, contactos, ventas, publicaciones y estadísticas.",
+  "lang": "es",
+  "start_url": "./business.html#/inicio",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#0f1430",
+  "theme_color": "#0f1430",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "brand/business-icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "brand/business-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "brand/business-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "brand/business-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Bandeja", "url": "./business.html#/bandeja", "icons": [{ "src": "brand/business-192.png", "sizes": "192x192" }] },
+    { "name": "Publicar", "url": "./business.html#/publicar", "icons": [{ "src": "brand/business-192.png", "sizes": "192x192" }] },
+    { "name": "Estadísticas", "url": "./business.html#/estadisticas", "icons": [{ "src": "brand/business-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -9,6 +9,6 @@ const root = fileURLToPath(new URL('.', import.meta.url))
   .replace(/^([a-z]):/, (m, d) => d.toUpperCase() + ':')
   .replace(/\/$/, '');
 
-// Dos páginas: la tienda/panel (index.html) y Nexo Web (nexo.html).
+// Tres páginas: la tienda/panel (index.html), Nexo Web (nexo.html) y Nexlora Business (business.html).
 export default defineConfig({ root, plugins: [react()], base: './',
-  build: { rollupOptions: { input: { main: root + '/index.html', nexo: root + '/nexo.html' } } } });
+  build: { rollupOptions: { input: { main: root + '/index.html', nexo: root + '/nexo.html', business: root + '/business.html' } } } });
