@@ -80,6 +80,16 @@ const brk = await err(() => q(`select public.nexo_inbound($1, 'whatsapp', '57300
 ok(brk === null && (await q(`select count(*)::int n from public.chat_messages where ext_id = 'w9'`)).rows[0].n === 1, 'si el contacto no se puede crear, el mensaje de Nexo igual entra');
 await q(`alter table public.biz_contacts drop constraint romper`);
 
+// La tienda inicia un WhatsApp a un número: no queda verificado hasta que la persona responda
+const tf = (await one("srv", `select (public.nexo_thread_for($1, 'whatsapp', '573150001111', 'Prospecto')).id r`, [shop]).catch(e => ({ r: null, e: e.message })));
+if (tf.r) {
+  const pc = (await q(`select c.* from public.biz_contacts c join public.biz_contact_threads ct on ct.contact_id = c.id where ct.thread_id = $1`, [tf.r])).rows[0];
+  ok(pc && !pc.verified.length && !pc.phones.length && pc.claimed.phones[0] === '+573150001111', 'un WhatsApp que inició la tienda NO deja el número como verificado');
+  await q(`select public.nexo_inbound($1, 'whatsapp', '573150001111', '', 'Hola, sí soy yo', 'w6', '{}')`, [shop]);
+  const pc2 = (await q(`select * from public.biz_contacts where id = $1`, [pc.id])).rows[0];
+  ok(pc2.verified.includes('tel:+573150001111') && pc2.phones.includes('+573150001111'), 'cuando la persona responde desde ese número, queda verificado');
+} else ok(false, 'nexo_thread_for: ' + tf.e);
+
 // ---------- Permisos por nivel ----------
 ok((await rows(LEC, `select id from public.biz_contacts`)).length >= 4, 'solo lectura ve los contactos');
 ok(!!(await as(LEC, () => err(() => q(`update public.biz_contacts set name = 'x' where id = $1`, [c1.id]).then(r => { if (!r.affectedRows) throw new Error('0 filas'); })))), 'solo lectura no edita contactos');
@@ -155,7 +165,7 @@ await q(`insert into public.chat_messages (shop_id, thread_id, dir, body, sender
 ok(!!(await as(AGE, () => err(() => q(`select public.biz_stats($1, 30)`, [shop])))), 'el asesor no ve estadísticas del negocio');
 const st = (await one(SUP, `select public.biz_stats($1, 30) r`, [shop])).r;
 ok(st.sales.orders === 2 && Number(st.sales.total) === 170000 && st.sales.paidOrders === 1, 'ventas del periodo: 2 pedidos, 1 pagado');
-ok(st.chats.inByChannel.whatsapp === 6 && st.chats.inByChannel.sms === 1, 'mensajes por canal');
+ok(st.chats.inByChannel.whatsapp === 7 && st.chats.inByChannel.sms === 1, 'mensajes por canal');
 ok(st.response.byAgent.length === 1 && st.response.byAgent[0].name === 'Ana' && st.response.answered === 1, 'tiempo de respuesta por asesor');
 ok(st.whatsapp.limit === 500 && st.whatsapp.replyOnly === true && st.whatsapp.usedThisMonth === 1, 'cupo gratis de WhatsApp con el tope configurado');
 ok(st.funnel.won === 1 && Number(st.funnel.wonValue) === 800000 && st.funnel.buyers === 1 && st.funnel.fromAds === 1, 'embudo: oportunidades ganadas, compradores y ventas desde anuncios');

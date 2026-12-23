@@ -138,8 +138,9 @@ create or replace function public.biz_thread_keys(t public.chat_threads) returns
 language plpgsql stable security definer set search_path = public as $$
 declare k text[] := '{}'; em text;
 begin
-  -- WhatsApp entrega el número completo con indicativo (sin «+»): se usa tal cual.
-  if t.channel = 'whatsapp' and public.biz_norm_phone('+' || t.address) is not null then k := k || ('tel:' || public.biz_norm_phone('+' || t.address)); end if;
+  -- WhatsApp entrega el número completo con indicativo (sin «+»): se usa tal cual. Solo cuenta como verificado
+  -- cuando la persona ya escribió desde ese número (un chat que inició la tienda puede ser a cualquier número).
+  if t.channel = 'whatsapp' and t.last_in_at is not null and public.biz_norm_phone('+' || t.address) is not null then k := k || ('tel:' || public.biz_norm_phone('+' || t.address)); end if;
   if t.channel = 'instagram' and t.address <> '' then k := k || ('ig:' || t.address); end if;
   if t.channel = 'messenger' and t.address <> '' then k := k || ('fb:' || t.address); end if;
   if t.channel = 'nexsocial' and t.address <> '' then k := k || ('ns:' || t.address); end if;
@@ -157,12 +158,13 @@ language plpgsql volatile security definer set search_path = public as $$
 declare cid uuid; k text[]; ph text; em text; nm text; cl jsonb;
 begin
   k := public.biz_thread_keys(t);
-  ph := case when t.channel = 'whatsapp' then public.biz_norm_phone('+' || t.address) end;
+  ph := case when t.channel = 'whatsapp' and t.last_in_at is not null then public.biz_norm_phone('+' || t.address) end;
   select public.biz_norm_email(email) into em from auth.users where id = t.customer_id and email_confirmed_at is not null;
   select contact_id into cid from public.biz_contact_threads where thread_id = t.id;
   if cid is not null then
     -- Puede llegar una identidad nueva (p. ej. el cliente inició sesión): se suma, sin unir con otros.
     update public.biz_contacts set keys = (select coalesce(array_agg(distinct x), '{}') from unnest(keys || k) x),
+      phones = case when ph is null or ph = any(phones) then phones else phones || ph end,
       emails = case when em is null or em = any(emails) then emails else emails || em end,
       verified = (select coalesce(array_agg(distinct x), '{}') from unnest(verified || array(select x from unnest(k) x where x ~ '^(tel|mail):')) x),
       last_at = greatest(last_at, t.last_at), name = case when name = '' then left(t.name, 80) else name end
@@ -176,7 +178,7 @@ begin
     nm := left(coalesce(nullif(btrim(t.name), ''), nullif(btrim(t.contact->>'name'), ''),
       case when t.channel = 'email' then split_part(t.address, '@', 1) when t.channel in ('whatsapp', 'sms') then '+' || t.address else 'Visitante' end), 80);
     cl := jsonb_build_object(
-      'phones', to_jsonb(array_remove(array[case when t.channel = 'sms' then public.biz_norm_phone('+' || t.address) end, public.biz_norm_phone(t.contact->>'phone')], null)),
+      'phones', to_jsonb(array_remove(array[case when t.channel = 'sms' or (t.channel = 'whatsapp' and t.last_in_at is null) then public.biz_norm_phone('+' || t.address) end, public.biz_norm_phone(t.contact->>'phone')], null)),
       'emails', to_jsonb(array_remove(array[case when t.channel = 'email' then public.biz_norm_email(t.address) end, public.biz_norm_email(t.contact->>'email')], null)));
     insert into public.biz_contacts (shop_id, name, phones, emails, keys, verified, claimed, source, last_at)
       values (t.shop_id, nm, array_remove(array[ph], null), array_remove(array[em], null), k, array(select x from unnest(k) x where x ~ '^(tel|mail):'), cl, t.channel, t.last_at)
@@ -200,7 +202,7 @@ revoke execute on function public.biz_thread_keys(public.chat_threads) from publ
 create or replace function public.biz_on_thread() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if tg_op = 'INSERT' or new.customer_id is distinct from old.customer_id or new.name is distinct from old.name
+  if tg_op = 'INSERT' or new.customer_id is distinct from old.customer_id or (old.last_in_at is null and new.last_in_at is not null) or new.name is distinct from old.name
      or new.contact is distinct from old.contact or new.last_at > old.last_at + interval '1 minute' then
     perform public.biz_link_thread(new);
   end if;
