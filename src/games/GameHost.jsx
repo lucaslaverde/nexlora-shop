@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { ensureContact, issueCode, log, moveDeal, addTag } from '../crm/engine.js';
 import { rpc, publicSlug } from '../server/client.js';
+import { quietPage, claimAutoPopup } from '../storefront/popupGate.js';
 
 // ------------------------------------------------------------------
 // Juegos con premio para la tienda (lo aprendido de 113 widgets de Solitics):
@@ -341,8 +342,9 @@ export default function GameHost({ path }) {
   const [tz, setTz] = useState(0);
   const game = (state.games || []).find(g => g.active && canAutoOpen(g));
   useEffect(() => {
-    if (!game || open) return;
+    if (!game || open || quietPage(path)) return;
     const show = () => {
+      if (quietPage(path) || !claimAutoPopup('game:' + game.id)) return; // no encadenar ventanas
       setOpen(game.id); lsSet(KEY(game.id), new Date().toISOString());
       mutate(st => { const g = st.games.find(x => x.id === game.id); if (g) g.stats.views++; });
     };
@@ -358,12 +360,12 @@ export default function GameHost({ path }) {
       if (mobile) { const id = setTimeout(show, 25000); offs.push(() => clearTimeout(id)); } else { const f = e => { if (e.clientY <= 0) show(); }; document.addEventListener('mouseout', f); offs.push(() => document.removeEventListener('mouseout', f)); }
     }
     return () => offs.forEach(f => f());
-  }, [game?.id, open]);
+  }, [game?.id, open, path]);
   // Los avisos de la página esperan mientras un juego está abierto.
   useEffect(() => { document.documentElement.toggleAttribute('data-nx-game', !!open); return () => document.documentElement.removeAttribute('data-nx-game'); }, [open]);
   const g = open && state.games.find(x => x.id === open);
   // Botón de regalo flotante: queda mientras no haya jugado (se puede esconder en esta visita).
-  const teaser = !g && (state.games || []).find(x => x.active && !ls('nx-game-done-' + x.id) && (ls(KEY(x.id)) || x.floating) && !sessionStorage.getItem('nx-game-tz-' + x.id));
+  const teaser = !g && !quietPage(path) && (state.games || []).find(x => x.active && !ls('nx-game-done-' + x.id) && (ls(KEY(x.id)) || x.floating) && !sessionStorage.getItem('nx-game-tz-' + x.id));
   if (!g) {
     if (!teaser) return null;
     const best = Math.max(0, ...teaser.prizes.filter(p => p.kind === 'porcentaje').map(p => p.value));

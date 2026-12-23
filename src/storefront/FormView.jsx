@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.jsx';
 import { render } from '../crm/engine.js';
 import { FIELD_KINDS, validate, submitForm, shouldShow } from '../crm/forms.js';
+import { claimAutoPopup } from './popupGate.js';
 import { DOC_TYPES } from '../crm/fields.js';
 
 export function FormBody({ form, preview = false, onDone, onClose, variant = 'card' }) {
@@ -97,7 +98,7 @@ export function FormHost({ path }) {
     const forms = (state.forms || []).filter(f => shouldShow(f, { path, isCustomer }));
     if (!forms.length) return;
     const f = forms[0]; const t = f.trigger || {};
-    const show = () => setOpen(cur => cur || f.id);
+    const show = () => { if (claimAutoPopup('form:' + f.id)) setOpen(cur => cur || f.id); }; // una sola ventana automática por visita
     const timers = [];
     if (t.delay > 0) timers.push(setTimeout(show, t.delay * 1000));
     const onLeave = e => { if (t.exitIntent && e.clientY <= 0) show(); };

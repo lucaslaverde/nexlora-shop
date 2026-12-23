@@ -1,5 +1,6 @@
 import { publicPosts } from '../blog.js';
 import { restockAt } from '../commerce/restock.js';
+import { bakeButton } from '../commerce/discountButton.js';
 // Sincronización del panel con la base de datos.
 // · Documento del panel (todo menos pedidos) → shop_admin, con control de versión.
 // · Pedidos → una fila por pedido (records), porque los clientes los crean desde la tienda.
@@ -52,7 +53,8 @@ export function publicDoc(st) {
   const { profit, notify, nexo, ...rest } = st.settings; // nexo: canales y claves de mensajería (privado)
   // De Nexo solo sale si la IA del servidor contesta el chat web (así el asistente del navegador no responde doble).
   const aiWeb = !!nexo?.ai?.on && (!nexo.ai.channels?.length || nexo.ai.channels.includes('web'));
-  const settings = { ...rest, nexoPublic: { ai: aiWeb } };
+  // El botón de descuento sale ya resuelto (con su código), solo si el descuento sigue vivo.
+  const settings = { ...rest, nexoPublic: { ai: aiWeb }, discountButton: bakeButton(rest.discountButton, st.discounts, v => new Intl.NumberFormat(rest.locale || 'es-CO', { style: 'currency', currency: rest.currency || 'COP', maximumFractionDigits: 0 }).format(v || 0)) || undefined };
   // Con «solo piezas probadas», la tienda no muestra lo que aún no has impreso tú.
   const shown = p => p.status === 'activo' && !(settings.print3d?.onlyTested && p.print && p.physical !== false && !p.tested);
   const recent = st.orders.filter(o => o.payment === 'pagado' && Date.now() - new Date(o.createdAt) <= 30 * 864e5).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);

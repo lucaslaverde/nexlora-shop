@@ -4,6 +4,7 @@
 import { uid } from '../seed.js';
 import { ensureContact, log, issueCode, hasPurchased } from './engine.js';
 import { checkDoc, cleanDoc, emailOk, phoneOk } from './fields.js';
+import { quietPage } from '../storefront/popupGate.js';
 
 // Campos disponibles. `to` = dónde se guarda en el contacto (si no, va a contact.fields[label]).
 export const FIELD_KINDS = {
@@ -135,7 +136,7 @@ export function formMetrics(st, form) {
 export function shouldShow(form, { path, isCustomer }) {
   if (!form.active || !['popup', 'flyout'].includes(form.type)) return false;
   // Nunca interrumpir a quien paga, revisa su pedido, reclama o lee las políticas.
-  if (/^\/?(checkout|gracias|pedido|pqr|p\/)/.test(String(path || '').split('?')[0])) return false;
+  if (quietPage(path)) return false; // también «Mi cuenta» (ver storefront/popupGate.js)
   const t = form.trigger || {};
   if (t.pages === 'inicio' && path !== '' && path !== '/') return false;
   if (t.pages === 'productos' && !path.startsWith('/producto')) return false;

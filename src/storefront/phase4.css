@@ -272,3 +272,31 @@
 .sf-scent-again { margin-top: 14px; background: none; border: 0; color: var(--sf-muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
 @keyframes scentIn { from { opacity: 0; transform: translateY(10px); } }
 @media (max-width: 640px) { .sf-scent-opts { grid-template-columns: 1fr 1fr; } .sf-scent-opts button { padding: 14px 8px; font-size: 13.5px; } }
+
+/* Botón flotante de descuento (abajo a la izquierda) */
+.sf-dbtn { position: fixed; left: 16px; bottom: 16px; z-index: 91; font-family: var(--sf-bfont); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; animation: gmTz .4s ease-out; }
+.sf-dbtn-row { display: flex; align-items: center; }
+.sf-dbtn-tab { display: inline-flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 12px 18px; border-radius: 999px; font: inherit; font-weight: 800; font-size: 14px; letter-spacing: .01em; background: var(--sf-accent, var(--sf-primary, #111)); color: var(--sf-on-accent, #fff); box-shadow: 0 8px 22px rgba(0,0,0,.22); transition: transform .2s; }
+.sf-dbtn-tab:hover { transform: translateY(-2px); }
+.sf-dbtn-x { margin-left: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #222; color: #fff; cursor: pointer; font-size: 13px; line-height: 1; position: relative; align-self: flex-start; }
+.sf-dbtn-x::after { content: ""; position: absolute; inset: -10px; } /* zona de toque de 44 px */
+.sf-dbtn-card { position: relative; width: min(300px, calc(100vw - 32px)); background: var(--sf-bg, #fff); color: var(--sf-text, #111); border-radius: 16px; padding: 18px 18px 16px; box-shadow: 0 16px 40px rgba(0,0,0,.24); display: grid; gap: 10px; animation: gmIn .25s ease; }
+.sf-dbtn-card p { margin: 0; font-size: 14px; opacity: .8; }
+.sf-dbtn-title { font-family: var(--sf-hfont, inherit); font-size: 17px; padding-right: 24px; }
+.sf-dbtn-close { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(127,127,127,.14); color: inherit; cursor: pointer; font-size: 16px; }
+.sf-dbtn-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px dashed currentColor; border-radius: 10px; padding: 8px 8px 8px 12px; font-weight: 800; letter-spacing: .06em; }
+.sf-dbtn-code button { border: 0; border-radius: 8px; padding: 7px 10px; background: rgba(127,127,127,.16); color: inherit; font: inherit; font-size: 12.5px; letter-spacing: 0; cursor: pointer; }
+.sf-dbtn-use { width: 100%; }
+.sf-dbtn-auto { font-weight: 600; }
+.sf-dbtn-end { opacity: .6; font-size: 12px; }
+.sf-dbtn-ok { color: #1b7a35; font-weight: 600; font-size: 12.5px; }
+/* Si también está el regalo de un juego o la prueba social, suben por encima del botón. */
+.sf:has(.sf-dbtn) .gm-teaser { margin-bottom: 70px; }
+.sf:has(.sf-dbtn) .sf-social { margin-bottom: 52px; }
+@media (max-width: 760px) {
+  .sf-glass .sf-dbtn { bottom: 92px; }
+  .sf:not(.sf-glass):has(.sf-mbar) .sf-dbtn { bottom: 84px; }
+  .sf-glass:has(.sf-mbar) .sf-dbtn { bottom: 164px; }
+  .sf-dbtn-tab { padding: 10px 14px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .sf-dbtn, .sf-dbtn-card { animation: none; } .sf-dbtn-tab { transition: none; } }

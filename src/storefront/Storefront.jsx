@@ -19,6 +19,7 @@ import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
 import { FormHost, FormPage } from './FormView.jsx';
 import { OrderStatus, OrderLookup, Account, rememberOrder } from './OrderPages.jsx';
 import { buyerSession } from './buyer.js';
+import DiscountButton from './DiscountButton.jsx';
 import { newToken } from '../commerce/tracking.js';
 import { wompiOn, goPay, WOMPI_LABEL } from '../commerce/wompi.js';
 import { restockAt, restockText } from '../commerce/restock.js';
@@ -153,6 +154,7 @@ export default function Storefront({ path, preview }) {
         <div className="sf-toast-live" role="status" aria-live="polite">{toast && <div className={'sf-toast' + (drawer ? ' top' : '')}>{toast}</div>}</div>
         {state.theme.glass && !inCheckout && <TabBar path={path} count={count} openCart={() => setDrawer(true)} />}
         {!preview && !inCheckout && <GameHost path={path} />}
+        {!preview && !inCheckout && <DiscountButton path={path} />}
         {!preview && !inCheckout && parts[0] !== 'f' && <FormHost path={path} />}
         {!preview && state.settings.assistant?.enabled && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}

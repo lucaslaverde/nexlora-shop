@@ -88,3 +88,7 @@
 .es-step i { position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--w) * 100%); background: var(--accent, #0a84ff); }
 .es-table td { padding-top: 6px; padding-bottom: 6px; }
 .es-table .input { max-width: 140px; }
+
+/* Botón flotante en la tienda */
+.dl-float .grid-2 { margin-top: 4px; }
+.dl-float-warn { margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; background: #fff4e0; color: #8a5300; font-size: 13px; }

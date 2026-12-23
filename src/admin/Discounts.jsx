@@ -9,6 +9,7 @@ import { Card, Badge, PageHead, Btn, Field, Toggle, Tabs, Empty } from '../ui.js
 import DiscountEdit, { describe, dStatus, combosText } from './DiscountEdit.jsx';
 import { PRESETS, presetExists, buildPreset } from './discountPresets.js';
 import TieredDiscounts, { duplicateGroups } from './TieredDiscounts.jsx';
+import { liveDiscount, shortLabel } from '../commerce/discountButton.js';
 import './discounts.css';
 
 export const label = (d, S) => d.type === 'escalonado' ? d.tiers.map(t => `${t.qty}${t === d.tiers[d.tiers.length - 1] ? '+' : ''} = ${t.pct}%`).join(' · ') : d.type === 'porcentaje' ? `${d.value}% de descuento` : d.type === 'fijo' ? `${money(d.value, S)} de descuento` : d.type === 'bxgy' ? `Lleva ${d.buyQty} y llévate ${d.getQty}` : 'Envío gratis';
@@ -69,6 +70,8 @@ function DiscountList({ initial }) {
         <div><span>Ventas con descuento</span><b>{money(usedOrders.reduce((a, o) => a + o.total, 0), S)}</b></div>
         <div><span>Descuento regalado</span><b>{money(given, S)}</b></div>
       </div>
+
+      <FloatButton />
 
       {dupCount > 0 && <div className="es-alert"><Layers size={16} /><div><b>Hay {dupCount} escalonado{dupCount === 1 ? '' : 's'} repetido{dupCount === 1 ? '' : 's'}.</b> <span className="muted sm">Mismas colecciones y mismos escalones.</span></div><a className="btn primary" href="#/descuentos/escalonados">Revisar y quitar</a></div>}
       {missing.length > 0 && <Presets missing={missing} addAll={addAll} />}
@@ -167,3 +170,37 @@ function PersonalPage() {
 }
 
 export { CLASS_LABEL, dClass };
+
+// Botón flotante en la tienda (abajo a la izquierda): el cliente lo toca y ve el descuento con su código.
+function FloatButton() {
+  const { state, mutate } = useStore();
+  const S = state.settings;
+  const cfg = S.discountButton || {};
+  const set = patch => mutate(st => { st.settings.discountButton = { ...(st.settings.discountButton || {}), ...patch }; });
+  const options = state.discounts.filter(d => !d.personal && !d.contactId && (d.code || d.auto || d.type === 'escalonado'));
+  const d = options.find(x => x.id === cfg.discountId);
+  const name = x => (x.code ? x.code : x.title || 'Automático') + ' · ' + describe(x, state) + (liveDiscount(x) ? '' : ' (no está activo)');
+  const warn = cfg.active && (!d ? 'Elige qué descuento muestra el botón.' : !liveDiscount(d) ? 'Ese descuento no está activo: el botón no saldrá en la tienda hasta que lo actives.' : '');
+  return (
+    <Card className="dl-float" title={<span className="row" style={{ gap: 8 }}><Percent size={16} /> Botón flotante en la tienda</span>}
+      actions={<Toggle checked={!!cfg.active} onChange={v => set({ active: v, discountId: cfg.discountId || options.find(liveDiscount)?.id || '' })} label="Mostrar el botón de descuento en la tienda" />}>
+      <p className="muted sm" style={{ marginTop: 0 }}>Una pestaña abajo a la izquierda con tu descuento. No se abre sola: el cliente la toca y ve el código para copiarlo o usarlo. No sale en el checkout, en su cuenta ni en sus pedidos.</p>
+      {cfg.active && <>
+        <div className="grid-2">
+          <Field label="Descuento que muestra">
+            <select className="input" value={cfg.discountId || ''} onChange={e => set({ discountId: e.target.value })}>
+              <option value="">Elige un descuento…</option>
+              {options.map(x => <option key={x.id} value={x.id}>{name(x)}</option>)}
+            </select>
+          </Field>
+          <Field label="Texto de la pestaña" hint={'Si lo dejas vacío: «' + shortLabel(d, v => money(v, S)) + '»'}>
+            <input className="input" value={cfg.label || ''} maxLength={24} onChange={e => set({ label: e.target.value })} placeholder={shortLabel(d, v => money(v, S))} />
+          </Field>
+          <Field label="Título al abrirla"><input className="input" value={cfg.title || ''} maxLength={60} onChange={e => set({ title: e.target.value })} placeholder={d?.title || 'Tenemos un descuento para ti'} /></Field>
+          <Field label="Texto (opcional)"><input className="input" value={cfg.text || ''} maxLength={140} onChange={e => set({ text: e.target.value })} placeholder={d ? describe(d, state) : ''} /></Field>
+        </div>
+        {warn && <p className="dl-float-warn" role="alert">{warn}</p>}
+      </>}
+    </Card>
+  );
+}
