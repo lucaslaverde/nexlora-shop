@@ -257,14 +257,19 @@ function App() {
   const [openId, setOpenId] = useState(null);
   const [myOpen, setMyOpen] = useState(null);
   const [err, setErr] = useState('');
-  const [recovery, setRecovery] = useState(FROM_RECOVERY);
+  const [recovery, setRecovery] = useState(false);
   const shopIds = useMemo(() => shops.map(s => s.id), [shops]);
   const idsRef = useRef([]); idsRef.current = shopIds;
 
   useEffect(() => {
     if (!getConfig()) { setSess(null); setErr('Nexo no está conectado a un servidor.'); return; }
     let sub;
-    D.client().then(c => { c.auth.getSession().then(r => setSess(r.data.session)); sub = c.auth.onAuthStateChange((e, s) => { if (e === 'PASSWORD_RECOVERY') setRecovery(true); setSess(s); }).data.subscription; });
+    // La pantalla de contraseña nueva sale solo si Supabase avisa que se entró con el enlace de recuperación,
+    // o si la dirección lo dice Y esa cuenta pidió un enlace hace menos de una hora (no basta con escribir ?type=recovery).
+    const recent = u => u?.recovery_sent_at && Date.now() - new Date(u.recovery_sent_at).getTime() < 36e5;
+    D.client().then(c => { c.auth.getSession().then(async r => {
+      if (FROM_RECOVERY && r.data.session) { const { data } = await c.auth.getUser().catch(() => ({ data: {} })); if (recent(data?.user)) setRecovery(true); } // dato fresco del servidor
+      setSess(r.data.session); }); sub = c.auth.onAuthStateChange((e, s) => { if (e === 'PASSWORD_RECOVERY') setRecovery(true); setSess(s); }).data.subscription; });
     return () => sub?.unsubscribe();
   }, []);
   const loadTeam = useCallback(async list => { const out = {}; for (const s of list) { try { out[s.id] = (await D.team(s.id)).members; } catch { out[s.id] = []; } } setTeams(out); }, []);
