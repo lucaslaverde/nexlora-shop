@@ -110,6 +110,7 @@ begin
   if target is null then return false; end if;
   if not (me = 'dueño' or (me = 'admin' and public.nx_role_rank(target) < 4 and p_role <> 'admin')) then raise exception 'Sin permiso para cambiar ese nivel'; end if;
   update public.shop_members set role = p_role where shop_id = p_shop and user_id = p_user;
+  if public.nx_role_rank(p_role) < 4 then delete from public.shop_invites where shop_id = p_shop and created_by = p_user and used_at is null; end if;
   if p_role = 'lector' then update public.chat_threads set assignee = null where shop_id = p_shop and assignee = p_user; end if;
   return true;
 end $$;

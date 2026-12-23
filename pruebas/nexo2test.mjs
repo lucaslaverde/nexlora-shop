@@ -181,7 +181,9 @@ ok((await q('select role from public.shop_members where user_id = $1', [LEC])).r
 ok(!!(await as(AD2, () => err(() => q(`select public.nexo_member_role($1, $2, 'admin')`, [shop.id, SUP])))), 'un admin no nombra admins');
 ok(!!(await as(SUP, () => err(() => q(`select public.nexo_member_role($1, $2, 'lector')`, [shop.id, AGE])))), 'un supervisor no cambia niveles');
 ok(!!(await as(AD2, () => err(() => q(`select public.nexo_member_role($1, $2, 'admin')`, [shop.id, AD2])))), 'nadie se sube el nivel a sí mismo');
+const tokAd2 = (await one(AD2, `select public.nexo_invite_create($1, 'agente', 'y') r`, [shop.id])).r;
 await as(DUE, () => q(`select public.nexo_member_role($1, $2, 'lector')`, [shop.id, AD2]));
+ok(!!(await as(OTRO, () => err(() => q(`select public.nexo_invite_accept($1)`, [tokAd2])))) && !(await q(`select 1 from public.shop_invites where created_by = $1 and used_at is null`, [AD2])).rows.length, 'al bajar a un admin, sus invitaciones abiertas se borran');
 ok((await q('select role from public.shop_members where user_id = $1', [AD2])).rows[0].role === 'lector', 'el dueño baja a un admin a lector');
 ok(!!(await as(AD2, () => err(() => q(`delete from public.chat_messages where thread_id = $1`, [st.thread])))) || (await q('select count(*)::int n from public.chat_messages where thread_id = $1', [st.thread])).rows[0].n > 0, 'nadie del equipo borra mensajes');
 
