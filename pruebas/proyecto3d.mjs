@@ -30,7 +30,7 @@ await correr({
     }, URL0);
     check(r.every(x => x === 200), 'archivos del 3D disponibles: ' + r.join(','));
     const q = await p.browser().newPage(); const errs = []; q.on('pageerror', e => errs.push(e.message));
-    await q.goto(URL0 + 'demos/torre3d/index.html?embed=1', { waitUntil: 'networkidle2', timeout: 60000 }); await sleep(3500);
+    await q.goto(URL0 + 'demos/torre3d/index.html?embed=1', { waitUntil: 'networkidle2', timeout: 60000 }); await q.waitForFunction(() => !!window.__torre && getComputedStyle(document.getElementById('velo')).opacity === '0', { timeout: 45000 }).catch(() => {});
     check(await q.evaluate(() => !!window.__torre && getComputedStyle(document.getElementById('velo')).opacity === '0'), 'la torre 3D termina de cargar');
     check(await q.evaluate(() => !document.querySelector('a[href="../"]')), 'en modo incrustado no sale el enlace a otras demos');
     await q.evaluate(() => window.__torre.elegirPiso(12)); await sleep(800);

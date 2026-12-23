@@ -12,9 +12,9 @@ const viejo = TMP + '/nx-esquema-viejo.sql';
 writeFileSync(viejo, execFileSync('git', ['show', '073db0b:supabase/schema.sql'], { cwd: ROOT, maxBuffer: 1e8 }));
 
 const ALL = {
-  logica: [['logica.mjs']], compra: [['compra.mjs']], privacidad: [['privacidad.mjs']], panel: [['panel.mjs']], editor: [['editor.mjs']], popkids: [['popkids.mjs', TMP]], perfumes: [['perfumes.mjs']],
-  drop: [['e2e-drop.mjs', 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]],
-  migracion: [['migtest.mjs', ROOT, viejo]], servidor: [['e2e5.mjs'], 54321], pago: [['e2ewompi.mjs'], 54331], auditor: [['auditar.mjs', TMP + '/nx-auditoria.json']],
+  logica: [['logica.mjs']], compra: [['compra.mjs']], privacidad: [['privacidad.mjs']], panel: [['panel.mjs']], editor: [['editor.mjs']], popkids: [['popkids.mjs', TMP]], perfumes: [['perfumes.mjs']], cuotas: [['cuotas-odoo.mjs']], proyecto3d: [['proyecto3d.mjs']], crm: [['crm.mjs']],
+  drop: [['e2e-drop.mjs', process.env.URL0 || 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]],
+  migracion: [['migtest.mjs', ROOT, viejo]], servidor: [['e2e5.mjs', process.env.URL0 || 'http://localhost:4317/'], +(process.env.PUERTO_BASE || 54321)], pago: [['e2ewompi.mjs', process.env.URL0 || 'http://localhost:4317/'], +(process.env.PUERTO_BASE || 54321) + 10], auditor: [['auditar.mjs', TMP + '/nx-auditoria.json']],
 };
 const want = process.argv[2]?.split(',') || Object.keys(ALL);
 const node = (args, env) => spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env } });

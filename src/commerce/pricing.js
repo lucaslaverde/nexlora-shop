@@ -99,7 +99,7 @@ const usedBy = (state, d, contactId) => {
   if (!contactId) return false;
   const c = (state.customers || []).find(x => x.id === contactId);
   const same = o => o.customerId === contactId || (c && o.customer && ((c.email && o.customer.email === c.email) || (c.phone && o.customer.phone === c.phone)));
-  return (state.orders || []).some(o => o.code && o.code.toUpperCase() === d.code.toUpperCase() && o.payment !== 'cancelado' && same(o));
+  return (state.orders || []).some(o => o.payment !== 'cancelado' && codeList({ code: o.code, codes: o.codes }).includes(d.code.toUpperCase()) && same(o));
 };
 export const AUTO_TYPES = ['porcentaje', 'fijo', 'bxgy'];
 export const liveAuto = (state, now = Date.now()) => (state.discounts || []).filter(d => d.auto && AUTO_TYPES.includes(d.type) && isLive(d, now));
@@ -146,73 +146,171 @@ export function buildVariants(options, old = [], basePrice = 0) {
   });
 }
 
-// ---------- Precio del carrito (todo junto) ----------
-// lines: [{ key, p: producto o variante resuelta, qty }]  ·  opts: { code, department, method, pay }
+// ---------- Precio del carrito (todo junto), con las reglas de descuentos de Shopify ----------
+// lines: [{ key, p: producto o variante resuelta, qty }]
+// opts: { code ('A' o 'A,B'), codes: [...], department, method, pay, contactId }
+// Reglas (guía «Descuentos en Shopify» del Cerebro, plan sin Plus):
+//  1) Descuentos de PRODUCTO: cada línea se queda con el mejor (escalonado, % o fijo con alcance, lleva X y llévate Y).
+//  2) Descuentos de PEDIDO: sobre el subtotal ya rebajado; los % se calculan todos sobre esa misma base y se suman, luego los fijos.
+//  3) ENVÍO: uno solo por pedido.
+//  Dos descuentos se suman solo si los dos lo permiten (combinesWith). Si no, el cliente recibe la mejor combinación.
+//  Máximo 5 códigos de producto o pedido + 1 de envío.
+export const MAX_CODES = 5;
+const kOf = l => l.key || l.p.id;
+// Con qué se combina: el escalonado antiguo usaba `combinable` (sí/no a los códigos).
+export const combosOf = d => d.combinesWith || (d.type === 'escalonado' ? (d.combinable ? { producto: true, pedido: true, envio: true } : { producto: false, pedido: false, envio: true }) : null);
+const okWith = (a, b) => { const c = combosOf(a); return !c || !!c[dClass(b)]; };
+export const combinesAll = (d, set) => set.every(x => x !== d && okWith(d, x) && okWith(x, d));
+export const codeList = opts => {
+  const raw = [...(opts.codes || []), ...String(opts.code || '').split(',')];
+  const out = []; for (const c of raw) { const k = norm(c).toUpperCase(); if (k && !out.includes(k)) out.push(k); } return out;
+};
+
+// Descuento de producto: cuánto le quita a cada línea (sin mirar a los demás descuentos).
+function productOffs(d, lines) {
+  const offs = {}; let units = 0, need = needUnits(d), base = 0;
+  if (d.type === 'escalonado') {
+    const elig = lines.filter(l => (d.collections || []).includes(l.p.collection));
+    units = elig.reduce((s, l) => s + l.qty, 0); need = 0;
+    const t = units ? tierFor(d, units) : null;
+    if (t) for (const l of elig) offs[kOf(l)] = Math.round(l.p.price * l.qty * t.pct / 100);
+    return { offs, units, need, tier: t };
+  }
+  const elig = lines.filter(l => lineIn(d, l));
+  units = elig.reduce((s, l) => s + l.qty, 0); base = elig.reduce((s, l) => s + l.p.price * l.qty, 0);
+  if (units < need || !units || base < (Number(d.minSubtotal) || 0)) return { offs, units, need, base, short: base < (Number(d.minSubtotal) || 0) };
+  if (d.type === 'porcentaje') for (const l of elig) offs[kOf(l)] = Math.round(l.p.price * l.qty * d.value / 100);
+  if (d.type === 'fijo') {
+    if (d.perItem) for (const l of elig) offs[kOf(l)] = Math.min(l.p.price, Number(d.value) || 0) * l.qty;
+    else { // una vez por pedido, repartido en proporción (la última línea se lleva el redondeo)
+      const total = Math.min(base, Number(d.value) || 0); let left = total;
+      elig.forEach((l, i) => { const v = i === elig.length - 1 ? left : Math.round(total * l.p.price * l.qty / base); offs[kOf(l)] = v; left -= v; });
+    }
+  }
+  if (d.type === 'bxgy') {
+    const buy = Number(d.buyQty) || 1, get = Number(d.getQty) || 1;
+    let free = Math.floor(units / (buy + get)) * get;
+    if (Number(d.maxUses) > 0) free = Math.min(free, Number(d.maxUses) * get);
+    const u = elig.flatMap((l, i) => Array.from({ length: l.qty }, () => ({ k: kOf(l), pr: l.p.price, i }))).sort((a, b) => a.pr - b.pr || a.i - b.i).slice(0, free);
+    for (const x of u) offs[x.k] = (offs[x.k] || 0) + x.pr;
+    for (const k in offs) offs[k] = Math.round(offs[k] * (d.value ?? 100) / 100);
+  }
+  return { offs, units, need, base };
+}
+// Descuento de pedido: unidades y mínimo sobre todo el carrito.
+function orderInfo(d, lines, subtotal) {
+  const units = lines.reduce((s, l) => s + l.qty, 0); const need = needUnits(d);
+  return { units, need, ok: units >= need && subtotal >= (Number(d.minSubtotal) || 0) };
+}
+// Valor de un conjunto de descuentos (sin envío).
+function valueOf(set, lines, subtotal) {
+  const lineOff = {}, lineWin = {}, amount = new Map(); const info = new Map();
+  for (const d of set) amount.set(d, 0);
+  for (const d of set) if (dClass(d) === 'producto') {
+    const r = productOffs(d, lines); info.set(d, r);
+    for (const l of lines) { const k = kOf(l); const v = Math.min(l.p.price * l.qty, r.offs[k] || 0); if (v > (lineOff[k] || 0)) { lineOff[k] = v; lineWin[k] = d; } }
+  }
+  let product = 0;
+  for (const k in lineOff) { product += lineOff[k]; amount.set(lineWin[k], amount.get(lineWin[k]) + lineOff[k]); }
+  const base = subtotal - product; let left = base;
+  const orders = set.filter(d => dClass(d) === 'pedido').map(d => { const r = orderInfo(d, lines, subtotal); info.set(d, r); return d; }).filter(d => info.get(d).ok);
+  const pcts = orders.filter(d => d.type === 'porcentaje').map(d => [d, Math.round(base * d.value / 100)]);
+  const fixed = orders.filter(d => d.type !== 'porcentaje').map(d => [d, Number(d.value) || 0]);
+  for (const [d, v0] of [...pcts, ...fixed]) { const v = Math.max(0, Math.min(v0, left)); left -= v; amount.set(d, v); }
+  return { total: subtotal - left, product, lineOff, lineWin, amount, info };
+}
+
 export function priceCart(state, lines, opts = {}) {
   const subtotal = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
-  // 1) Escalonado: cuenta las unidades de TODAS las colecciones del descuento juntas.
-  let tierDiscount = 0; const tierLines = {}; const tierInfo = [];
-  for (const d of liveTierDiscounts(state)) {
-    const elig = lines.filter(l => d.collections.includes(l.p.collection));
-    const units = elig.reduce((s, l) => s + l.qty, 0);
+  const now = Date.now();
+  // Información del escalonado para el carrito (cuántas faltan para el siguiente nivel).
+  const tiers = liveTierDiscounts(state, now);
+  const tierInfo = [];
+  for (const d of tiers) {
+    const units = lines.filter(l => (d.collections || []).includes(l.p.collection)).reduce((s, l) => s + l.qty, 0);
     if (!units) continue;
     const t = tierFor(d, units); const n = nextTier(d, units);
     tierInfo.push({ discount: d, units, tier: t, next: n, missing: n ? n.qty - units : 0 });
-    if (!t) continue;
-    for (const l of elig) {
-      const k = l.key || l.p.id;
-      const off = Math.round(l.p.price * l.qty * t.pct / 100);
-      if (off > (tierLines[k] || 0)) { tierDiscount += off - (tierLines[k] || 0); tierLines[k] = off; }
-    }
   }
-  const anyNonCombinable = tierInfo.some(x => x.tier && !x.discount.combinable);
-  // 2) Promoción automática (sin código): se aplica la que más descuenta. Se suma con los códigos.
-  let autoDiscount = 0; let auto = null; let autoHint = null;
-  for (const d of liveAuto(state)) {
-    if (subtotal < (d.minSubtotal || 0) || (d.limit && d.uses >= d.limit)) continue;
-    const r = ruleAmount(d, lines, tierLines, anyNonCombinable);
-    if (r.amount > autoDiscount) { autoDiscount = r.amount; auto = d; }
-    else if (!r.amount && r.units > 0 && r.need > r.units && (!autoHint || r.need - r.units < autoHint.missing)) autoHint = { discount: d, missing: r.need - r.units };
-  }
-  if (auto) autoHint = null;
-  // 3) Código: si el escalonado no es combinable, el código solo aplica a líneas SIN escalonado
-  //    (así no pasa lo de "el código se suma encima del precio rebajado").
-  let codeDiscount = 0; let codeError = null; let freeShipping = false; let code = null; let codeNote = '';
-  if (opts.code) {
-    code = findCode(state, opts.code);
-    codeError = validateCode(state, code, { subtotal, contactId: opts.contactId });
-    if (!codeError && code.once && usedBy(state, code, opts.contactId)) codeError = 'Ya usaste este código';
-    const r = !codeError && ruleAmount(code, lines, tierLines, anyNonCombinable);
-    if (r && r.units < r.need) codeError = `Te faltan ${r.need - r.units} producto${r.need - r.units === 1 ? '' : 's'} para usar este código`;
-    // Combinaciones: si el código y la promoción automática no se suman, queda la que más ahorra.
-    if (!codeError && auto && !combines(auto, code)) {
-      if (code.type !== 'envio' && r.amount > autoDiscount) { auto = null; autoDiscount = 0; }
-      else codeError = `Este código no se combina con «${auto.title}», que ya está aplicada.`;
+  // 1) Automáticos (escalonado + promociones), del que más ahorra al que menos; entra si se combina con los ya puestos.
+  const autos = [...tiers, ...liveAuto(state, now).filter(d => !(d.limit && d.uses >= d.limit))];
+  const solo = new Map(autos.map(d => [d, valueOf([d], lines, subtotal).total]));
+  const order = autos.map((d, i) => [d, i]).sort((a, b) => solo.get(b[0]) - solo.get(a[0]) || a[1] - b[1]).map(x => x[0]);
+  let set = [];
+  for (const d of order) if (solo.get(d) > 0 && combinesAll(d, set)) set.push(d);
+  // 2) Códigos, en el orden en que se escribieron.
+  const codeErrors = {}; const shipCodes = []; let codesCount = 0;
+  for (const k of codeList(opts)) {
+    const d = findCode(state, k);
+    let err = validateCode(state, d, { subtotal, contactId: opts.contactId });
+    if (!err && d.once && usedBy(state, d, opts.contactId)) err = 'Ya usaste este código';
+    if (!err && d.type !== 'envio' && ++codesCount > MAX_CODES) err = `Puedes usar máximo ${MAX_CODES} códigos de descuento`;
+    if (!err && d.type === 'envio' && shipCodes.length) err = 'Solo se puede usar un código de envío gratis';
+    if (!err && d.type !== 'envio') {
+      const r = dClass(d) === 'producto' ? productOffs(d, lines) : { ...orderInfo(d, lines, subtotal), base: subtotal };
+      if (r.units < r.need) err = `Te faltan ${r.need - r.units} producto${r.need - r.units === 1 ? '' : 's'} para usar este código`;
+      else if (dClass(d) === 'producto' && r.short) err = `Mínimo de compra ${fmt(d.minSubtotal)} en los productos de la promoción`;
     }
-    if (!codeError) {
-      if (anyNonCombinable && (code.scope || 'todo') === 'todo' && lines.filter(l => !tierLines[l.key || l.p.id]).reduce((s, l) => s + l.p.price * l.qty, 0) < subtotal - tierDiscount) codeNote = 'El código no se suma a los productos que ya tienen descuento escalonado.';
-      if (code.type === 'envio') freeShipping = true;
-      else codeDiscount = Math.min(r.amount, subtotal - tierDiscount - autoDiscount);
-      if (code.type !== 'envio' && codeDiscount === 0) codeNote = r.units === 0 && (code.scope || 'todo') !== 'todo' ? 'Este código no aplica a los productos del carrito.' : 'Este código no aplica a productos que ya tienen descuento.';
+    if (!err && d.type !== 'envio') {
+      const clash = set.filter(x => !(okWith(d, x) && okWith(x, d)));
+      if (clash.length) {
+        const clashCode = clash.find(x => !autos.includes(x));
+        const rest = set.filter(x => !clash.includes(x));
+        if (!clashCode && valueOf([...rest, d], lines, subtotal).total > valueOf(set, lines, subtotal).total) set = [...rest, d];
+        else err = clashCode ? `Este código no se combina con ${clashCode.code}.` : `Este código no se combina con «${clash[0].title || clash[0].code}», que ya está aplicada.`;
+      } else set = [...set, d];
     }
+    if (!err && d.type === 'envio') {
+      const clash = set.find(x => !(okWith(d, x) && okWith(x, d)));
+      if (clash) err = `Ya tienes una mejor combinación: este código no se combina con «${clash.title || clash.code}».`;
+      else shipCodes.push(d);
+    }
+    if (err) codeErrors[k] = err;
   }
-  // 4) Envío gratis automático (por monto mínimo y, si se eligen, solo en ciertos departamentos).
-  let autoShip = null;
+  // Valor final y reparto por descuento.
+  const v = valueOf(set, lines, subtotal);
+  const tierLines = {};
+  for (const k in v.lineWin) if (v.lineWin[k].type === 'escalonado') tierLines[k] = v.lineOff[k];
+  const isCode = d => !autos.includes(d);
+  const applied = set.map(d => ({ id: d.id, title: d.title || d.code, code: isCode(d) ? d.code : null, cls: dClass(d), type: d.type, amount: v.amount.get(d) || 0, discount: d }));
+  const tierDiscount = applied.filter(a => a.type === 'escalonado').reduce((s, a) => s + a.amount, 0);
+  const autoApplied = applied.filter(a => !a.code && a.type !== 'escalonado');
+  const codeApplied = applied.filter(a => a.code);
+  const autoDiscount = autoApplied.reduce((s, a) => s + a.amount, 0);
+  const codeDiscount = codeApplied.reduce((s, a) => s + a.amount, 0);
+  const auto = autoApplied.filter(a => a.amount > 0).sort((a, b) => b.amount - a.amount)[0]?.discount || null;
+  // Aviso «Agrega N más»: la promoción automática a la que le faltan menos unidades (si no hay otra puesta).
+  let autoHint = null;
+  if (!autoApplied.some(a => a.amount > 0)) for (const d of liveAuto(state, now)) {
+    if (subtotal < (d.minSubtotal || 0)) continue;
+    const r = dClass(d) === 'producto' ? productOffs(d, lines) : orderInfo(d, lines, subtotal);
+    if (r.units > 0 && r.need > r.units && (!autoHint || r.need - r.units < autoHint.missing)) autoHint = { discount: d, missing: r.need - r.units };
+  }
+  const allCodes = codeList(opts);
+  const firstErr = allCodes.map(k => codeErrors[k]).find(Boolean) || null;
+  let codeNote = '';
+  for (const a of codeApplied) if (!a.amount && a.type !== 'envio') codeNote = productOffs(a.discount, lines).units === 0 && dClass(a.discount) === 'producto' ? 'Este código no aplica a los productos del carrito.' : 'Este código no aplica a productos que ya tienen un descuento mejor.';
+  // 3) Envío gratis: un código de envío, o el automático que se combine con todo lo puesto.
+  let freeShipping = shipCodes.length > 0; let autoShip = null;
+  const afterDiscounts = subtotal - v.total;
   if (!freeShipping && opts.method !== 'recoger') {
-    const okCode = codeError ? null : code;
-    autoShip = liveAutoShip(state).find(d => subtotal >= (d.minSubtotal || 0) && !(d.limit && d.uses >= d.limit)
-      && (!(d.shipDepartments || []).length || d.shipDepartments.includes(opts.department)) && combines(d, auto) && combines(d, okCode)) || null;
+    autoShip = liveAutoShip(state, now).find(d => afterDiscounts >= (d.minSubtotal || 0) && !(d.limit && d.uses >= d.limit)
+      && (!(d.shipDepartments || []).length || d.shipDepartments.includes(opts.department)) && combinesAll(d, set)) || null;
     if (autoShip) freeShipping = true;
   }
-  const afterDiscounts = subtotal - tierDiscount - autoDiscount - codeDiscount;
-  const ship = shippingQuote(state, opts.department, afterDiscounts, opts.method);
+  const after = subtotal - (tierDiscount + autoDiscount + codeDiscount);
+  const ship = shippingQuote(state, opts.department, after, opts.method);
   const shipping = freeShipping ? 0 : ship.price;
-  let total = Math.max(0, afterDiscounts + shipping);
+  let total = Math.max(0, after + shipping);
   const cod = codAvailability(state, opts.department, total);
-  // Recargo de contra entrega: solo si el cliente elige pagar al recibir.
   const codFee = opts.pay === 'contraentrega' && cod.ok ? cod.fee || 0 : 0;
   total += codFee;
-  return { subtotal, tierDiscount, tierLines, tierInfo, autoDiscount, auto, autoHint, autoShip, codeDiscount, code: codeError ? null : code, codeError, codeNote, shipping, ship, codFee, total, cod, discount: tierDiscount + autoDiscount + codeDiscount };
+  const okCodes = [...codeApplied.map(a => a.discount), ...shipCodes];
+  return {
+    subtotal, tierDiscount, tierLines, tierInfo, autoDiscount, auto, autos: autoApplied, autoHint, autoShip,
+    codeDiscount, code: okCodes[0] || null, codes: okCodes, codeErrors, codeError: firstErr, codeNote, applied,
+    shipping, ship, codFee, total, cod, discount: tierDiscount + autoDiscount + codeDiscount,
+  };
 }
 
 // ---------- Riesgo de un pedido contra entrega ----------
