@@ -2,9 +2,9 @@
 // Las páginas van primero a la red (siempre la versión nueva) y, si no hay internet, salen de la copia guardada.
 // Archivos de la app (JS, CSS, imágenes de la misma web): se sirven de la copia y se actualizan por detrás.
 // No toca nada de otros dominios (Supabase, pagos, IA): eso sigue yendo directo a internet.
-const CACHE = 'nexlora-shop-v2';
+const CACHE = 'nexlora-shop-v3';
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html', './nexo.html'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html', './nexo.html', './business.html'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -15,8 +15,9 @@ self.addEventListener('fetch', e => {
   // Las demos 3D (public/demos) van directo a la red: no se guardan ni pisan la copia de la app.
   if (new URL(req.url).pathname.includes('/demos/')) return;
   if (req.mode === 'navigate') {
-    // Nexo Web y la tienda/panel se guardan cada uno en su propia copia.
-    const page = new URL(req.url).pathname.endsWith('/nexo.html') ? './nexo.html' : './index.html';
+    // Nexo Web, Nexlora Business y la tienda/panel se guardan cada uno en su propia copia.
+    const path = new URL(req.url).pathname;
+    const page = path.endsWith('/nexo.html') ? './nexo.html' : path.endsWith('/business.html') ? './business.html' : './index.html';
     e.respondWith(fetch(req).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(page, copy)); } return r; })
       .catch(() => caches.match(page)));
     return;
