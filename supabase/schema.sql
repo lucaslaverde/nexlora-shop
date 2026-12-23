@@ -1971,9 +1971,13 @@ do $$ begin
   if exists (select 1 from information_schema.schemata where schema_name = 'storage') then
     insert into storage.buckets (id, name, public, file_size_limit)
       values ('nexo-media', 'nexo-media', false, 16777216) on conflict (id) do nothing;
+    -- El equipo solo lee y sube archivos nuevos: nadie puede borrar ni reemplazar las fotos de un chat.
     execute 'drop policy if exists nexo_media_team on storage.objects';
-    execute $p$create policy nexo_media_team on storage.objects for all to authenticated
-      using (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))
+    execute 'drop policy if exists nexo_media_team_read on storage.objects';
+    execute $p$create policy nexo_media_team_read on storage.objects for select to authenticated
+      using (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))$p$;
+    execute 'drop policy if exists nexo_media_team_insert on storage.objects';
+    execute $p$create policy nexo_media_team_insert on storage.objects for insert to authenticated
       with check (bucket_id = 'nexo-media' and public.nx_can_chat(public.nx_try_uuid((storage.foldername(name))[1])))$p$;
     execute 'drop policy if exists nexo_media_customer on storage.objects';
     execute $p$create policy nexo_media_customer on storage.objects for select to authenticated

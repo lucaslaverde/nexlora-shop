@@ -13,6 +13,8 @@ drop trigger if exists nx_code_lock on public.shops;
 do $$ begin
   if exists (select 1 from information_schema.schemata where schema_name = 'storage') then
     execute 'drop policy if exists nexo_media_team on storage.objects';
+    execute 'drop policy if exists nexo_media_team_read on storage.objects';
+    execute 'drop policy if exists nexo_media_team_insert on storage.objects';
     execute 'drop policy if exists nexo_media_customer on storage.objects';
   end if;
   if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'chat_threads') then
