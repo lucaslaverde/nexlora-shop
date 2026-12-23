@@ -185,6 +185,11 @@ const qt = (await as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['c
 ok(qt.total === priceCart(state, toLines([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }).total && !('code' in qt), 'cotización en vivo = tienda, sin revelar datos del código');
 ok(Array.isArray(qt.codes) && qt.codes.every(c => typeof c === 'string') && !/contactKey|"limit"|"uses"/.test(JSON.stringify(qt)), 'la cotización pública solo trae los nombres de los códigos (sin límite, usos ni dueño)');
 
+const dupQ = (await as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['cafe-aurora', JSON.stringify([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10, bienvenida10 ,Bienvenida10', codes: ['BIENVENIDA10 '] }]))).rows[0].r;
+ok(dupQ.total === qt.total && dupQ.codes.length === 1, 'el mismo código escrito varias veces cuenta una sola vez en el servidor');
+const longQ = (await as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['cafe-aurora', JSON.stringify([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'X'.repeat(40) + '1,' + 'X'.repeat(40) + '2' }]))).rows[0].r;
+ok(Object.keys(longQ.codeErrors || {}).length === 1, 'textos de más de 40 letras se recortan antes de quitar repetidos (igual que la tienda)');
+
 // ---------- 3b) Seguimiento del pedido ----------
 const st1 = (tok, num = o1.number) => as('anon', async () => (await q('select public.order_status($1,$2,$3) r', ['cafe-aurora', num, tok])).rows[0].r);
 const look = (num, c) => as('anon', async () => (await q('select public.order_lookup($1,$2,$3) r', ['cafe-aurora', num, c])).rows[0].r);
