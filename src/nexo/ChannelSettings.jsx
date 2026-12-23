@@ -93,6 +93,36 @@ export function NumberShop({ shop, current, onUse }) {
   );
 }
 
+// Modo solo responder (gratis): sin plantillas ni difusiones por WhatsApp y con tope mensual para no pasar
+// del cupo gratis de Meta. El servidor es quien lo hace cumplir (también a la IA y las respuestas automáticas).
+export function FreeMode({ W, ping, set }) {
+  const on = !!W.replyOnly; const cap = W.freeCap !== false;
+  const limit = Math.min(100000, Math.max(1, Math.floor(Number(W.freeLimit) || 1000)));
+  const used = ping?.waMonth; const pct = used == null ? 0 : Math.min(100, Math.round(used / limit * 100));
+  const upd = patch => set(n => { n.whatsapp = { ...n.whatsapp, ...patch }; });
+  return (
+    <div className={'nx-free' + (on ? ' on' : '')}>
+      <Row title="Modo solo responder (gratis)" text="Solo contestas a quien te escribe. Se apagan las plantillas y las difusiones por WhatsApp, que son lo que Meta cobra." checked={on} onChange={v => upd({ replyOnly: v })} />
+      {on && <>
+        <ol className="muted sm nx-steps">
+          <li><b>Número:</b> usa tu WhatsApp Business actual con «coexistencia» (sigue funcionando en tu celular) o una <b>SIM prepago</b> nueva: cuesta unos pocos miles de pesos y Meta confía en ella. Evita números de apps gratis: Meta los bloquea.</li>
+          <li>Conéctalo arriba con los pasos de WhatsApp oficial. Registrar el número en la API no cuesta nada.</li>
+          <li>Listo: lo que te escriban entra a Conversaciones y tus respuestas, las automáticas y las de la IA salen gratis hasta el tope del mes.</li>
+        </ol>
+        <Row title="Pausar al llegar al tope" text="Si se acaba el cupo gratis del mes, Nexo deja de enviar por WhatsApp hasta el día 1 (los mensajes siguen entrando). Así nunca te llega un cobro sorpresa." checked={cap} onChange={v => upd({ freeCap: v })} />
+        {cap && <Field label="Respuestas gratis al mes" hint="Meta regala unas 1.000 por número al mes (puede cambiar: revisa su página de precios).">
+          <input className="input" type="number" min="1" value={W.freeLimit ?? 1000} onChange={e => upd({ freeLimit: Math.max(1, Math.floor(Number(e.target.value) || 1)) })} style={{ maxWidth: 140 }} />
+        </Field>}
+      </>}
+      {used != null && <div className="nx-meter" role="status">
+        <div className="row between sm"><span>Respuestas por WhatsApp este mes</span><b>{used.toLocaleString('es-CO')} de {limit.toLocaleString('es-CO')}</b></div>
+        <div className="nx-bar"><i style={{ width: pct + '%' }} className={pct >= 90 ? 'hot' : pct >= 70 ? 'warm' : ''} /></div>
+        {pct >= 100 ? <p className="sm warn-t">Llegaste al tope{on && cap ? ': WhatsApp quedó en pausa hasta el día 1.' : '.'}</p> : pct >= 80 && <p className="sm warn-t">Vas en el {pct} % del cupo gratis.</p>}
+      </div>}
+    </div>
+  );
+}
+
 export default function ChannelSettings() {
   const { state, mutate, server } = useStore();
   const S = state.settings; const N = S.nexo || {};
@@ -151,7 +181,8 @@ export default function ChannelSettings() {
           <Field label="URL del webhook (pégala en Meta)"><CopyBox value={webhookUrl(owner.slug)} label="URL del webhook" /></Field>
           <Field label="Token de verificación (pégalo en Meta)"><CopyBox value={W.verify || ''} label="Token de verificación" /></Field>
         </> : <p className="muted sm">Para conectar WhatsApp oficial, primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
-        <p className="muted sm">Reglas de WhatsApp que {NEXO.name} ya respeta: texto libre solo hasta 24 h después del último mensaje del cliente; después, plantillas aprobadas (<a href="#/automatizaciones/plantillas">Plantillas de WhatsApp</a>; en cada una pon el nombre exacto que tiene en Meta). Las conversaciones que inicia el cliente son gratis; las plantillas de marketing tienen costo según Meta.</p>
+        <FreeMode W={W} ping={ping} set={set} />
+        <p className="muted sm">Reglas de WhatsApp que {NEXO.name} ya respeta: texto libre solo hasta 24 h después del último mensaje del cliente; después, plantillas aprobadas (<a href="#/automatizaciones/plantillas">Plantillas de WhatsApp</a>; en cada una pon el nombre exacto que tiene en Meta). Los mensajes que te llegan son gratis; las plantillas y difusiones tienen costo según Meta.</p>
       </Card>
 
       <Card title={<span className="row" style={{ gap: 6 }}><Users size={16} /> Nexo Web · tu equipo y tus clientes</span>}>

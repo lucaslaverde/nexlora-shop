@@ -145,11 +145,31 @@ async function waInbound(shop: Shop, raw: string) {
   }
   return json({ ok: true });
 }
+// Modo solo responder (gratis): sin plantillas ni difusiones, y con tope de respuestas al mes para no pasar
+// del cupo gratis de Meta (por defecto 1.000 por número). Cuenta lo que Nexo envió por WhatsApp este mes (UTC).
+async function waMonthCount(shop: Shop) {
+  const d = new Date(); const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/chat_messages?shop_id=eq.${shop.id}&dir=in.(out,bot)&created_at=gte.${encodeURIComponent(from)}&select=id,chat_threads!inner(channel)&chat_threads.channel=eq.whatsapp`,
+    { headers: { ...H, Prefer: 'count=exact', Range: '0-0' } });
+  if (!r.ok) throw new Error('No se pudo contar las respuestas del mes.');
+  await r.text();
+  return Number((r.headers.get('content-range') || '').split('/')[1]) || 0;
+}
+const freeLimit = (w: any) => Math.min(100000, Math.max(1, Math.floor(Number(w?.freeLimit) || 1000)));
+async function waGuard(shop: Shop, msg: { template?: unknown }) {
+  const w = shop.cfg?.whatsapp || {};
+  if (!w.replyOnly) return;
+  if (msg.template) throw new Error('Modo solo responder (gratis): las plantillas y difusiones por WhatsApp están apagadas. Actívalas en Configuración → Canales si quieres pagar por ellas.');
+  if (w.freeCap === false) return;
+  const lim = freeLimit(w);
+  if (await waMonthCount(shop) >= lim) throw new Error(`Llegaste a las ${lim} respuestas gratis de WhatsApp de este mes: Nexo las pausó para que Meta no te cobre. Se reanudan el día 1, o sube el tope en Configuración → Canales.`);
+}
 type Media = { url: string; mime: string; name?: string };
 type Out = { text?: string; template?: { name: string; lang?: string; params?: string[] }; media?: Media; replyExt?: string; subject?: string };
 async function waSend(shop: Shop, to: string, msg: Out) {
   const token = await secret(shop.id, 'wa_token'); const phoneId = shop.cfg?.whatsapp?.phoneId;
   if (!token || !phoneId) throw new Error('WhatsApp no está conectado: falta el token o el identificador del número (Configuración → Canales).');
+  await waGuard(shop, msg);
   const payload: any = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
   if (msg.template) {
     payload.type = 'template';
@@ -384,6 +404,7 @@ async function broadcast(req: Request, slug: string, b: any) {
   const channel = ['whatsapp', 'sms', 'email'].includes(b.channel) ? b.channel : '';
   const list = Array.isArray(b.to) ? b.to.slice(0, 200) : [];
   if (!channel || !list.length) return json({ ok: false, error: 'Elige el canal y al menos un destinatario' }, 400);
+  if (channel === 'whatsapp' && shop.cfg?.whatsapp?.replyOnly) return json({ ok: false, error: 'Modo solo responder (gratis): las difusiones por WhatsApp están apagadas para que Meta no te cobre.' }, 400);
   if (channel === 'whatsapp' && !b.template?.name) return json({ ok: false, error: 'WhatsApp solo permite difusiones con una plantilla aprobada (marketing o utilidad).' }, 400);
   if (channel !== 'whatsapp' && !String(b.text || '').trim()) return json({ ok: false, error: 'Escribe el mensaje' }, 400);
   const id = 'df-' + Date.now().toString(36);
@@ -545,7 +566,8 @@ Deno.serve(async (req: Request) => {
       if (b?.action === 'ping') {
         const g = await staffShop(req, slug, ['dueño', 'admin', 'supervisor', 'agente', 'lector']); if (g.error) return json({ ok: false });
         const shop = g.shop as Shop;
-        return json({ ok: true, role: g.role, whatsapp: !!(shop.cfg?.whatsapp?.phoneId && await secret(shop.id, 'wa_token')), sms: !!(shop.cfg?.sms?.sid && await secret(shop.id, 'twilio_token')),
+        const waOn = !!(shop.cfg?.whatsapp?.phoneId && await secret(shop.id, 'wa_token'));
+        return json({ ok: true, role: g.role, whatsapp: waOn, waMonth: waOn ? await waMonthCount(shop).catch(() => null) : null, waLimit: freeLimit(shop.cfg?.whatsapp), replyOnly: !!shop.cfg?.whatsapp?.replyOnly, sms: !!(shop.cfg?.sms?.sid && await secret(shop.id, 'twilio_token')),
           email: !!(shop.mail?.fromEmail && await secret(shop.id, 'brevo_key')), messenger: !!((shop.cfg?.messenger?.pageId || shop.cfg?.instagram?.igId) && await secret(shop.id, 'fb_page_token')),
           ai: !!(shop.cfg?.ai?.on && await secret(shop.id, 'ai_key')), push: !!(await vapid()).publicKey });
       }

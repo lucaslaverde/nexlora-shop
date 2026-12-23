@@ -114,3 +114,10 @@
 .nx-num { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
 .nx-num .mono { font-weight: 600; }
 .nx-num-msg { margin: 0; }
+/* Modo solo responder (gratis) */
+.nx-free { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; display: grid; gap: 8px; }
+.nx-free.on { border-color: #1fa855; box-shadow: 0 0 0 1px #1fa85533 inset; }
+.nx-meter { display: grid; gap: 6px; }
+.nx-bar { height: 8px; border-radius: 99px; background: var(--line, #e5e7eb); overflow: hidden; }
+.nx-bar i { display: block; height: 100%; background: #1fa855; border-radius: inherit; transition: width .4s ease; }
+.nx-bar i.warm { background: #e0a100; } .nx-bar i.hot { background: #e5484d; }

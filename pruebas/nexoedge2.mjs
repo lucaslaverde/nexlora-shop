@@ -64,6 +64,11 @@ const sent = { wa: [], fb: [], ai: [], push: [], links: [], tw: [] }; let aiRepl
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   const res = (obj, status = 200) => new Response(obj === null ? '' : JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+  if (u.origin === SB && u.pathname === '/rest/v1/chat_messages' && init.headers?.Prefer === 'count=exact') {
+    const from = u.searchParams.get('created_at').replace(/^gte\./, '');
+    const n = (await q(`select count(*)::int n from public.chat_messages m join public.chat_threads t on t.id = m.thread_id where m.shop_id = $1 and m.dir in ('out','bot') and m.created_at >= $2 and t.channel = 'whatsapp'`, [eq(u, 'shop_id'), from])).rows[0].n;
+    return new Response('[]', { status: 206, headers: { 'Content-Type': 'application/json', 'Content-Range': `0-0/${n}` } });
+  }
   if (u.origin === SB && u.pathname.startsWith('/rest/v1/')) { try { return res(await restFake(u, init)); } catch (e) { return res({ message: e.message }, 400); } }
   if (u.origin === SB && u.pathname === '/auth/v1/user') { const t = (init.headers?.Authorization || '').split(' ')[1]; return JWT[t] ? res(JWT[t]) : res({ msg: 'bad' }, 401); }
   if (u.origin === SB && u.pathname === '/auth/v1/admin/generate_link') { const b = JSON.parse(init.body); sent.links.push(b); return res({ id: 'x', email: b.email, hashed_token: 'hash-' + b.email }); }
@@ -275,6 +280,31 @@ j = await (await act('jwt-due', { action: 'numbers-link', sid: 'PN' + 'a'.repeat
 ok(j.ok && j.number.linked === true, 'conectar un número viejo lo apunta a Nexo');
 j = await (await act('jwt-due', { action: 'numbers-link', sid: '../../Messages' })).json();
 ok(j.ok === false, 'conectar con un id raro → rechazado');
+
+// 10) Modo solo responder (gratis): sin plantillas ni difusiones y con tope mensual
+const setWA = async patch => q(`update public.shop_admin set data = jsonb_set(data, '{settings,nexo,whatsapp}', (data->'settings'->'nexo'->'whatsapp') || $2::jsonb) where shop_id = $1`, [shop, JSON.stringify(patch)]);
+await q(`update public.chat_threads set last_in_at = now() where id = $1`, [waTh]);
+j = await (await act('jwt-due', { action: 'ping' })).json();
+const usedWA = j.waMonth;
+ok(typeof usedWA === 'number' && usedWA > 0 && j.waLimit === 1000 && j.replyOnly === false, 'el estado cuenta las respuestas de WhatsApp del mes (tope 1.000 por defecto)');
+await setWA({ replyOnly: true });
+let nWa = sent.wa.length;
+j = await (await act('jwt-age', { action: 'send', thread: waTh, template: { name: 'promo' } })).json();
+ok(j.ok === false && /solo responder/.test(j.error) && sent.wa.length === nWa, 'en modo gratis no sale ninguna plantilla');
+r = await act('jwt-due', { action: 'broadcast', channel: 'whatsapp', template: { name: 'promo' }, to: [{ address: '573001230099' }] });
+j = await r.json();
+ok(r.status === 400 && /difusiones/.test(j.error) && sent.wa.length === nWa && !(await q(`select 1 from public.chat_threads where address = '573001230099'`)).rows.length, 'en modo gratis las difusiones por WhatsApp se rechazan sin crear chats');
+j = await (await act('jwt-age', { action: 'send', thread: waTh, text: 'Claro, te ayudo' })).json();
+ok(j.ok && sent.wa.length === nWa + 1, 'en modo gratis responder sí funciona');
+j = await (await act('jwt-due', { action: 'ping' })).json();
+await setWA({ freeLimit: j.waMonth });
+nWa = sent.wa.length;
+j = await (await act('jwt-age', { action: 'send', thread: waTh, text: 'otra' })).json();
+ok(j.ok === false && /respuestas gratis/.test(j.error) && sent.wa.length === nWa, 'al llegar al tope del mes, WhatsApp se pausa y no sale nada');
+await setWA({ freeCap: false });
+j = await (await act('jwt-age', { action: 'send', thread: waTh, text: 'otra' })).json();
+ok(j.ok && sent.wa.length === nWa + 1, 'si el dueño apaga la pausa, se puede seguir respondiendo');
+await setWA({ replyOnly: false, freeCap: true, freeLimit: 1000 });
 
 // Sin secretos VAPID: la función genera sus claves una vez y las guarda en la base
 ENV.VAPID_PUBLIC = ''; ENV.VAPID_PRIVATE = '';
