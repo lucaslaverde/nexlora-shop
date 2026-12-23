@@ -13,7 +13,7 @@ writeFileSync(viejo, execFileSync('git', ['show', '073db0b:supabase/schema.sql']
 
 const ALL = {
   logica: [['logica.mjs']], compra: [['compra.mjs']], privacidad: [['privacidad.mjs']], panel: [['panel.mjs']], editor: [['editor.mjs']], popkids: [['popkids.mjs', TMP]], perfumes: [['perfumes.mjs']],
-  drop: [['e2e-drop.mjs', 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]],
+  drop: [['e2e-drop.mjs', 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]], feed: [['feed.mjs', ROOT]],
   migracion: [['migtest.mjs', ROOT, viejo]], servidor: [['e2e5.mjs'], 54321], pago: [['e2ewompi.mjs'], 54331], auditor: [['auditar.mjs', TMP + '/nx-auditoria.json']],
 };
 const want = process.argv[2]?.split(',') || Object.keys(ALL);
