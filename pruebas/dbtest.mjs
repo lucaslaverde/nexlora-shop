@@ -102,6 +102,36 @@ ok(autoHits > 20 && newHits > 20, `los descuentos nuevos sí se probaron (autom�
   }
   ok(m2 === 0, `paridad con combinaciones, envío gratis automático y recargo contraentrega en 600 carritos (${m2} diferencias)`);
   ok(shipHits > 10 && feeHits > 10 && combHits > 5, `las funciones nuevas sí se probaron (envío auto ${shipHits}, recargo ${feeHits}, no combinables ${combHits})`);
+
+  // 1c) Reglas de Shopify: varios códigos a la vez, varias promociones automáticas, fijo por artículo y 2x1 con tope.
+  const st3 = structuredClone(st2);
+  const cols = [...new Set(prods.map(p => p.collection))];
+  const ALLC = { producto: true, pedido: true, envio: true };
+  st3.discounts.push(
+    { id: 'm1', code: 'PED10', type: 'porcentaje', value: 10, uses: 0, active: true, combinesWith: ALLC },
+    { id: 'm2', code: 'PED20', type: 'porcentaje', value: 20, uses: 0, active: true, combinesWith: { producto: true, pedido: true, envio: true } },
+    { id: 'm3', code: 'FIJO7', type: 'fijo', value: 7000, uses: 0, active: true, perItem: true, scope: 'colecciones', targets: [cols[0]], combinesWith: ALLC },
+    { id: 'm4', code: 'SOLOUNO', type: 'porcentaje', value: 12, uses: 0, active: true, scope: 'colecciones', targets: [cols[1] || cols[0]], minSubtotal: 60000, combinesWith: { producto: false, pedido: false, envio: true } },
+    { id: 'm5', auto: true, title: '8 % en la colección', type: 'porcentaje', value: 8, scope: 'colecciones', targets: [cols[0]], uses: 0, active: true, combinesWith: ALLC },
+    { id: 'm6', auto: true, title: '2x1 con tope', type: 'bxgy', buyQty: 1, getQty: 1, value: 100, maxUses: 1, scope: 'colecciones', targets: [cols[1] || cols[0]], uses: 0, active: true, combinesWith: { producto: true, pedido: false, envio: true } });
+  const multi = ['ENVIOSOLO,PED10', 'PED10,ENVIOSOLO', 'PED10,PED20', 'PED10,FIJO7,ENVIOGRATIS', 'SOLOUNO,PED10', 'PED20,SOLOUNO', 'FIJO7,TODO5,PED10,PED20,SOLO10,COL15', 'ENVIOSOLO,ENVIOGRATIS', 'NOEXISTE,PED10', ''];
+  let m3 = 0, multiHits = 0;
+  for (let n = 0; n < 400; n++) {
+    const k = 1 + Math.floor(Math.random() * 4); const merged = [];
+    for (let j = 0; j < k; j++) { const p = prods[Math.floor(Math.random() * prods.length)]; const v = p.variants?.length ? p.variants[Math.floor(Math.random() * p.variants.length)] : null; const m = merged.find(x => x.productId === p.id && x.variantId === v?.id); if (m) m.qty += 1; else merged.push({ productId: p.id, variantId: v?.id, qty: 1 + Math.floor(Math.random() * 4) }); }
+    const lines = merged.map(i => resolveLine(st3, i)).filter(Boolean);
+    const opts = { code: multi[n % multi.length], department: deps[n % deps.length], method: 'envio', pay: pays[n % 3] };
+    const js = priceCart(st3, lines, opts);
+    const r = (await q('select public.nx_price(null, $1, $2, $3) r', [st3, JSON.stringify(sqlLines(lines)), opts])).rows[0].r;
+    if (js.codes.length > 1 || js.autos.length > 1) multiHits++;
+    const ids = a => (a || []).map(x => x.id).join(',');
+    const same = ids(r.codes) === ids(js.codes) && ids(r.autos) === ids(js.autos) && (r.auto?.id || null) === (js.auto?.id || null) && (r.autoShip?.id || null) === (js.autoShip?.id || null)
+      && ['subtotal', 'tierDiscount', 'autoDiscount', 'codeDiscount', 'shipping', 'total'].every(f => Number(r[f]) === js[f]) && (r.codeError || null) === (js.codeError || null)
+      && JSON.stringify(Object.entries(r.codeErrors).sort()) === JSON.stringify(Object.entries(js.codeErrors).sort()) && JSON.stringify(Object.entries(r.tierLines).map(([a, b]) => [a, Number(b)]).sort()) === JSON.stringify(Object.entries(js.tierLines).sort());
+    if (!same && m3++ < 3) console.log('  diferencia 1c', JSON.stringify({ opts, merged, js: { codes: ids(js.codes), autos: ids(js.autos), t: js.tierDiscount, a: js.autoDiscount, c: js.codeDiscount, tot: js.total, e: js.codeErrors }, sql: { codes: ids(r.codes), autos: ids(r.autos), t: r.tierDiscount, a: r.autoDiscount, c: r.codeDiscount, tot: r.total, e: r.codeErrors } }));
+  }
+  ok(m3 === 0, `paridad con varios códigos y varias promociones (reglas de Shopify) en 400 carritos (${m3} diferencias)`);
+  ok(multiHits > 40, `sí hubo carritos con varios descuentos a la vez (${multiHits})`);
   // Sin los campos nuevos, todo queda igual que antes.
   const base = priceCart(state, toLines([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10', pay: 'contraentrega' });
   ok(base.codFee === 0 && !base.autoShip, 'sin campos nuevos no hay recargo ni envío automático (igual que antes)');
@@ -153,6 +183,7 @@ ok(/espera unos minutos/.test(await err(() => place([{ productId: 'p4', qty: 1 }
 ok(/nombre/.test(await err(() => place([{ productId: 'p4', qty: 1 }], {}, { ...cust, name: '' }))), 'exige nombre');
 const qt = (await as('anon', () => q('select public.quote_cart($1,$2,$3) r', ['cafe-aurora', JSON.stringify([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }]))).rows[0].r;
 ok(qt.total === priceCart(state, toLines([{ productId: 'p2', qty: 3 }]), { department: 'Antioquia', code: 'BIENVENIDA10' }).total && !('code' in qt), 'cotización en vivo = tienda, sin revelar datos del código');
+ok(Array.isArray(qt.codes) && qt.codes.every(c => typeof c === 'string') && !/contactKey|"limit"|"uses"/.test(JSON.stringify(qt)), 'la cotización pública solo trae los nombres de los códigos (sin límite, usos ni dueño)');
 
 // ---------- 3b) Seguimiento del pedido ----------
 const st1 = (tok, num = o1.number) => as('anon', async () => (await q('select public.order_status($1,$2,$3) r', ['cafe-aurora', num, tok])).rows[0].r);

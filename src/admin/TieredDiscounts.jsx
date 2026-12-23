@@ -7,6 +7,8 @@ import { useStore, money, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
 import { Card, Badge, PageHead, Btn, Field, Toggle, Empty } from '../ui.jsx';
 import './discounts.css';
+import { combosOf } from '../commerce/pricing.js';
+import { combosText } from './DiscountEdit.jsx';
 
 const toLocal = iso => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '');
 const fromLocal = v => (v ? new Date(v).toISOString() : null);
@@ -77,7 +79,7 @@ function TierList() {
               <div className="es-steps">{sortT(d.tiers).map((t, i, a) => (
                 <div key={i} className="es-step" style={{ '--w': top ? (t.pct / top) : 0 }}><span>{t.qty}{i === a.length - 1 ? '+' : ''} unid.</span><b>−{t.pct} %</b><i /></div>
               ))}</div>
-              <p className="muted sm" style={{ margin: '8px 0 0' }}>{d.combinable ? 'Se suma con códigos de descuento.' : 'Los códigos no se suman sobre estos productos (recomendado).'}</p>
+              <p className="muted sm" style={{ margin: '8px 0 0' }}>Se combina con: {combosText(d)}.</p>
             </Card>
           );
         })}</div>
@@ -93,7 +95,7 @@ function TierEditor({ id }) {
   const orig = state.discounts.find(x => x.id === id && x.type === 'escalonado');
   const [d, setD] = useState(() => orig ? structuredClone(orig) : {
     id: uid('d'), code: '', title: '', type: 'escalonado', automatic: true, active: true, collections: [], tiers: [{ qty: 1, pct: 5 }, { qty: 2, pct: 10 }, { qty: 3, pct: 15 }],
-    startsAt: new Date().toISOString(), endsAt: null, combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0,
+    startsAt: new Date().toISOString(), endsAt: null, combinesWith: { producto: false, pedido: false, envio: true }, uses: 0, limit: null, minSubtotal: 0, value: 0,
   });
   const [err, setErr] = useState('');
   const [qty, setQty] = useState(2);
@@ -151,7 +153,8 @@ function TierEditor({ id }) {
               <Field label="Empieza"><input className="input" type="datetime-local" value={toLocal(d.startsAt)} onChange={e => set({ startsAt: fromLocal(e.target.value) })} /></Field>
               <Field label="Termina (opcional, se apaga solo)"><input className="input" type="datetime-local" value={toLocal(d.endsAt)} onChange={e => set({ endsAt: fromLocal(e.target.value) })} /></Field>
             </div>
-            <div className="row between setting-row"><div><b>Se suma con códigos</b><p className="muted sm">Apagado (recomendado): un código no se suma encima de un producto que ya tiene escalonado.</p></div><Toggle checked={!!d.combinable} onChange={v => set({ combinable: v })} /></div>
+            <div className="setting-row"><b>Combinaciones</b><p className="muted sm" style={{ marginTop: 2 }}>Como en Shopify: el escalonado es un descuento de productos. Marca con qué se puede sumar; el otro descuento también tiene que permitirlo.</p>
+              {[['producto', 'Descuentos de productos (en artículos distintos)'], ['pedido', 'Descuentos del pedido (por ejemplo BIENVENIDA10)'], ['envio', 'Envío gratis']].map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={!!combosOf(d)?.[k]} onChange={e => set({ combinesWith: { ...(combosOf(d) || {}), [k]: e.target.checked }, combinable: undefined })} />{l}</label>)}</div>
           </Card>
         </div>
         <div className="stack de-side">

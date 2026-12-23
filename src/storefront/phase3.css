@@ -329,3 +329,6 @@
 .gm-spin { background: var(--gm-spin, var(--sf-primary)); border-color: var(--gm-spin, var(--sf-primary)); }
 .gm-code { white-space: nowrap; display: inline-block; }
 @media (min-width: 761px) { .gm-card.is-before { width: min(780px, 100%); padding: 30px 30px 26px; } .gm-before { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; } .gm-before .gm-data { margin-top: 0; } }
+
+/* Pago a cuotas (aviso tipo Addi) */
+.sf-cuotas { margin: 6px 0 0; font-size: 14px; font-weight: 400; color: var(--sf-muted, rgba(60,60,67,.75)); }

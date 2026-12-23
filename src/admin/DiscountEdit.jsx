@@ -8,7 +8,7 @@ import { useStore, money } from '../store.jsx';
 import { uid, } from '../seed.js';
 import { DEPARTAMENTOS } from '../seed2.js';
 import { isAuto } from '../commerce/collections.js';
-import { norm, dClass } from '../commerce/pricing.js';
+import { norm, dClass, combosOf } from '../commerce/pricing.js';
 import { Card, PageHead, Btn, Field, Toggle, Badge } from '../ui.jsx';
 
 const KIND = {
@@ -40,7 +40,7 @@ export function describe(d, state) {
 }
 export const dStatus = d => !d.active ? ['apagado', 'gray'] : d.startsAt && new Date(d.startsAt) > new Date() ? ['programado', 'blue'] : d.endsAt && new Date(d.endsAt) < new Date() ? ['vencido', 'orange'] : d.limit && d.uses >= d.limit ? ['agotado', 'orange'] : ['activo', 'green'];
 export function combosText(d) {
-  const c = d.combinesWith || ALL;
+  const c = combosOf(d) || ALL;
   const on = CLS.filter(([k]) => c[k]).map(([, l]) => l.replace('Descuentos ', '').replace('de envío', 'envío'));
   return on.length ? on.join(', ') : 'Ninguno';
 }
@@ -82,7 +82,7 @@ export default function DiscountEdit({ id }) {
     if (kind === 'producto' && d.scope === 'todo') return setErr('Elige colecciones o productos. Para todo el carrito usa «Monto de descuento en el pedido».');
     if (d.scope !== 'todo' && !d.targets.length) return setErr(d.scope === 'productos' ? 'Elige al menos un producto.' : 'Elige al menos una colección.');
     if (d.endsAt && d.startsAt && new Date(d.endsAt) <= new Date(d.startsAt)) return setErr('La fecha de fin debe ser después del inicio.');
-    const clean = { ...d, code: d.auto ? '' : code, title: d.title.trim(), value: Number(d.value) || 0, buyQty: Number(d.buyQty) || 1, getQty: Number(d.getQty) || 1,
+    const clean = { ...d, maxUses: Number(d.maxUses) > 0 ? Number(d.maxUses) : null, perItem: d.type === 'fijo' ? !!d.perItem : undefined, code: d.auto ? '' : code, title: d.title.trim(), value: Number(d.value) || 0, buyQty: Number(d.buyQty) || 1, getQty: Number(d.getQty) || 1,
       minSubtotal: Number(d.minSubtotal) || 0, minQty: Number(d.minQty) || 0, limit: d.limit ? Number(d.limit) : null };
     if (clean.type !== 'bxgy') { delete clean.buyQty; delete clean.getQty; }
     if (clean.type !== 'envio') delete clean.shipDepartments;
@@ -129,7 +129,10 @@ export default function DiscountEdit({ id }) {
                 ? <div className="input-affix"><input className="input" type="number" min="1" max="100" value={d.value} onChange={e => set({ value: e.target.value })} aria-label="Porcentaje" /><span>%</span></div>
                 : <div className="input-affix"><span>$</span><input className="input" type="number" min="1" value={d.value} onChange={e => set({ value: e.target.value })} aria-label="Monto" /></div>}
             </div>
-            {d.type === 'fijo' && <p className="muted sm">Se descuenta una vez por pedido y nunca más de lo que vale lo elegible.</p>}
+            {d.type === 'fijo' && <>
+              <label className="check"><input type="checkbox" checked={!d.perItem} onChange={e => set({ perItem: !e.target.checked })} />Aplicar el descuento solo una vez por pedido</label>
+              <p className="muted sm">{d.perItem ? `Se descuenta a cada artículo elegible: con 3 productos quita ${money((Number(d.value) || 0) * 3, S)}.` : 'Se descuenta una vez y se reparte entre los artículos elegibles. Nunca más de lo que valen.'}</p>
+            </>}
             {kind === 'producto' && <Targets d={d} set={set} cols={cols} q={q} setQ={setQ} found={found} toggleT={toggleT} S={S} state={state} label="Aplica a" />}
             {kind === 'pedido' && <p className="muted sm" style={{ marginBottom: 0 }}>Aplica a todo el carrito. Para colecciones o productos concretos usa «Monto de descuento en productos».</p>}
           </Card>}
@@ -143,7 +146,9 @@ export default function DiscountEdit({ id }) {
             <div className="chips" style={{ margin: '4px 0 10px' }}>
               {[['2x1', 1, 1, 100], ['3x2', 2, 1, 100], ['2.ª a mitad', 1, 1, 50], ['4x3', 3, 1, 100]].map(([l, b, g, v]) => <button key={l} className={+d.buyQty === b && +d.getQty === g && +d.value === v ? 'on' : ''} onClick={() => set({ buyQty: b, getQty: g, value: v })}>{l}</button>)}
             </div>
-            <p className="muted sm" style={{ marginTop: 0 }}>Las unidades con descuento son siempre las más baratas. 100 % = gratis (2x1, 3x2…); 50 % = la segunda a mitad de precio.</p>
+            <label className="check"><input type="checkbox" checked={Number(d.maxUses) > 0} onChange={e => set({ maxUses: e.target.checked ? 1 : null })} />Establecer un número máximo de usos por pedido</label>
+            {Number(d.maxUses) > 0 && <input className="input" type="number" min="1" value={d.maxUses} onChange={e => set({ maxUses: e.target.value })} aria-label="Usos máximos por pedido" style={{ maxWidth: 160, margin: '6px 0 10px' }} />}
+            <p className="muted sm" style={{ marginTop: 0 }}>{Number(d.maxUses) > 0 ? `Solo se aplica ${d.maxUses} ${Number(d.maxUses) === 1 ? 'vez' : 'veces'} por pedido aunque lleven más.` : 'Se repite: un 2x1 con 4 en el carrito da 2 gratis.'} Las unidades con descuento son siempre las más baratas. 100 % = gratis (2x1, 3x2…); 50 % = la segunda a mitad de precio.</p>
             <Targets d={d} set={set} cols={cols} q={q} setQ={setQ} found={found} toggleT={toggleT} S={S} state={state} label="Productos que cuentan" allowAll />
           </Card>}
 
@@ -179,7 +184,7 @@ export default function DiscountEdit({ id }) {
             {CLS.map(([k, l]) => (
               <label key={k} className="check"><input type="checkbox" checked={!!d.combinesWith?.[k]} onChange={e => set({ combinesWith: { ...d.combinesWith, [k]: e.target.checked } })} />{l}</label>
             ))}
-            <p className="muted sm" style={{ marginBottom: 0 }}>Dos descuentos solo se suman si los dos lo permiten. Si no se combinan, el cliente recibe el que más le ahorra. Los escalonados no combinables siempre protegen sus productos de un código extra.</p>
+            <p className="muted sm" style={{ marginBottom: 0 }}>Dos descuentos solo se suman si los dos lo permiten. Si no se combinan, el cliente recibe el que más le ahorra. Primero van los de productos (cada artículo se queda con el mejor), luego los del pedido sobre lo ya rebajado y al final el envío. En un pedido caben hasta 5 códigos y 1 de envío.</p>
           </Card>
 
           <Card title="Fechas activas">

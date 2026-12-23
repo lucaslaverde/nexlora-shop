@@ -3,7 +3,7 @@
 import { createRequire } from 'module';
 const puppeteer = createRequire(new URL('../package.json', import.meta.url))('puppeteer-core');
 const OUT = (process.argv[2] || '.') + '/';
-const URL0 = 'http://localhost:4317/';
+const URL0 = process.env.URL0 || 'http://localhost:4317/';
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) { ok++; console.log('✓', m); } else { bad++; console.log('✗', m); } };
 const wait = ms => new Promise(r => setTimeout(r, ms));

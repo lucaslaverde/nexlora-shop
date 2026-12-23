@@ -50,8 +50,9 @@ await correr({
     await p.escribir('.sf-code-row input', 'BIENVENIDA10'); await p.clic('.sf-code-row button'); await sleep(900);
     t = await p.texto();
     check(/BIENVENIDA10/.test(t) && !/no existe|no es válido/i.test(t), 'el código BIENVENIDA10 se acepta (pedido > $150.000)');
-    check(/no aplica a productos que ya tienen descuento|no se suma/i.test(t), 'avisa que el código no se suma al descuento por cantidad');
-    check(t.replace(/\./g, '').includes(String(prices.a + prices.b - tier)), `el total solo baja el 8 % por cantidad ($${tier})`);
+    // Reglas de Shopify: el escalonado de Ámbar no se combina con códigos, así que el cliente recibe el que más ahorra (10 % > 8 %).
+    const off10 = Math.round((prices.a + prices.b) * 0.10);
+    check(t.replace(/\./g, '').includes(String(prices.a + prices.b - off10)) && !t.replace(/\./g, '').includes(String(prices.a + prices.b - tier - off10)), `no se suman: queda el mejor, el 10 % del código (${off10})`);
     // Con un solo frasco no hay descuento por cantidad: ahí el código sí rebaja.
     await p.evaluate(() => { const k = 'nexlora-shop-cart:perfumes'; localStorage.setItem(k, JSON.stringify([{ productId: 'f4', variantId: 'f4v2', qty: 1 }])); });
     await p.reload({ waitUntil: 'load' }); await sleep(1500);
@@ -81,7 +82,7 @@ await correr({
     check(on === 2, `Valeria (2 compras pagadas) ve 2 sellos (${on})`);
     check(/10 % de descuento|10% de descuento/.test(await p.$eval('.sf-loyal', e => e.innerText)), 'le muestra su premio de 10 %');
     await p.clic('.sf-loyal-btn'); await sleep(1200);
-    const val = await p.$eval('.sf-code-row input', e => e.value);
+    const val = (await p.$eval('.sf-codes', e => e.innerText)).match(/SELLO-[A-Z0-9-]+/)?.[0] || '';
     check(/^SELLO-/.test(val), 'con un clic se crea y aplica su código: ' + val);
     const st = await p.estado(); const d = st.discounts.find(x => x.code === val);
     check(d && d.value === 10 && d.limit === 1, 'el código es personal, de 1 uso y del 10 %');

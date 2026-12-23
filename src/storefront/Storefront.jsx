@@ -35,7 +35,7 @@ import { CIUDADES, deptOfCity } from '../commerce/ciudades.js';
 import { LegalPage, ContactPage, AboutPage, NotFound, Breadcrumbs, useSeo } from './Pages.jsx';
 import PageNudges from './Nudges.jsx';
 import LoyaltyCard from './Loyalty.jsx';
-import { Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
+import { Cuotas, Reviews, WhatsAppFab, SocialProof, Upsell, Stars, FavHeart, FavoritesPage, RecentlyViewed, BoughtTogether, GiftOption, giftNote, minOrderMissing } from './StoreApps.jsx';
 
 const UTM_KEY = 'nx-utm';
 const stockOf = p => (Number.isFinite(Number(p?.stock)) && p?.stock !== null && p?.stock !== '' ? Math.max(0, Number(p.stock)) : Infinity);
@@ -389,7 +389,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     eyebrow: () => <p className="sf-eyebrow">{state.collections.find(c => c.id === p.collection)?.title}</p>,
     title: () => <div className="sf-title-row"><h1 className="sf-h2">{p.title}</h1><FavHeart p={p0} big /></div>,
     rating: () => <Stars productId={p.id} />,
-    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline" style={L.offerInline}>{activeOffer(p0)}</span>}</div>,
+    price: () => <div className="sf-price" style={{ fontSize: 24, margin: '8px 0 12px' }}>{priceEl}{activeOffer(p0) && <span className="sf-offer inline" style={L.offerInline}>{activeOffer(p0)}</span>}<Cuotas price={tier?.price ?? p.price} /></div>,
     photoNote: () => /makerworld|bblmw\.com/.test(p.image || '') && <p className="sf-photo-note">📷 Foto de referencia del diseñador. Tu pieza se imprime en un solo color{hasVariants(p0) ? ', el que elijas abajo' : ''}; el acabado puede variar un poco.</p>,
     options: () => (p0.options || []).filter(o => o.values.length).map(o => (
       <div key={o.name} className="sf-opt">
@@ -772,7 +772,7 @@ function CartDrawer({ lines, setCart, close }) {
             <div className="sf-progress"><i style={{ width: `${Math.min(100, (t.units / t.discount.tiers[t.discount.tiers.length - 1].qty) * 100)}%` }} /></div>
           </div>
         ))}
-        {pr.auto && <div className="sf-cart-tier">🎉 <b>{pr.auto.title}</b>: ahorras {money(pr.autoDiscount, S)}.</div>}
+        {(pr.autos || []).filter(x => x.amount > 0).map(x => <div key={x.id} className="sf-cart-tier">🎉 <b>{x.title}</b>: ahorras {money(x.amount, S)}.</div>)}
         {pr.autoHint && <div className="sf-cart-tier">Agrega <b>{pr.autoHint.missing}</b> más y activa <b>{pr.autoHint.discount.title}</b>.</div>}
         {free && lines.length > 0 && <div className="sf-cart-ship">{after >= free ? '🚚 Tienes envío gratis' : `Te faltan ${money(free - after, S)} para envío gratis`}<div className="sf-progress"><i style={{ width: `${Math.min(100, (after / free) * 100)}%` }} /></div></div>}
         {free && lines.length > 0 && after < free && <FreeShipFiller lines={lines} missing={free - after} />}
@@ -827,7 +827,7 @@ function Checkout({ lines, setCart, onDone }) {
   // Si ganó un código en un juego, ya viene puesto.
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
   const [saved0] = useState(() => { for (const [s, k] of [[() => sessionStorage, DRAFT], [() => localStorage, ME]]) { try { const v = JSON.parse(s().getItem(mineKey(k))); if (v) return v; } catch { /* */ } } return {}; });
-  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: savedDept(), city: '', address: '', method: 'envio', code: won, pay: pub && wompiOn(S) ? 'wompi' : 'contraentrega', notes: '', remember: !!saved0.remember, ...pickKeys(saved0, KEEP) });
+  const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: savedDept(), city: '', address: '', method: 'envio', code: '', pay: pub && wompiOn(S) ? 'wompi' : 'contraentrega', notes: '', remember: !!saved0.remember, ...pickKeys(saved0, KEEP) });
   // Borra lo que guardó la versión anterior, que no separaba por tienda.
   useEffect(() => { try { sessionStorage.removeItem(DRAFT); localStorage.removeItem(ME); } catch { /* */ } }, []);
   const [touched, setTouched] = useState({});
@@ -864,9 +864,13 @@ function Checkout({ lines, setCart, onDone }) {
   const quoting = pub && lines.length > 0 && !fresh;
   // Con servidor, todo lo que se muestra sale de su cotización (si el servidor aún no calcula recargo o envío
   // automático, no se muestran: lo que se ve es lo que se cobra).
-  const pr = fresh ? { ...pr0, ...fresh, codFee: Number(fresh.codFee) || 0, autoShip: fresh.autoShip || null, code: !fresh.codeError && code ? { code: code.toUpperCase() } : null } : pr0;
-  const applyCode = () => { const c = f.code.trim().toUpperCase(); setCode(c); setF(x => ({ ...x, code: c })); };
-  const removeCode = () => { setCode(''); setF(x => ({ ...x, code: '' })); try { sessionStorage.removeItem('nx-code'); } catch { /* */ } };
+  const pr = fresh ? { ...pr0, ...fresh, codFee: Number(fresh.codFee) || 0, autoShip: fresh.autoShip || null, autos: fresh.autos || [], codeErrors: fresh.codeErrors || {}, codes: (fresh.codes || []).map(c => ({ code: c })), code: fresh.codes?.[0] ? { code: fresh.codes[0] } : null } : pr0;
+  // Varios códigos a la vez (como Shopify: hasta 5 de descuento + 1 de envío). `code` guarda la lista separada por comas.
+  const codeArr = code ? code.split(',').filter(Boolean) : [];
+  const addCode = c => { const k = String(c || '').trim().toUpperCase(); if (!k) return; setCode(cur => { const a = cur ? cur.split(',').filter(Boolean) : []; return a.includes(k) ? cur : [...a, k].join(','); }); setF(x => ({ ...x, code: '' })); };
+  const applyCode = () => addCode(f.code);
+  const removeCode = k => { setCode(cur => (k ? (cur || '').split(',').filter(x => x && x !== k).join(',') : '')); setF(x => ({ ...x, code: '' })); try { sessionStorage.removeItem('nx-code'); } catch { /* */ } };
+  const codeAmount = k => (pr0.applied || []).find(a => a.code && a.code.toUpperCase() === k)?.amount || 0;
   const set = k => e => setF({ ...f, [k]: e.target.value });
   // Wompi solo en la tienda publicada (el servidor firma el pago y recibe la confirmación).
   const online = pub && wompiOn(S);
@@ -904,8 +908,9 @@ function Checkout({ lines, setCart, onDone }) {
     e.preventDefault();
     if (!lines.length) return;
     if (quoting) { setSendErr(quoteErr ? 'No pudimos confirmar el total. Revisa tu conexión e intenta de nuevo.' : 'Estamos calculando el total, intenta en un segundo.'); return; }
-    if (code && pr.codeError) { setSendErr(`El código ${code} no se puede usar: ${pr.codeError}. Quítalo o cambia el código.`); return; }
-    if (f.code.trim() && f.code.trim().toUpperCase() !== code.toUpperCase()) { setSendErr('Escribiste un código y no lo aplicaste. Oprime «Aplicar» o bórralo.'); return; }
+    const badCode = codeArr.find(k => pr.codeErrors?.[k]);
+    if (badCode) { setSendErr(`El código ${badCode} no se puede usar: ${pr.codeErrors[badCode]}. Quítalo o cambia el código.`); return; }
+    if (f.code.trim()) { setSendErr('Escribiste un código y no lo aplicaste. Oprime «Aplicar» o bórralo.'); return; }
     if (Object.keys(problems).length) { setSendErr('Hay productos sin unidades suficientes. Ajusta el carrito para continuar.'); return; }
     if (needDept) { setSendErr('Elige el departamento de entrega.'); document.querySelector('.sf-dept')?.focus(); return; }
     if (phoneErr) { setTouched(t => ({ ...t, phone: true })); setSendErr(phoneErr); document.querySelector('.sf-form input[type=tel]')?.focus(); return; }
@@ -929,7 +934,7 @@ function Checkout({ lines, setCart, onDone }) {
       const c = ensureContact(st, { name: f.name, email: f.email, phone: f.phone, city: f.city, ...extra(), source: utm ? `Anuncio ${utm.source}` : 'Tienda online', lead: false });
       createOrder(st, {
         contactId: c.id, items: lines.map(l => ({ productId: l.p.id, variantId: l.p.variantId, qty: l.qty })), department: f.department, city: f.city, address: f.address, method: f.method,
-        paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: pr.code?.code, notes: fullNotes, utm, token,
+        paymentMethod: viaWa ? 'whatsapp' : pay, channel: viaWa ? 'WhatsApp' : 'Tienda online', code: (pr.codes || []).map(c => c.code).join(',') || undefined, codes: (pr.codes || []).map(c => c.code), notes: fullNotes, utm, token,
         consent: { terms: true, termsVersion: TERMS_VERSION, marketingWa: f.mktWa, marketingEmail: f.mktEmail, at: new Date().toISOString() },
       });
     });
@@ -1022,18 +1027,21 @@ function Checkout({ lines, setCart, onDone }) {
       <div className="sf-box">
         <h2 className="sf-h3" style={{ marginTop: 0 }}>Tu pedido</h2>
         {lines.map(l => <div key={l.key} className="sf-line"><img src={sized(l.p.image, 160)} alt="" /><div style={{ fontSize: 14 }}>{l.p.title} × {l.qty}</div><b>{money(l.p.price * l.qty - (pr.tierLines[l.key] || 0), S)}</b></div>)}
-        <LoyaltyCard email={/^\S+@\S+\.\S+$/.test(f.email) ? f.email : ''} onCode={c => { setCode(c); setF(x => ({ ...x, code: c })); }} />
+        <LoyaltyCard email={/^\S+@\S+\.\S+$/.test(f.email) ? f.email : ''} onCode={addCode} />
         <div className="sf-row sf-code-row" style={{ margin: '16px 0 4px', flexWrap: 'nowrap' }}><input className="sf-input" placeholder="Código de descuento" aria-label="Código de descuento" value={f.code} onChange={set('code')} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } }} autoCapitalize="characters" autoComplete="off" /><button type="button" className="sf-btn ghost" style={{ padding: '8px 14px' }} onClick={applyCode} disabled={!f.code.trim()}>Aplicar</button></div>
-        <div aria-live="polite">
-          {code && quoting && <p className="sf-muted sf-small">Revisando el código {code.toUpperCase()}…</p>}
-          {code && !quoting && pr.codeError && <p className="sf-err">{pr.codeError === 'Código no válido' ? `El código ${code.toUpperCase()} no es válido.` : pr.codeError} <button type="button" className="sf-linkbtn" onClick={removeCode}>Quitar</button></p>}
-          {code && !quoting && pr.code && <p className="sf-ok" style={{ fontSize: 13 }}>Código {pr.code.code} aplicado{pr.codeDiscount > 0 ? `: −${money(pr.codeDiscount, S)}` : ''} <button type="button" className="sf-linkbtn" onClick={removeCode}>Quitar</button></p>}
-          {code && !quoting && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
+        <div aria-live="polite" className="sf-codes">
+          {codeArr.map(k => {
+            const err = !quoting && pr.codeErrors?.[k]; const ok = !quoting && (pr.codes || []).some(c => c.code?.toUpperCase() === k);
+            return <p key={k} className={err ? 'sf-err' : ok ? 'sf-ok' : 'sf-muted sf-small'} style={ok ? { fontSize: 13 } : undefined}>
+              {quoting ? `Revisando el código ${k}…` : err ? (err === 'Código no válido' ? `El código ${k} no es válido.` : `${k}: ${err}`) : ok ? `Código ${k} aplicado${codeAmount(k) > 0 ? `: −${money(codeAmount(k), S)}` : ''}` : k}
+              {' '}<button type="button" className="sf-linkbtn" onClick={() => removeCode(k)}>Quitar</button></p>;
+          })}
+          {codeArr.length > 0 && !quoting && pr.codeNote && <p className="sf-muted sf-small">{pr.codeNote}</p>}
         </div>
         <div className="sf-sumrow"><span>Subtotal</span><span>{money(pr.subtotal, S)}</span></div>
         {pr.tierDiscount > 0 && <div className="sf-sumrow"><span>{pr.tierInfo.find(t => t.tier)?.discount.title} ({pr.tierInfo.find(t => t.tier)?.tier.pct}%)</span><span>−{money(pr.tierDiscount, S)}</span></div>}
-        {pr.autoDiscount > 0 && <div className="sf-sumrow"><span>{pr.auto.title}</span><span>−{money(pr.autoDiscount, S)}</span></div>}
-        {pr.codeDiscount > 0 && <div className="sf-sumrow"><span>Código {pr.code.code}</span><span>−{money(pr.codeDiscount, S)}</span></div>}
+        {pr.autoDiscount > 0 && (pr.autos || []).filter(a => Number(a.amount) > 0).map(a => <div key={a.id || a.title} className="sf-sumrow"><span>{a.title}</span><span>−{money(Number(a.amount), S)}</span></div>)}
+        {pr.codeDiscount > 0 && <div className="sf-sumrow"><span>{(pr.codes || []).length > 1 ? 'Códigos ' : 'Código '}{(pr.codes || []).map(c => c.code).join(' + ')}</span><span>−{money(pr.codeDiscount, S)}</span></div>}
         <div className="sf-sumrow"><span>Envío{!pr.shipping && pr.autoShip?.title ? ` · ${pr.autoShip.title}` : ''}</span><span>{needDept && pr.shipping ? 'Elige el departamento' : pr.shipping ? money(pr.shipping, S) : 'Gratis'}</span></div>
         {pr.codFee > 0 && <div className="sf-sumrow"><span>Recargo por pago contra entrega</span><span>{money(pr.codFee, S)}</span></div>}
         <div className="sf-sumrow" style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }}><span>Total</span><span>{money(needDept && pr.shipping ? pr.total - pr.shipping : pr.total, S)}</span></div>

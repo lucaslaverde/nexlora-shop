@@ -25,8 +25,9 @@ const dump = async db => {
   return JSON.stringify(out);
 };
 const OLD = readFileSync(MAIN, 'utf8'), NEW = readFileSync(ROOT + '/supabase/schema.sql', 'utf8');
-const MIG = readFileSync(ROOT + '/supabase/migraciones/2026-12-20-descuentos-combinados-y-contraentrega.sql', 'utf8');
-const UNDO = readFileSync(ROOT + '/supabase/migraciones/2026-12-20-descuentos-combinados-y-contraentrega-deshacer.sql', 'utf8');
+// Las migraciones de descuentos van en orden: 20-dic (combinaciones) y 23-dic (reglas de Shopify). Deshacer va al revés.
+const MIG = readFileSync(ROOT + '/supabase/migraciones/2026-12-20-descuentos-combinados-y-contraentrega.sql', 'utf8') + '\n' + readFileSync(ROOT + '/supabase/migraciones/2026-12-23-descuentos-shopify.sql', 'utf8');
+const UNDO = readFileSync(ROOT + '/supabase/migraciones/2026-12-23-descuentos-shopify-deshacer.sql', 'utf8') + '\n' + readFileSync(ROOT + '/supabase/migraciones/2026-12-20-descuentos-combinados-y-contraentrega-deshacer.sql', 'utf8');
 
 const ref = await boot(); await ref.exec(NEW); const want = await defs(ref);
 const refOld = await boot(); await refOld.exec(OLD); const wantOld = await defs(refOld);
