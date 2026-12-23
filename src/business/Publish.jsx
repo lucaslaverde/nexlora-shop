@@ -65,7 +65,7 @@ export default function Publish({ q }) {
         <div className="bz-card flush">
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '12px 14px' }}>
             <button className="bz-iconbtn" onClick={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))} aria-label="Mes anterior"><ChevronLeft size={18} /></button>
-            <b style={{ fontSize: 16, minWidth: 150, textTransform: 'capitalize' }}>{month.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })}</b>
+            <b style={{ fontSize: 16, minWidth: 150 }}>{(s => s[0].toUpperCase() + s.slice(1))(month.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }))}</b>
             <button className="bz-iconbtn" onClick={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))} aria-label="Mes siguiente"><ChevronRight size={18} /></button>
             <button className="bz-btn ghost sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); }}>Hoy</button>
             <span className="bz-help" style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}><Sparkles size={13} />Mejor hora para publicar: {bestHour}:00</span>

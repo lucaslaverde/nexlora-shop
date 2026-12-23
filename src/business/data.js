@@ -15,6 +15,36 @@ export async function contacts(shop) {
 export async function contact(id) { const c = await sb(); return must(await c.from('biz_contacts').select(CT + ', merged_into').eq('id', id).maybeSingle()); }
 export async function addContact(row) { const c = await sb(); return must(await c.from('biz_contacts').insert(row).select(CT).single()); }
 export async function saveContact(id, patch) { const c = await sb(); return must(await c.from('biz_contacts').update(patch).eq('id', id).select(CT).single()); }
+// Trae los clientes del CRM del panel (solo el dueño puede leerlo). No repite a nadie que ya esté por celular o correo.
+const tail = p => String(p || '').replace(/\D/g, '').slice(-10);
+export async function panelCustomers(shop) {
+  const c = await sb();
+  const row = must(await c.from('shop_admin').select('data').eq('shop_id', shop).maybeSingle());
+  return Array.isArray(row?.data?.customers) ? row.data.customers : [];
+}
+export function importPlan(customers, existing) {
+  const phones = new Set(existing.flatMap(x => [...x.phones, ...(x.claimed?.phones || [])]).map(tail).filter(p => p.length >= 7));
+  const mails = new Set(existing.flatMap(x => [...x.emails, ...(x.claimed?.emails || [])]).map(m => String(m).toLowerCase()));
+  const out = [];
+  for (const k of customers) {
+    const ph = tail(k.phone); const em = String(k.email || '').trim().toLowerCase();
+    if (!k.name && !ph && !em) continue;
+    if ((ph.length >= 7 && phones.has(ph)) || (em && mails.has(em))) continue;
+    if (ph.length >= 7) phones.add(ph); if (em) mails.add(em);
+    out.push({ name: String(k.name || em.split('@')[0] || '+' + ph).slice(0, 80), phones: k.phone ? [String(k.phone)] : [], emails: em ? [em] : [], tags: (Array.isArray(k.tags) ? k.tags : []).slice(0, 20).map(String), city: String(k.city || '').slice(0, 60), source: 'panel' });
+  }
+  return out;
+}
+export async function addContacts(shop, rows, onProgress) {
+  const c = await sb(); let n = 0;
+  for (let i = 0; i < rows.length; i += 50) {
+    const part = rows.slice(i, i + 50).map(r => ({ ...r, shop_id: shop }));
+    try { must(await c.from('biz_contacts').insert(part)); n += part.length; }
+    catch { for (const r of part) { try { must(await c.from('biz_contacts').insert(r)); n++; } catch { /* dato inválido: se salta */ } } }
+    onProgress?.(n);
+  }
+  return n;
+}
 export async function delContact(id) { const c = await sb(); must(await c.from('biz_contacts').delete().eq('id', id)); }
 export async function contactThreads(contactId) {
   const c = await sb();
@@ -77,6 +107,14 @@ export async function liveBiz(shop, onContact, onDeal) {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'biz_deals', filter: `shop_id=eq.${shop}` }, p => onDeal?.(p.new, p.eventType, p.old))
     .subscribe();
   return () => c.removeChannel(ch);
+}
+
+// ---------- Descargas CSV (seguras para Excel) ----------
+// Una celda que empieza por = + - @ (o tab/salto) se abre como fórmula en Excel: se le antepone ' para que sea texto.
+const cell = v => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
+export function downloadCsv(name, rows) {
+  const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ---------- Formatos ----------

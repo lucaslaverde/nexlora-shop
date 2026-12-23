@@ -18,6 +18,7 @@ export default function BizSettings({ onShop }) {
             <Store size={18} /><span className="bz-row-b"><b>{s.name}</b><small>Código {s.code} · {D.ROLE_LABEL[s.role]}</small></span>{s.id === shop.id && <span className="bz-chip violet">Abierta</span>}</button>)}</div>
           <p className="bz-help" style={{ marginTop: 10 }}>Tu nivel en esta tienda: <b>{D.ROLE_LABEL[shop.role]}</b>. {LEVEL_HELP[shop.role]}</p>
         </div>
+        {rank >= 5 && <ImportCrm />}
         <Channels />
         {rank >= 4 && <Stages />}
         {rank >= 4 && <Goals />}
@@ -72,6 +73,22 @@ function AppCard() {
         {!D.pushSupported() && <p className="bz-help">En iPhone los avisos funcionan cuando la app está agregada a la pantalla de inicio.</p>}
         <Err msg={err} />
       </div>
+    </div>
+  );
+}
+
+function ImportCrm() {
+  const { shop, contacts, reload } = useBiz();
+  const [plan, setPlan] = useState(null); const [done, setDone] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const check = async () => { setErr(''); setBusy(true); try { setPlan(D.importPlan(await D.panelCustomers(shop.id), contacts)); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  const run = async () => { setBusy(true); setErr(''); try { const n = await D.addContacts(shop.id, plan, setDone); await reload(); toast(`${n} contactos traídos`); setPlan([]); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  return (
+    <div className="bz-card"><h3><span className="t"><Users size={16} />Traer clientes del panel</span></h3>
+      <p className="bz-help" style={{ fontSize: 13.5 }}>Copia aquí los clientes que ya tienes en el CRM del panel de la tienda. No repite a nadie que ya exista por celular o correo, y no cambia nada en el panel.</p>
+      {plan === null ? <button className="bz-btn ghost sm" style={{ marginTop: 10 }} onClick={check} disabled={busy}>{busy ? 'Revisando…' : 'Revisar clientes del panel'}</button>
+        : plan.length === 0 ? <Note kind="ok">{done != null ? 'Listo: ya están todos aquí.' : 'No hay clientes nuevos por traer: ya están todos aquí.'}</Note>
+        : <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}><button className="bz-btn sm" onClick={run} disabled={busy}>{busy ? `Trayendo… ${done || 0}` : `Traer ${plan.length} ${plan.length === 1 ? 'cliente' : 'clientes'}`}</button><span className="bz-help">Sus celulares quedan como «anotados por el equipo», no como verificados.</span></div>}
+      <Err msg={err} />
     </div>
   );
 }

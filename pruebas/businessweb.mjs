@@ -24,7 +24,7 @@ const sql = async q => { const r = await fetch(`http://localhost:${FB + 1}`, { m
 const U = { due: '11111111-1111-4111-8111-111111111111', ana: '22222222-2222-4222-8222-222222222222', sofi: '44444444-4444-4444-8444-444444444444' };
 await sql(`insert into auth.users (id, email, password) values ('${U.due}', 'lucas@nexlora.co', 'clave-123'), ('${U.ana}', 'ana@nexlora.co', 'clave-123'), ('${U.sofi}', 'sofi@nexlora.co', 'clave-123')`);
 const [shop] = await sql(`insert into public.shops (owner_id, slug, name) values ('${U.due}', 'nexlora-3d', 'Nexlora 3D') returning id, code`);
-await sql(`insert into public.shop_admin (shop_id, data) values ('${shop.id}', '{"settings":{"nexo":{"whatsapp":{"replyOnly":true,"freeLimit":1000}}}}')`);
+await sql(`insert into public.shop_admin (shop_id, data) values ('${shop.id}', '{"settings":{"nexo":{"whatsapp":{"replyOnly":true,"freeLimit":1000}}},"customers":[{"id":"c1","name":"Marta Ruiz","phone":"315 000 2222","tags":["vip"]},{"id":"c2","name":"Laura G.","phone":"3001112233"},{"id":"c3","name":"=HYPERLINK(1)","email":"x@y.co"}]}')`);
 await sql(`insert into public.nexo_profiles (user_id, name) values ('${U.due}', 'Lucas'), ('${U.ana}', 'Ana Ruiz'), ('${U.sofi}', 'Sofía')`);
 await sql(`insert into public.shop_members (shop_id, user_id, role, name, email) values ('${shop.id}', '${U.ana}', 'agente', 'Ana Ruiz', 'ana@nexlora.co'), ('${shop.id}', '${U.sofi}', 'supervisor', 'Sofía', 'sofi@nexlora.co')`);
 // Clientes que escriben por WhatsApp e Instagram, y un pedido de la tienda
@@ -70,7 +70,7 @@ try {
   await shot(due, 'b01-entrar');
   await login(due, 'lucas@nexlora.co');
   const navs = await due.$$eval('.bz-side .bz-nav', a => a.map(x => x.innerText.trim()));
-  ok(['Inicio', 'Bandeja', 'Contactos', 'Ventas', 'Publicar', 'Social', 'Estadísticas', 'Ajustes'].every(x => navs.some(n => n.startsWith(x))), 'el dueño ve las 8 secciones');
+  ok(['Inicio', 'Bandeja', 'Contactos', 'Ventas', 'Tareas', 'Publicar', 'Difusiones', 'Social', 'Estadísticas', 'Ajustes'].every(x => navs.some(n => n.startsWith(x))), 'el dueño ve las 10 secciones');
 
   // 2) Inicio
   const home = await text(due);
@@ -143,6 +143,22 @@ try {
   await nav(due, '#/social'); await sleep(500);
   ok((await text(due)).includes('Vale 3D'), 'Social muestra los mensajes de Instagram');
   await shot(due, 'b11-social');
+  // Buscador global
+  await due.keyboard.down('Control'); await due.keyboard.press('k'); await due.keyboard.up('Control'); await sleep(400);
+  await due.type('.bz-finder input', '300 111'); await sleep(300);
+  ok((await text(due)).includes('Laura Gómez'), 'Ctrl+K encuentra a Laura por su celular');
+  await shot(due, 'b12-buscar');
+  await due.keyboard.press('ArrowDown'); await due.keyboard.press('ArrowUp'); await due.keyboard.press('Enter'); await sleep(900);
+  ok(due.url().includes('#/contactos/'), 'Enter abre el resultado');
+  // Tareas y Difusiones (de Nexo)
+  await nav(due, '#/tareas'); ok(!!(await due.$('.bz-nexo')), 'sección Tareas');
+  await nav(due, '#/difusiones'); ok((await text(due)).toLowerCase().includes('difusi'), 'sección Difusiones');
+  await shot(due, 'b13-difusiones');
+  // Traer clientes del panel
+  await nav(due, '#/ajustes'); await clickText(due, 'button', 'Revisar clientes del panel'); await sleep(800);
+  ok((await text(due)).includes('Traer 2 clientes'), 'propone traer 2 clientes (Laura ya existe por su celular)');
+  await clickText(due, 'button', 'Traer 2 clientes'); await sleep(1500);
+  ok((await sql(`select count(*)::int n from public.biz_contacts where source = 'panel'`))[0].n === 2, 'trae los clientes del panel sin repetir');
   ok(!(await overflow(due)).length, 'nada se sale de la pantalla en el computador: ' + (await overflow(due)).join(', '));
   ok(!due.errs.length, 'sin errores en la consola del dueño' + (due.errs.length ? ': ' + due.errs.slice(0, 3).join(' | ') : ''));
 

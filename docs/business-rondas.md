@@ -1,0 +1,16 @@
+# Nexlora Business · rondas de mejora
+
+Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
+
+1. Calendario decía «Diciembre De 2026»: solo la primera letra en mayúscula (captura).
+2. Estadísticas decía «1 pedidos · 1 pagados»: singular/plural correcto.
+3. Bandeja en el computador: la cabecera del chat se apretaba con el menú lateral; lista de 330 px (captura).
+4. Celular: con un chat abierto se ocultan la barra superior y las pestañas, como en WhatsApp: más espacio para escribir.
+5. Ventas en el celular: el tablero mostraba primero una etapa vacía; ahora pestañas por etapa y abre en la primera con oportunidades.
+6. Contactos: el filtro «Nuevo · 4» repetía «Todos · 4»; solo se muestran etapas que filtran algo.
+7. Tareas: no había dónde ver todas las tareas; sección Tareas (la misma de Nexo, sin duplicar código) con aviso de vencidas en el menú.
+8. Difusiones: los supervisores no podían enviar difusiones desde Business; sección Difusiones (la de Nexo, respeta el modo «solo responder»).
+9. Buscador global con Ctrl+K (y lupa en el celular): contactos por nombre o celular, chats, oportunidades y secciones, todo con el teclado.
+10. Seguridad: las descargas CSV neutralizan celdas que empiezan por = + - @ (evita fórmulas maliciosas al abrir en Excel); una sola función para todas.
+11. Contactos: el dueño trae de un clic los clientes del CRM del panel (sin repetir por celular o correo; quedan como datos anotados, no verificados).
+12. Social: un texto prometía que la conexión con NexSocial «ya estaba acordada»; ahora dice la verdad (en preparación).

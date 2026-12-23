@@ -14,10 +14,8 @@ export default function Contacts({ id }) {
       && (!t || `${c.name} ${(c.emails || []).join(' ')} ${(c.tags || []).join(' ')} ${c.city}`.toLowerCase().includes(t) || (digits.length >= 3 && (c.phones || []).some(p => p.includes(digits)))));
   }, [contacts, qtext, stage, tag]);
   const exportCsv = () => {
-    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = [['Nombre', 'Celulares', 'Correos', 'Etiquetas', 'Etapa', 'Ciudad', 'Origen', 'Último contacto'], ...list.map(c => [c.name, c.phones.join(' '), c.emails.join(' '), c.tags.join(' '), stages.find(s => s.id === c.stage)?.name || c.stage, c.city, CHANNEL[c.source]?.label || c.source, c.last_at?.slice(0, 10)])];
-    const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `contactos-${shop.slug}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    D.downloadCsv(`contactos-${shop.slug}.csv`, rows);
   };
   const open = id && contacts.find(c => c.id === id);
   return (
@@ -28,7 +26,7 @@ export default function Contacts({ id }) {
           <div className="bz-search"><Search size={16} /><input value={qtext} onChange={e => setQ(e.target.value)} placeholder="Nombre, celular, correo o etiqueta" aria-label="Buscar contactos" /></div>
           <div className="bz-chips scroll">
             <button className={`bz-chipbtn ${!stage ? 'on' : ''}`} onClick={() => setStage('')}>Todos · {contacts.length}</button>
-            {stages.map(s => { const n = contacts.filter(c => c.stage === s.id).length; return n ? <button key={s.id} className={`bz-chipbtn ${stage === s.id ? 'on' : ''}`} onClick={() => setStage(stage === s.id ? '' : s.id)}>{s.name} · {n}</button> : null; })}
+            {stages.map(s => { const n = contacts.filter(c => c.stage === s.id).length; return n && n < contacts.length ? <button key={s.id} className={`bz-chipbtn ${stage === s.id ? 'on' : ''}`} onClick={() => setStage(stage === s.id ? '' : s.id)}>{s.name} · {n}</button> : null; })}
           </div>
           {tags.length > 0 && <div className="bz-chips scroll">{tags.map(t => <button key={t} className={`bz-chipbtn ${tag === t ? 'on' : ''}`} onClick={() => setTag(tag === t ? '' : t)}><Tag size={11} /> {t}</button>)}</div>}
         </div>

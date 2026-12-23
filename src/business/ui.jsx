@@ -83,7 +83,7 @@ export function ago(d) {
 export const CHANNEL = {
   web: { label: 'Chat web', color: '#6d5efc' }, whatsapp: { label: 'WhatsApp', color: '#25a35a' }, sms: { label: 'SMS', color: '#2f7fd8' },
   email: { label: 'Correo', color: '#e0822b' }, messenger: { label: 'Messenger', color: '#3b6ff5' }, instagram: { label: 'Instagram', color: '#d1477a' },
-  nexsocial: { label: 'NexSocial', color: '#0f1430' }, manual: { label: 'Agregado a mano', color: '#8a90ab' },
+  nexsocial: { label: 'NexSocial', color: '#0f1430' }, manual: { label: 'Agregado a mano', color: '#8a90ab' }, panel: { label: 'CRM del panel', color: '#8a90ab' },
 };
 
 export const go = path => { location.hash = '#' + path; };

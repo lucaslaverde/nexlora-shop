@@ -2,10 +2,11 @@
 // estadísticas y ajustes). Misma cuenta y mismos datos de Nexo; los permisos los pone la base de datos (RLS).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Home as HomeI, MessageCircle, Users, KanbanSquare, CalendarDays, Share2, BarChart3, Settings as Cog, MoreHorizontal, LogIn, Store, Sparkles, ShieldCheck, Smartphone } from 'lucide-react';
+import { Home as HomeI, MessageCircle, Users, KanbanSquare, CalendarDays, Share2, BarChart3, Settings as Cog, MoreHorizontal, LogIn, Store, ShieldCheck, CheckSquare, Megaphone, Search } from 'lucide-react';
 import * as D from './data.js';
 import { getConfig } from '../server/client.js';
-import { Inbox } from '../nexo/web/Staff.jsx';
+import { Inbox, Tasks, Broadcast } from '../nexo/web/Staff.jsx';
+import Finder from './Finder.jsx';
 import { BizCtx, Avatar, Toaster, Sheet, Err, go } from './ui.jsx';
 import Home from './Home.jsx';
 import Contacts from './Contacts.jsx';
@@ -25,7 +26,8 @@ function useHash() {
 
 const NAV = [
   ['inicio', 'Inicio', HomeI, 1], ['bandeja', 'Bandeja', MessageCircle, 1], ['contactos', 'Contactos', Users, 1], ['ventas', 'Ventas', KanbanSquare, 1],
-  ['publicar', 'Publicar', CalendarDays, 1], ['social', 'Social', Share2, 1], ['estadisticas', 'Estadísticas', BarChart3, 3], ['ajustes', 'Ajustes', Cog, 1],
+  ['tareas', 'Tareas', CheckSquare, 1], ['publicar', 'Publicar', CalendarDays, 1], ['difusiones', 'Difusiones', Megaphone, 3], ['social', 'Social', Share2, 1],
+  ['estadisticas', 'Estadísticas', BarChart3, 3], ['ajustes', 'Ajustes', Cog, 1],
 ];
 const TABS = ['inicio', 'bandeja', 'contactos', 'publicar'];
 
@@ -87,6 +89,8 @@ function App() {
   const [settings, setSettings] = useState(null);
   const [err, setErr] = useState('');
   const [more, setMore] = useState(false);
+  const [finder, setFinder] = useState(false);
+  useEffect(() => { const k = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFinder(f => !f); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   const shopRef = useRef(''); shopRef.current = shopId;
 
   useEffect(() => {
@@ -170,7 +174,8 @@ function App() {
   );
 
   const nav = NAV.filter(([, , , need]) => rank >= need);
-  const badge = k => k === 'bandeja' ? waiting : 0;
+  const lateTasks = tasks.filter(x => !x.done && x.due_at && new Date(x.due_at) < new Date() && (x.assignee === me.id || rank >= 3)).length;
+  const badge = k => k === 'bandeja' ? waiting : k === 'tareas' ? lateTasks : 0;
   const allowed = nav.some(([k]) => k === page) ? page : 'inicio';
   const openThread = page === 'bandeja' && /^[0-9a-f-]{36}$/.test(parts[1] || '') ? parts[1] : null;
   const ShopPick = ({ cls }) => shops.length > 1
@@ -179,14 +184,16 @@ function App() {
 
   return (
     <BizCtx.Provider value={ctx}>
-      <div className="bz-app">
+      <div className={`bz-app ${openThread ? 'chat-open' : ''}`}>
         <header className="bz-top">
           <img src="brand/business-icon.svg" alt="" /><ShopPick />
+          <button className="bz-iconbtn" style={{ color: '#fff' }} onClick={() => setFinder(true)} aria-label="Buscar"><Search size={19} /></button>
           <a href="#/ajustes" aria-label="Mi cuenta"><Avatar name={me.name || me.email} size={30} /></a>
         </header>
         <nav className="bz-side" aria-label="Secciones">
           <a className="bz-brand" href="#/inicio"><img src="brand/business-icon.svg" alt="" /><span><b>Nexlora Business</b><small>{D.ROLE_LABEL[shop?.role] || ''}</small></span></a>
           <div className="bz-shop"><Store size={15} /><ShopPick /></div>
+          <button className="bz-nav" onClick={() => setFinder(true)} style={{ border: '1px solid #ffffff14', background: 'none', marginBottom: 8, font: 'inherit', cursor: 'pointer' }}><Search size={17} />Buscar<kbd style={{ marginLeft: 'auto', fontSize: 11, color: '#8d93bd', fontFamily: 'inherit' }}>Ctrl K</kbd></button>
           {nav.map(([k, l, I]) => <a key={k} href={`#/${k}`} className={`bz-nav ${allowed === k ? 'on' : ''}`} aria-current={allowed === k ? 'page' : undefined}><I size={18} />{l}{badge(k) > 0 && <em>{badge(k)}</em>}</a>)}
           <span className="bz-side-sp" />
           <a className="bz-me" href="#/ajustes"><Avatar name={me.name || me.email} size={32} /><span><b>{me.name || 'Mi cuenta'}</b><small>{me.email}</small></span></a>
@@ -199,6 +206,8 @@ function App() {
                 openId={openThread} setOpenId={id => go(id ? `/bandeja/${id}` : '/bandeja')} sideExtra={th => <ContactCta th={th} />} /></div>
             : allowed === 'contactos' ? <Contacts id={parts[1]} />
             : allowed === 'ventas' ? <Pipeline />
+            : allowed === 'tareas' ? <div className="bz-scroll bz-nexo"><Tasks me={me} shops={[shop]} tasks={tasks} setTasks={setTasks} teamOf={() => team} onOpen={id => go(`/bandeja/${id}`)} /></div>
+            : allowed === 'difusiones' ? <div className="bz-scroll bz-nexo"><Broadcast shops={[shop]} /></div>
             : allowed === 'publicar' ? <Publish q={new URLSearchParams(qs || '')} />
             : allowed === 'social' ? <Social />
             : allowed === 'estadisticas' ? <Stats />
@@ -211,6 +220,7 @@ function App() {
         {more && <Sheet title="Más" onClose={() => setMore(false)}>
           <div className="bz-rows">{nav.filter(([k]) => !TABS.includes(k)).map(([k, l, I]) => <a key={k} className="bz-row" href={`#/${k}`}><I size={19} /><span className="bz-row-b"><b>{l}</b></span></a>)}</div>
         </Sheet>}
+        {finder && <Finder onClose={() => setFinder(false)} pages={nav} />}
         <Toaster />
       </div>
     </BizCtx.Provider>

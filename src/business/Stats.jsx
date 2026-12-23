@@ -14,8 +14,7 @@ export default function Stats() {
   const csv = () => {
     if (!s) return;
     const rows = [['Día', 'Pedidos', 'Ventas', 'Mensajes recibidos'], ...s.sales.byDay.map((d, i) => [d.day, d.orders, d.total, s.chats.inByDay[i]?.n || 0])];
-    const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }));
-    Object.assign(document.createElement('a'), { href: url, download: `estadisticas-${shop.slug}-${days}d.csv` }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    D.downloadCsv(`estadisticas-${shop.slug}-${days}d.csv`, rows);
   };
   return (
     <div className="bz-scroll"><div className="bz-page">
@@ -44,7 +43,7 @@ function Body({ s, stages, goal, days }) {
   const answeredPct = s.response.turns ? Math.round((s.response.answered / s.response.turns) * 100) : null;
   return (<>
     <div className="bz-grid k4" style={{ marginBottom: 16 }}>
-      <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ventas</small><b>{D.moneyShort(s.sales.total)}</b><span>{s.sales.orders} pedidos · {s.sales.paidOrders} pagados</span></div>
+      <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ventas</small><b>{D.moneyShort(s.sales.total)}</b><span>{s.sales.orders} {s.sales.orders === 1 ? 'pedido' : 'pedidos'} · {s.sales.paidOrders} {s.sales.paidOrders === 1 ? 'pagado' : 'pagados'}</span></div>
       <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ticket promedio</small><b>{D.moneyShort(s.sales.avg)}</b><span>por pedido</span></div>
       <div className="bz-card bz-kpi"><small><MessageCircle size={14} />Conversaciones nuevas</small><b>{s.chats.newThreads}</b><span>{s.chats.autoReplies} respuestas automáticas</span></div>
       <div className={`bz-card bz-kpi ${s.response.medianMin > 60 ? 'alert' : s.response.medianMin != null ? 'good' : ''}`}><small><Timer size={14} />Primera respuesta</small><b>{D.minutes(s.response.medianMin)}</b><span>mediana{answeredPct != null ? ` · ${answeredPct} % respondidos` : ''}</span></div>

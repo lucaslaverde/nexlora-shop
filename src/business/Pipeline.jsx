@@ -8,13 +8,15 @@ import { DealForm } from './Contacts.jsx';
 export default function Pipeline() {
   const { deals, setDeals, stages, contacts, rank, team, me } = useBiz();
   const [form, setForm] = useState(null); const [drag, setDrag] = useState(null); const [over, setOver] = useState(''); const [err, setErr] = useState('');
-  const [mine, setMine] = useState(false); const [qtext, setQ] = useState('');
+  const [mine, setMine] = useState(false); const [qtext, setQ] = useState(''); const [cur, setCur] = useState('');
   const byId = useMemo(() => Object.fromEntries(contacts.map(c => [c.id, c])), [contacts]);
   const shown = deals.filter(d => (!mine || d.owner === me.id) && (!qtext.trim() || `${d.title} ${byId[d.contact_id]?.name || ''}`.toLowerCase().includes(qtext.trim().toLowerCase())));
   const open = shown.filter(d => !stages.find(s => s.id === d.stage)?.won && !stages.find(s => s.id === d.stage)?.lost);
   const totalOpen = open.reduce((n, d) => n + Number(d.value || 0), 0);
   const wonMonth = deals.filter(d => d.won_at && new Date(d.won_at) >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)).reduce((n, d) => n + Number(d.value || 0), 0);
 
+  // En el celular se ve una etapa a la vez: la primera que tenga oportunidades abiertas.
+  const curStage = cur || stages.find(s => !s.won && !s.lost && shown.some(d => d.stage === s.id))?.id || stages.find(s => shown.some(d => d.stage === s.id))?.id || stages[0]?.id;
   const move = async (d, stage) => {
     if (d.stage === stage) return;
     const prev = deals; setErr('');
@@ -37,6 +39,7 @@ export default function Pipeline() {
         </div>
         <Err msg={err} onClose={() => setErr('')} />
       </div>
+      {deals.length > 0 && <div className="bz-chips scroll bz-stagetabs" role="tablist" aria-label="Etapas">{stages.map(s => { const n = shown.filter(d => d.stage === s.id).length; return <button key={s.id} role="tab" aria-selected={curStage === s.id} className={`bz-chipbtn ${curStage === s.id ? 'on' : ''}`} onClick={() => setCur(s.id)}>{s.name} · {n}</button>; })}</div>}
       {deals.length === 0 ? <div className="bz-page"><div className="bz-card"><Empty icon={KanbanSquare} title="Tu embudo está vacío" action={rank >= 2 && <button className="bz-btn" onClick={() => setForm({})}><Plus size={16} />Crear la primera</button>}>
         Anota cada venta grande que estás persiguiendo (un pedido mayorista, una cotización) y muévela por etapas hasta ganarla.</Empty></div></div>
         : <div className="bz-board" role="list">
@@ -44,7 +47,7 @@ export default function Pipeline() {
             const items = shown.filter(d => d.stage === s.id).sort((a, b) => b.pos - a.pos);
             const sum = items.reduce((n, d) => n + Number(d.value || 0), 0);
             return (
-              <section key={s.id} className={`bz-col ${over === s.id ? 'drop' : ''}`} role="listitem" aria-label={s.name}
+              <section key={s.id} className={`bz-col ${over === s.id ? 'drop' : ''} ${curStage === s.id ? 'cur' : ''}`} role="listitem" aria-label={s.name}
                 onDragOver={e => { if (drag && rank >= 2) { e.preventDefault(); setOver(s.id); } }} onDragLeave={() => setOver('')}
                 onDrop={e => { e.preventDefault(); setOver(''); const d = deals.find(x => x.id === drag); setDrag(null); if (d) move(d, s.id); }}>
                 <div className="bz-col-h"><span>{s.name} <small>· {items.length}</small></span><small>{D.moneyShort(sum)}</small></div>

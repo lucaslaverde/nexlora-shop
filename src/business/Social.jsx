@@ -14,7 +14,7 @@ export default function Social() {
   const cards = [
     { k: 'nexsocial', name: 'NexSocial', desc: 'La red social de Nexlora. Publicaciones del calendario, comentarios y mensajes directos a tu bandeja.', on: social.nexsocial?.connected,
       steps: ['Crea la cuenta de tu tienda en NexSocial (gratis).', 'Aquí aparecerá el botón «Conectar»: genera un código de un solo uso que pegas en NexSocial › Configuración › Tienda.', 'Listo: lo que programes sale solo y los comentarios llegan a la bandeja.'],
-      soon: 'La conexión se activa en la próxima versión de NexSocial (ya está acordada con su equipo).', link: NEXSOCIAL_URL },
+      soon: 'La conexión de tiendas se activa cuando NexSocial la publique (está en preparación). Mientras tanto puedes planear tus publicaciones.', link: NEXSOCIAL_URL },
     { k: 'instagram', name: 'Instagram', desc: 'Mensajes directos a la bandeja y publicaciones programadas, con la API oficial de Meta.', on: social.instagram?.connected, msgs: seen('instagram'),
       steps: ['Tu cuenta de Instagram debe ser profesional y estar unida a una página de Facebook.', 'En la app de Meta de tu tienda (la misma de WhatsApp) agrega Instagram y los permisos de mensajes y de publicar contenido.', 'Pega el identificador y el token en el panel: Configuración → Canales.'] },
     { k: 'facebook', name: 'Facebook (página y Messenger)', desc: 'Mensajes de Messenger a la bandeja y publicaciones en tu página.', on: social.facebook?.connected, msgs: seen('messenger'),
