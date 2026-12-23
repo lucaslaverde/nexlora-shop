@@ -1,6 +1,6 @@
 // Los datos recordados del checkout no pasan de una tienda a otra, y la contraseña de la tienda funciona.
 import { browser, sleep } from './lib.mjs';
-const U = 'http://localhost:4317/'; const b = await browser(); let bad = 0;
+const U = process.env.URL0 || 'http://localhost:4317/'; const b = await browser(); let bad = 0;
 const ok = (c, t) => { console.log(c ? '  ✓' : '  ✗ FALLA', t); if (!c) bad++; };
 const X = { name: 'Víctima Prueba', email: 'victima@prueba.co', phone: '3100000000', address: 'Calle 1', remember: true };
 const ctx = await b.createBrowserContext(); const p = await ctx.newPage(); await p.setBypassCSP(true); await p.setViewport({ width: 1300, height: 900 });

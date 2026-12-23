@@ -156,6 +156,7 @@ export function buildVariants(options, old = [], basePrice = 0) {
 //  Dos descuentos se suman solo si los dos lo permiten (combinesWith). Si no, el cliente recibe la mejor combinación.
 //  Máximo 5 códigos de producto o pedido + 1 de envío.
 export const MAX_CODES = 5;
+export const MAX_TRIES = 10; // códigos revisados por intento (válidos o no): no sirve para adivinar códigos en masa
 const kOf = l => l.key || l.p.id;
 // Con qué se combina: el escalonado antiguo usaba `combinable` (sí/no a los códigos).
 export const combosOf = d => d.combinesWith || (d.type === 'escalonado' ? (d.combinable ? { producto: true, pedido: true, envio: true } : { producto: false, pedido: false, envio: true }) : null);
@@ -163,7 +164,7 @@ const okWith = (a, b) => { const c = combosOf(a); return !c || !!c[dClass(b)]; }
 export const combinesAll = (d, set) => set.every(x => x !== d && okWith(d, x) && okWith(x, d));
 export const codeList = opts => {
   const raw = [...(opts.codes || []), ...String(opts.code || '').split(',')];
-  const out = []; for (const c of raw) { const k = norm(c).toUpperCase(); if (k && !out.includes(k)) out.push(k); } return out;
+  const out = []; for (const c of raw) { const k = norm(c).toUpperCase().slice(0, 40); if (k && !out.includes(k)) out.push(k); } return out.slice(0, MAX_TRIES);
 };
 
 // Descuento de producto: cuánto le quita a cada línea (sin mirar a los demás descuentos).
@@ -266,6 +267,11 @@ export function priceCart(state, lines, opts = {}) {
       else shipCodes.push(d);
     }
     if (err) codeErrors[k] = err;
+  }
+  // El envío gratis se revisa al final contra todo lo puesto: si no se combina, gana el de producto o pedido.
+  for (const d of [...shipCodes]) {
+    const clash = set.find(x => !(okWith(d, x) && okWith(x, d)));
+    if (clash) { shipCodes.splice(shipCodes.indexOf(d), 1); codeErrors[d.code.toUpperCase()] = `Ya tienes una mejor combinación: este código no se combina con «${clash.title || clash.code}».`; }
   }
   // Valor final y reparto por descuento.
   const v = valueOf(set, lines, subtotal);

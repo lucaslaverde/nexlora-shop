@@ -350,8 +350,10 @@ begin
   select coalesce(array_agg(u order by o), '{}') into codes from (
     select u, min(o) o from (select upper(btrim(t)) u, o from (
       select value t, o from jsonb_array_elements_text(case when jsonb_typeof(opts->'codes') = 'array' then opts->'codes' else '[]' end) with ordinality a(value, o)
-      union all select t, 1000 + o from unnest(string_to_array(coalesce(opts->>'code', ''), ',')) with ordinality b(t, o)) z) y
+      union all select t, 1000 + o from unnest(string_to_array(left(coalesce(opts->>'code', ''), 1000), ',')) with ordinality b(t, o)) z) y
     where u <> '' group by u) w;
+  -- Tope de códigos revisados por intento (válidos o no) y de largo: no sirve para adivinar códigos en masa.
+  codes := (select coalesce(array_agg(left(q.cx, 40) order by q.co), '{}') from unnest(codes[1:10]) with ordinality q(cx, co));
   foreach k in array codes loop
     d := public.nx_find_code(p_shop, doc, k);
     err := public.nx_code_error(doc, d, subtotal, opts->'contact');
@@ -393,6 +395,13 @@ begin
     end if;
     if err is not null then code_errors := code_errors || jsonb_build_object(k, err); if first_err is null then first_err := err; end if; end if;
   end loop;
+  -- El envío gratis se revisa al final contra todo lo puesto: si no se combina, gana el de producto o pedido.
+  if ship_code is not null and not public.nx_combines_all(ship_code, sset) then
+    select value into clash from jsonb_array_elements(sset) x where not (public.nx_okwith(ship_code, x.value) and public.nx_okwith(x.value, ship_code)) limit 1;
+    code_errors := code_errors || jsonb_build_object(ship_code->>'_code', 'Ya tienes una mejor combinación: este código no se combina con «' || coalesce(nullif(clash->>'title', ''), clash->>'code') || '».');
+    ship_code := null;
+    select e into first_err from unnest(codes) with ordinality u(k, o), lateral (select code_errors->>u.k e) z where e is not null order by o limit 1;
+  end if;
   -- Valor final y reparto.
   vs := public.nx_value(sset, lines, subtotal);
   select coalesce(jsonb_object_agg(key, (vs->'lineOff'->>key)::numeric), '{}') into tier_lines from jsonb_each_text(vs->'lineWin') w
@@ -486,13 +495,15 @@ end $$;
 -- ---------- Público: precio en vivo (para que el checkout muestre lo mismo que se cobrará) ----------
 create or replace function public.quote_cart(p_slug text, p_items jsonb, p_opts jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare s public.shops; doc jsonb; lines jsonb;
+declare s public.shops; doc jsonb; lines jsonb; pr jsonb;
 begin
   select * into s from public.shops where slug = lower(p_slug);
   if s.id is null then raise exception 'Tienda no encontrada'; end if;
   select data into doc from public.shop_admin where shop_id = s.id;
   lines := public.nx_lines(doc, p_items);
-  return public.nx_price(s.id, doc, lines, p_opts) - 'code' - 'tierLines';
+  pr := public.nx_price(s.id, doc, lines, p_opts);
+  -- Al público solo van los nombres de los códigos aplicados, no su configuración.
+  return (pr - 'code' - 'codes' - 'tierLines') || jsonb_build_object('codes', (select coalesce(jsonb_agg(upper(value->>'code')), '[]') from jsonb_array_elements(coalesce(pr->'codes', '[]'))));
 end $$;
 
 -- Convierte [{productId, variantId, qty}] en líneas con el precio REAL del panel.

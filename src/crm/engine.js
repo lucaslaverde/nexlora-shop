@@ -151,7 +151,7 @@ export function createOrder(st, { contactId, items, department, city, address, m
     subtotal: pr.subtotal, shipping: pr.shipping, discount: pr.discount, tierDiscount: pr.tierDiscount, autoDiscount: pr.autoDiscount || 0, autoId: pr.auto?.id || null, autoTitle: pr.auto?.title || '', codeDiscount: pr.codeDiscount, total: pr.total,
     ...(pr.codFee ? { codFee: pr.codFee } : {}), ...(pr.autoShip ? { autoShipId: pr.autoShip.id, autoShipTitle: pr.autoShip.title || '' } : {}), method,
     payment: paid ? 'pagado' : 'pendiente', fulfillment: 'sin preparar', channel, createdAt: new Date().toISOString(),
-    department, city, address, paymentMethod, codStatus: isCod ? 'por-confirmar' : null, code: pr.code?.code || '', notes: notes || '', utm, document: document || (() => { const c = st.customers.find(x => x.id === contactId); return c?.docNumber ? `${c.docType || 'CC'} ${c.docNumber}` : null; })(),
+    department, city, address, paymentMethod, codStatus: isCod ? 'por-confirmar' : null, code: (pr.codes || []).map(c => c.code).join(','), codes: (pr.codes || []).map(c => c.code), notes: notes || '', utm, document: document || (() => { const c = st.customers.find(x => x.id === contactId); return c?.docNumber ? `${c.docType || 'CC'} ${c.docNumber}` : null; })(),
   };
   if (consent) order.consent = consent;
   st.orders.push(order);
@@ -165,8 +165,8 @@ export function createOrder(st, { contactId, items, department, city, address, m
       prod.stock = prod.variants.reduce((s, x) => s + (Number(x.stock) || 0), 0);
     } else prod.stock = Math.max(0, prod.stock - l.qty);
   }
-  if (pr.code) { const d = st.discounts.find(x => x.id === pr.code.id); if (d) d.uses++; }
-  if (pr.auto) { const d = st.discounts.find(x => x.id === pr.auto.id); if (d) d.uses = (d.uses || 0) + 1; }
+  for (const c of pr.codes || []) { const d = st.discounts.find(x => x.id === c.id); if (d) d.uses = (d.uses || 0) + 1; }
+  for (const a of pr.autos || []) { const d = st.discounts.find(x => x.id === a.id); if (d) d.uses = (d.uses || 0) + 1; }
   if (pr.autoShip) { const d = st.discounts.find(x => x.id === pr.autoShip.id); if (d) d.uses = (d.uses || 0) + 1; }
   for (const t of pr.tierInfo) if (t.tier) t.discount.uses = (t.discount.uses || 0) + 1;
   onOrderCreated(st, order);
@@ -183,8 +183,9 @@ export function onOrderCreated(st, order) {
     if (r.contactId === cid && r.status === 'activa' && wf?.exitOn === 'compra') { r.status = 'salió'; r.log.push({ at: new Date().toISOString(), text: `Salió del flujo: compró (#${order.number})` }); }
   }
   // Código de un juego canjeado: cuenta la venta para ese juego (medir ventas, no solo clics).
-  const d = order.code && st.discounts.find(x => x.code === order.code);
-  if (d?.origin?.startsWith('juego:')) {
+  for (const k of String(order.code || '').toUpperCase().split(',').filter(Boolean)) {
+    const d = st.discounts.find(x => x.code && x.code.toUpperCase() === k);
+    if (!d?.origin?.startsWith('juego:')) continue;
     const g = st.games?.find(x => x.id === d.origin.slice(6));
     if (g) { g.stats.redeemed++; g.stats.revenue += order.total; }
   }

@@ -52,7 +52,7 @@ function DiscountList({ initial }) {
   const f = FILTERS.find(x => x.id === filter) || FILTERS[0];
   const nq = q.trim().toLowerCase();
   const list = all.filter(f.test).filter(d => !nq || `${d.code || ''} ${d.title || ''} ${describe(d, state)}`.toLowerCase().includes(nq));
-  const ordersWith = d => state.orders.filter(o => o.payment !== 'cancelado' && (d.code ? o.code && o.code.toUpperCase() === d.code.toUpperCase() : o.autoId === d.id || o.autoShipId === d.id || (d.type === 'escalonado' && (o.tierDiscount || 0) > 0)));
+  const ordersWith = d => state.orders.filter(o => o.payment !== 'cancelado' && (d.code ? String(o.code || '').toUpperCase().split(',').includes(d.code.toUpperCase()) : o.autoId === d.id || (o.autos || []).some(a => a.id === d.id) || o.autoShipId === d.id || (d.type === 'escalonado' && (o.tierDiscount || 0) > 0)));
   const usedOrders = state.orders.filter(o => o.payment !== 'cancelado' && (o.discount || 0) > 0);
   const given = usedOrders.reduce((a, o) => a + (o.discount || 0), 0);
   const open = d => { location.hash = d.type === 'escalonado' ? '#/descuentos/escalonados/' + d.id : '#/descuentos/editar/' + d.id; };
@@ -90,7 +90,7 @@ function DiscountList({ initial }) {
                 </td>
                 <td><Badge tone={dStatus(d)[1]}>{status(d)}</Badge>{d.endsAt && status(d) !== 'vencido' ? <div className="muted sm">hasta {fmtDate(d.endsAt)}</div> : null}</td>
                 <td><span className="dl-kind"><K.icon size={14} />{K.title}</span></td>
-                <td className="muted sm">{d.type === 'escalonado' ? (d.combinable ? 'Códigos' : 'Ninguno (recomendado)') : combosText(d)}</td>
+                <td className="muted sm">{combosText(d)}</td>
                 <td>{d.uses || 0}{d.limit ? <><span className="muted"> / {d.limit}</span><div className="mini-bar"><i style={{ width: Math.min(100, (d.uses || 0) / d.limit * 100) + '%' }} /></div></> : ''}</td>
                 <td className="r">{os.length ? <><b>{money(os.reduce((a, o) => a + o.total, 0), S)}</b><div className="muted sm">{os.length} pedidos</div></> : <span className="muted">—</span>}</td>
                 <td onClick={e => e.stopPropagation()}><Toggle checked={d.active} onChange={v => mutate(st => { st.discounts.find(x => x.id === d.id).active = v; })} /></td>

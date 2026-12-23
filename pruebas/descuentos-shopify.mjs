@@ -91,5 +91,18 @@ s = st([{ id: 'mn', code: 'PERF10', type: 'porcentaje', value: 10, scope: 'colec
 r = priceCart(s, [L(m, 2), L(a, 1)], { code: 'PERF10' });
 eq(!!r.codeErrors.PERF10, true, 'el mínimo de un descuento de producto mira solo los productos elegidos');
 
+// El envío gratis se revisa contra todo lo puesto, sin importar el orden en que se escriban los códigos.
+s = st([
+  { id: 'eg2', code: 'ENVIOG', type: 'envio', combinesWith: { producto: true, pedido: true, envio: false } },
+  { id: 'ex', code: 'EXCLUSIVO', type: 'porcentaje', value: 10, combinesWith: { producto: false, pedido: false, envio: false } },
+]);
+for (const ord of ['ENVIOG,EXCLUSIVO', 'EXCLUSIVO,ENVIOG']) {
+  r = priceCart(s, [L(a, 1)], { code: ord, department: 'Antioquia' });
+  eq([r.codeDiscount, r.shipping > 0, !!r.codeErrors.ENVIOG], [10000, true, true], `envío que no combina pierde en cualquier orden (${ord})`);
+}
+// Tope de códigos por intento: aunque manden 50, solo se revisan 10.
+r = priceCart(s, [L(a, 1)], { code: Array.from({ length: 50 }, (_, i) => 'X' + i).join(',') });
+eq(Object.keys(r.codeErrors).length, 10, 'solo se revisan 10 códigos por intento');
+
 console.log(`\n${ok} bien, ${bad} mal`);
 process.exit(bad ? 1 : 0);

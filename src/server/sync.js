@@ -230,9 +230,9 @@ export function ingest(st, { orders, inbox, stock }) {
     const c = ensureContact(st, { name: cu.name, email: cu.email, phone: cu.phone, city: cu.city || o.city, source: o.utm ? `Anuncio ${o.utm.source}` : 'Tienda online', lead: false, untrusted: true });
     o.customerId = c.id; delete o.pending;
     st.orders = st.orders.filter(x => x.id !== o.id); st.orders.push(o);
-    if (o.code) { const d = st.discounts.find(x => x.code && x.code.toUpperCase() === o.code.toUpperCase()); if (d) d.uses = (d.uses || 0) + 1; }
+    for (const k of String(o.code || '').toUpperCase().split(',').filter(Boolean)) { const d = st.discounts.find(x => x.code && x.code.toUpperCase() === k); if (d) d.uses = (d.uses || 0) + 1; }
     for (const d of st.discounts.filter(x => x.type === 'escalonado' && o.tierDiscount > 0)) d.uses = (d.uses || 0) + 1;
-    if (o.autoId) { const d = st.discounts.find(x => x.id === o.autoId); if (d) d.uses = (d.uses || 0) + 1; }
+    for (const id of o.autos?.length ? o.autos.map(a => a.id) : [o.autoId].filter(Boolean)) { const d = st.discounts.find(x => x.id === id); if (d) d.uses = (d.uses || 0) + 1; }
     onOrderCreated(st, o);
   }
   for (const { data: it } of inbox) {
