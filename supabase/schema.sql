@@ -3008,6 +3008,12 @@ revoke execute on function public.biz_contact_orders(uuid), public.biz_duplicate
 grant execute on function public.biz_contact_orders(uuid), public.biz_duplicates(uuid), public.biz_merge(uuid, uuid), public.biz_confirm(uuid, text, text),
   public.biz_import(uuid, jsonb), public.biz_stats(uuid, int), public.biz_today(uuid) to authenticated;
 
+-- Endurecer: los disparadores no se llaman desde la API y las funciones de formato tienen search_path fijo.
+revoke execute on function public.biz_deal_touch(), public.biz_note_author(), public.biz_on_thread(), public.biz_contact_keys(), public.biz_post_touch() from public, anon, authenticated;
+alter function public.biz_norm_phone(text) set search_path = public;
+alter function public.biz_tail(text) set search_path = public;
+alter function public.biz_norm_email(text) set search_path = public;
+
 -- Tiempo real para contactos y oportunidades (RLS decide quién los recibe).
 do $$ begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then

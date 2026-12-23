@@ -16,3 +16,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 12. Social: un texto prometía que la conexión con NexSocial «ya estaba acordada»; ahora dice la verdad (en preparación).
 13. Seguridad: los clientes traídos del panel entran como «dice ser» (función biz_import, solo dueño) y el CSV neutraliza fórmulas tras cualquier separador.
 14. Seguridad: CSV sin ambigüedad para Excel en español (sin «;», saltos ni comillas dentro de las celdas).
+15. Producción: copia nx_backup(30), migración aplicada, disparadores sin permiso de API y search_path fijo (avisos de Supabase).
