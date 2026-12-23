@@ -16,6 +16,8 @@ function useHash() {
 }
 const parseHash = h => { const [p, qs] = h.split('?'); return { path: p, q: new URLSearchParams(qs || '') }; };
 const isPhone = () => matchMedia('(max-width: 760px)').matches;
+// ¿Llegó desde el enlace de «Olvidé mi contraseña»? (se lee antes de que Supabase limpie la dirección)
+const FROM_RECOVERY = /type=recovery/.test(location.hash + location.search);
 // Instalar Nexo como app (PWA): el navegador avisa con «beforeinstallprompt» (Chrome, Edge, Android);
 // en iPhone se instala desde Safari → Compartir → «Agregar a inicio».
 let installEvt = null; const installSubs = new Set();
@@ -48,6 +50,28 @@ function InstallBanner() {
 }
 
 // ---------- Entrar: correo/clave o QR desde el celular ----------
+function NewPassword({ email, onDone }) {
+  const [p, setP] = useState({ a: '', b: '' }); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const save = async e => {
+    e.preventDefault(); setMsg('');
+    if (p.a.length < 8) return setMsg('Usa al menos 8 caracteres.');
+    if (p.a !== p.b) return setMsg('Las dos contraseñas no coinciden.');
+    setBusy(true); try { await D.setPassword(p.a); onDone(); } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="nx-auth"><div className="nx-auth-box">
+      <span className="nx-logo">N</span><h2>Crea tu contraseña nueva</h2>
+      <p className="nx-sub">Para {email}. Sirve para Nexo y para el panel de tu tienda. Solo tú la conoces.</p>
+      <form onSubmit={save} className="nx-form">
+        <label>Contraseña nueva<input type="password" value={p.a} onChange={e => setP({ ...p, a: e.target.value })} autoComplete="new-password" minLength={8} required /></label>
+        <label>Repítela<input type="password" value={p.b} onChange={e => setP({ ...p, b: e.target.value })} autoComplete="new-password" minLength={8} required /></label>
+        {msg && <div className="nx-alert" role="alert">{msg}</div>}
+        <button className="nx-btn big" disabled={busy}>{busy ? 'Guardando…' : 'Guardar y entrar'}</button>
+      </form>
+    </div></div>
+  );
+}
+
 function Auth() {
   const [tab, setTab] = useState('entrar');
   const [f, setF] = useState({ name: '', email: '', password: '' });
@@ -55,6 +79,7 @@ function Auth() {
   const submit = async e => {
     e.preventDefault(); setMsg(''); setBusy(true);
     try {
+      if (tab === 'olvido') { await D.resetPassword(f.email.trim()); setMsg('Listo: si ese correo tiene cuenta, te llegó un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.'); return; }
       if (tab === 'entrar') await D.signIn(f.email.trim(), f.password);
       else { const d = await D.signUp(f.email.trim(), f.password, f.name.trim()); if (!d.session) setMsg('Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve aquí.'); }
     } catch (err) { setMsg(err.message); } finally { setBusy(false); }
@@ -68,9 +93,11 @@ function Auth() {
         <form onSubmit={submit} className="nx-form">
           {tab === 'crear' && <label>Tu nombre<input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoComplete="name" required /></label>}
           <label>Correo<input type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} autoComplete="email" required /></label>
-          <label>Contraseña<input type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} autoComplete={tab === 'entrar' ? 'current-password' : 'new-password'} minLength={8} required /></label>
-          {msg && <div className="nx-alert" role="alert">{msg}</div>}
-          <button className="nx-btn big" disabled={busy}>{busy ? 'Un momento…' : tab === 'entrar' ? 'Entrar' : 'Crear mi cuenta'}</button>
+          {tab !== 'olvido' && <label>Contraseña<input type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} autoComplete={tab === 'entrar' ? 'current-password' : 'new-password'} minLength={8} required /></label>}
+          {msg && <div className={msg.startsWith('Listo') ? 'nx-ok' : 'nx-alert'} role="alert">{msg}</div>}
+          <button className="nx-btn big" disabled={busy}>{busy ? 'Un momento…' : tab === 'entrar' ? 'Entrar' : tab === 'olvido' ? 'Enviarme el enlace' : 'Crear mi cuenta'}</button>
+          {tab === 'entrar' && <button type="button" className="nx-link" onClick={() => { setTab('olvido'); setMsg(''); }}>¿Olvidaste tu contraseña?</button>}
+          {tab === 'olvido' && <button type="button" className="nx-link" onClick={() => { setTab('entrar'); setMsg(''); }}>Volver a entrar</button>}
           <p className="nx-sub small">Es la misma cuenta del panel de Nexlora Shop.</p>
         </form>
         {!isPhone() && <QrLogin />}
@@ -230,13 +257,14 @@ function App() {
   const [openId, setOpenId] = useState(null);
   const [myOpen, setMyOpen] = useState(null);
   const [err, setErr] = useState('');
+  const [recovery, setRecovery] = useState(FROM_RECOVERY);
   const shopIds = useMemo(() => shops.map(s => s.id), [shops]);
   const idsRef = useRef([]); idsRef.current = shopIds;
 
   useEffect(() => {
     if (!getConfig()) { setSess(null); setErr('Nexo no está conectado a un servidor.'); return; }
     let sub;
-    D.client().then(c => { c.auth.getSession().then(r => setSess(r.data.session)); sub = c.auth.onAuthStateChange((_e, s) => setSess(s)).data.subscription; });
+    D.client().then(c => { c.auth.getSession().then(r => setSess(r.data.session)); sub = c.auth.onAuthStateChange((e, s) => { if (e === 'PASSWORD_RECOVERY') setRecovery(true); setSess(s); }).data.subscription; });
     return () => sub?.unsubscribe();
   }, []);
   const loadTeam = useCallback(async list => { const out = {}; for (const s of list) { try { out[s.id] = (await D.team(s.id)).members; } catch { out[s.id] = []; } } setTeams(out); }, []);
@@ -281,6 +309,7 @@ function App() {
 
   if (sess === undefined) return <div className="nx-center"><span className="nx-logo pulse">N</span></div>;
   if (!sess) return path === '/vincular' || path === '/unirse' ? <><div className="nx-topnote">Inicia sesión para continuar.</div><Auth /></> : <>{err && <div className="nx-topnote">{err}</div>}<Auth /></>;
+  if (recovery) return <NewPassword email={sess.user?.email} onDone={() => { setRecovery(false); location.hash = '#/'; }} />;
   if (path === '/vincular' && q.get('id')) return <Approve id={q.get('id')} />;
   if (path === '/unirse' && q.get('t')) return <Join token={q.get('t')} onJoined={loadAll} />;
   const opened = async id => { await reloadMine(); setView('mis'); setMyOpen(id); location.hash = '#/'; };

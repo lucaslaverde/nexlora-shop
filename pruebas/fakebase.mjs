@@ -89,7 +89,7 @@ async function rpcCall(fn, body, sub) {
 }
 
 const send = (res, status, data, extra = {}) => {
-  res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': 'content-range', ...extra });
+  res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': 'content-range', ...extra });
   res.end(data === undefined ? '' : JSON.stringify(data));
 };
 export const stats = { rpc: {}, rest: 0 };
@@ -111,6 +111,12 @@ createServer(async (req, res) => {
       const { rows } = await sq('select * from auth.users where email = $1 and password = $2', [body.email, body.password]);
       if (!rows[0]) return send(res, 400, { error: 'invalid_grant', error_code: 'invalid_credentials', error_description: 'Invalid login credentials', msg: 'Invalid login credentials' });
       return send(res, 200, session(rows[0]));
+    }
+    if (url.pathname === '/auth/v1/recover') { globalThis.recuperar = (globalThis.recuperar || 0) + 1; return send(res, 200, {}); }
+    if (url.pathname === '/auth/v1/user' && req.method === 'PUT') {
+      if (!sub) return send(res, 401, { msg: 'invalid' });
+      if (body.password) await sq('update auth.users set password = $2 where id::text = $1', [sub, body.password]);
+      const { rows } = await sq('select * from auth.users where id::text = $1', [sub]); return send(res, 200, userObj(rows[0]));
     }
     if (url.pathname === '/auth/v1/user') { const { rows } = await sq('select * from auth.users where id::text = $1', [sub || '']); return rows[0] ? send(res, 200, userObj(rows[0])) : send(res, 401, { msg: 'invalid' }); }
     if (url.pathname === '/auth/v1/logout') return send(res, 204);
