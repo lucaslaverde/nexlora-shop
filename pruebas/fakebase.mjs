@@ -17,7 +17,9 @@ await db.exec(`
 await db.exec(readFileSync(ROOT + '/supabase/schema.sql', 'utf8'));
 
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-const jwt = (sub, email) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, email, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) })}.firma`;
+const jwt = (sub, email, amr = 'password') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, email, role: 'authenticated', aud: 'authenticated', amr: [{ method: amr, timestamp: Math.floor(Date.now() / 1000) }], exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) })}.firma`;
+// Token como el que trae el enlace de recuperación (para las pruebas): GET /prueba/token-recuperacion?email=
+globalThis.tokenRecuperacion = (id, email) => jwt(id, email, 'recovery');
 const claims = auth => { try { const p = JSON.parse(Buffer.from(auth.split('.')[1], 'base64url').toString()); return p.sub ? p : null; } catch { return null; } };
 const session = u => ({ access_token: jwt(u.id, u.email), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r-' + u.id, user: userObj(u) });
 const userObj = u => ({ recovery_sent_at: globalThis.recuperar?.[u.email] || null, id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, email_confirmed_at: new Date().toISOString(), app_metadata: { provider: 'email' }, user_metadata: {}, identities: [], created_at: new Date().toISOString() });
@@ -112,6 +114,7 @@ createServer(async (req, res) => {
       if (!rows[0]) return send(res, 400, { error: 'invalid_grant', error_code: 'invalid_credentials', error_description: 'Invalid login credentials', msg: 'Invalid login credentials' });
       return send(res, 200, session(rows[0]));
     }
+    if (url.pathname === '/prueba/token-recuperacion') { const { rows } = await sq('select * from auth.users where email = $1', [url.searchParams.get('email')]); return rows[0] ? send(res, 200, { access_token: globalThis.tokenRecuperacion(rows[0].id, rows[0].email), refresh_token: 'r-' + rows[0].id }) : send(res, 404, {}); }
     if (url.pathname === '/auth/v1/recover') { (globalThis.recuperar ||= {})[String(body.email || '').toLowerCase()] = new Date().toISOString(); return send(res, 200, {}); }
     if (url.pathname === '/auth/v1/user' && req.method === 'PUT') {
       if (!sub) return send(res, 401, { msg: 'invalid' });

@@ -264,11 +264,13 @@ function App() {
   useEffect(() => {
     if (!getConfig()) { setSess(null); setErr('Nexo no está conectado a un servidor.'); return; }
     let sub;
-    // La pantalla de contraseña nueva sale solo si Supabase avisa que se entró con el enlace de recuperación,
-    // o si la dirección lo dice Y esa cuenta pidió un enlace hace menos de una hora (no basta con escribir ?type=recovery).
-    const recent = u => u?.recovery_sent_at && Date.now() - new Date(u.recovery_sent_at).getTime() < 36e5;
-    D.client().then(c => { c.auth.getSession().then(async r => {
-      if (FROM_RECOVERY && r.data.session) { const { data } = await c.auth.getUser().catch(() => ({ data: {} })); if (recent(data?.user)) setRecovery(true); } // dato fresco del servidor
+    // La pantalla de contraseña nueva sale solo con prueba de que ESTA sesión nació de un enlace de recuperación:
+    // el aviso PASSWORD_RECOVERY de Supabase, o el token firmado con amr «recovery» de hace menos de 15 min.
+    // Escribir ?type=recovery a mano o tener una sesión normal abierta no basta.
+    const fromRecoveryToken = s => { try { const p = JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return (p.amr || []).some(a => a.method === 'recovery' && Date.now() / 1000 - Number(a.timestamp) < 900); } catch { return false; } };
+    D.client().then(c => { c.auth.getSession().then(r => {
+      if (FROM_RECOVERY && r.data.session && fromRecoveryToken(r.data.session)) setRecovery(true);
       setSess(r.data.session); }); sub = c.auth.onAuthStateChange((e, s) => { if (e === 'PASSWORD_RECOVERY') setRecovery(true); setSess(s); }).data.subscription; });
     return () => sub?.unsubscribe();
   }, []);

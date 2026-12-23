@@ -179,8 +179,12 @@ try {
   { const ap = await person(); await ap.goto(BASE + 'nexo.html', { waitUntil: 'networkidle2' });
     await ap.type('input[type=email]', 'ana@nexlora.co'); await ap.type('input[type=password]', 'clave-123'); await clickText(ap, 'button', 'Entrar'); await sleep(1200);
     await ap.goto('about:blank'); await ap.goto(BASE + 'nexo.html?type=recovery', { waitUntil: 'networkidle2' }); await sleep(900);
-    ok(!(await text(ap)).includes('Crea tu contraseña nueva'), 'escribir ?type=recovery a mano NO abre el cambio de contraseña (Ana no pidió enlace)'); await ap.close(); }
-  await due.goto('about:blank'); await due.goto(BASE + 'nexo.html?type=recovery', { waitUntil: 'networkidle2' }); await sleep(900);
+    ok(!(await text(ap)).includes('Crea tu contraseña nueva'), 'escribir ?type=recovery a mano NO abre el cambio de contraseña'); await ap.close(); }
+  { const lucasPide = await person(); await lucasPide.goto(BASE + 'nexo.html?type=recovery', { waitUntil: 'networkidle2' }); await sleep(600);
+    ok(!(await text(lucasPide)).includes('Crea tu contraseña nueva'), 'ni siquiera si la cuenta pidió el enlace hace poco: hace falta el enlace mismo'); await lucasPide.close(); }
+  // El enlace real: Supabase vuelve a Nexo con #access_token=…&type=recovery (token con amr «recovery»)
+  const tk = await (await fetch(`http://localhost:${FB}/prueba/token-recuperacion?email=lucas@nexlora.co`)).json();
+  await due.goto('about:blank'); await due.goto(BASE + `nexo.html#access_token=${tk.access_token}&refresh_token=${tk.refresh_token}&expires_in=3600&expires_at=${Math.floor(Date.now() / 1000) + 3600}&token_type=bearer&type=recovery`, { waitUntil: 'networkidle2' }); await sleep(1200);
   ok((await text(due)).includes('Crea tu contraseña nueva'), 'el enlace abre «Crea tu contraseña nueva»');
   { const ins = await due.$$('input[type=password]'); await ins[0].type('ClaveNueva2026'); await ins[1].type('ClaveNueva2026'); }
   await clickText(due, 'button', 'Guardar y entrar'); await sleep(1200);
