@@ -18,6 +18,7 @@ import { rpc, publicSlug } from '../server/client.js';
 import { DOC_TYPES, checkDoc, cleanDoc } from '../crm/fields.js';
 import { FormHost, FormPage } from './FormView.jsx';
 import { OrderStatus, OrderLookup, Account, rememberOrder } from './OrderPages.jsx';
+import { buyerSession } from './buyer.js';
 import { newToken } from '../commerce/tracking.js';
 import { wompiOn, goPay, WOMPI_LABEL } from '../commerce/wompi.js';
 import { restockAt, restockText } from '../commerce/restock.js';
@@ -828,6 +829,8 @@ function Checkout({ lines, setCart, onDone }) {
   const won = (() => { try { return sessionStorage.getItem('nx-code') || ''; } catch { return ''; } })();
   const [saved0] = useState(() => { for (const [s, k] of [[() => sessionStorage, DRAFT], [() => localStorage, ME]]) { try { const v = JSON.parse(s().getItem(mineKey(k))); if (v) return v; } catch { /* */ } } return {}; });
   const [f, setF] = useState({ name: '', email: '', phone: '', docType: 'CC', docNumber: '', birthday: '', mktWa: false, mktEmail: false, terms: false, department: savedDept(), city: '', address: '', method: 'envio', code: '', pay: pub && wompiOn(S) ? 'wompi' : 'contraentrega', notes: '', remember: !!saved0.remember, ...pickKeys(saved0, KEEP) });
+  // Con la cuenta abierta, el correo y el nombre ya vienen llenos (así el pedido queda en «Mi cuenta»).
+  useEffect(() => { const b = buyerSession(); if (b?.email && !b.recovery) setF(x => (x.email ? x : { ...x, email: b.email, name: x.name || b.name || '' })); }, []);
   // Borra lo que guardó la versión anterior, que no separaba por tienda.
   useEffect(() => { try { sessionStorage.removeItem(DRAFT); localStorage.removeItem(ME); } catch { /* */ } }, []);
   const [touched, setTouched] = useState({});

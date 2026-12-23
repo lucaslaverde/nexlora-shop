@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin;
-  create schema auth; create table auth.users (id uuid primary key);
+  create schema auth; create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
   grant usage on schema public to anon, authenticated;
@@ -199,6 +199,21 @@ ok((await look(o1.number, '+57 310 999 8877'))?.token === o1.token, 'buscar pedi
 ok((await look(o1.number, 'otra@x.co')) === null && (await look(o1.number, '3000000000')) === null, 'otro correo o celular: no lo encuentra');
 await as(A, () => q(`update records set data = jsonb_set(jsonb_set(data, '{fulfillment}', '"enviado"'), '{tracking}', '"G123"') where kind='orders' and id=$1`, [o1.id]));
 ok((await st1(o1.token)).tracking === 'G123', 'cuando el dueño despacha, el cliente ve la guía');
+
+// ---------- 3c) Cuentas de cliente (my_orders) ----------
+const CA = '33333333-3333-3333-3333-333333333333', CB = '44444444-4444-4444-4444-444444444444', CC = '55555555-5555-5555-5555-555555555555';
+await db.exec(`insert into auth.users values ('${CA}', 'Ana@X.co', now(), '{"name":"Ana"}'), ('${CB}', 'laura@x.co', null, '{}'), ('${CC}', 'nadie@x.co', now(), '{}')`);
+const mo = (who, slug = 'cafe-aurora') => as(who, async () => (await q('select public.my_orders($1) r', [slug])).rows[0].r);
+ok(!!(await err(() => mo('anon'))), 'cuentas: sin sesión no se puede pedir la lista de pedidos');
+const ma = await mo(CA);
+const anaN = (await q(`select count(*)::int n from records where kind='orders' and lower(data->'customer'->>'email')='ana@x.co'`)).rows[0].n;
+ok(ma?.email === 'ana@x.co' && ma.orders.length === anaN && anaN >= 1 && ma.orders.some(o => o.number === o1.number && o.token === o1.token), `cuentas: Ana (correo confirmado) ve sus ${anaN} pedidos con su enlace`);
+ok(ma.orders.every(o => !('cost' in o) && !('notes' in o) && !('customer' in o) && !('utm' in o)) && !ma.orders.some(o => o.number === o2.number), 'cuentas: sin datos internos y sin pedidos de otros correos');
+ok(ma.orders.find(o => o.number === o1.number).tracking === 'G123', 'cuentas: ve el estado y la guía del envío');
+ok((await mo(CB)) === null, 'cuentas: correo sin confirmar no ve nada (aunque tenga pedidos con ese correo)');
+const mn = await mo(CC);
+ok(mn?.orders?.length === 0, 'cuentas: correo confirmado sin compras ve la lista vacía');
+ok((await mo(CA, 'no-existe')) === null, 'cuentas: tienda inexistente, nada');
 
 // ---------- 4) Juegos ----------
 const g = state.games.find(x => x.active && x.prizes.some(p => p.kind === 'porcentaje'));

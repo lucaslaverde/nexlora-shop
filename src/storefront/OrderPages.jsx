@@ -1,7 +1,8 @@
 // Páginas del cliente después de comprar:
 //  · #/tienda/pedido/<número>/<token>  estado del pedido (línea de tiempo, guía, productos, totales)
 //  · #/tienda/pedido                   "Buscar mi pedido" con número + correo o celular
-//  · #/tienda/cuenta                   "Mis pedidos": los hechos en este dispositivo + buscar otros
+//  · #/tienda/cuenta                   "Mi cuenta": entrar / crear cuenta y ver todos los pedidos con ese correo,
+//                                      más los hechos en este dispositivo + buscar otros
 // Funcionan en demo (datos locales) y con servidor (funciones order_status / order_lookup).
 import React, { useContext, useEffect, useState } from 'react';
 import { useStore, money } from '../store.jsx';
@@ -10,6 +11,7 @@ import { rpc, publicSlug } from '../server/client.js';
 import { orderSteps, publicOrder, findOrder, trackUrl } from '../commerce/tracking.js';
 import { billingOf, invoiceNo, REGIMES } from '../commerce/billing.js';
 import { goPay, returnedTxId, WOMPI_STATUS, WOMPI_METHOD } from '../commerce/wompi.js';
+import { buyerSession, onBuyer, buyerSignIn, buyerSignUp, buyerRecover, buyerSetPassword, buyerSignOut, myOrders } from './buyer.js';
 
 const MINE = 'nx-my-orders';
 export function rememberOrder(number, token) {
@@ -217,33 +219,129 @@ export function OrderLookup({ compact }) {
 
 const SHORT = o => (o.fulfillment === 'cancelado' ? 'Cancelado' : o.fulfillment === 'entregado' ? 'Entregado' : o.fulfillment === 'enviado' ? 'En camino' : o.fulfillment === 'preparado' ? 'Preparando' : 'Recibido');
 
+const OrderRow = ({ o, S }) => (
+  <a className="sf-mine-row" href={`#/tienda/pedido/${o.number}/${o.token}`}>
+    <span className="sf-mine-imgs">{(o.items || []).slice(0, 3).map((it, k) => it.image ? <img key={k} src={it.image} alt="" /> : null)}</span>
+    <span><b>Pedido #{o.number}</b><small>{when(o.createdAt)} · {(n => n + (n === 1 ? ' producto' : ' productos'))((o.items || []).reduce((a, i) => a + (+i.qty || 0), 0))}</small></span>
+    <em className={'sf-mine-st ' + String(o.fulfillment || '').replace(' ', '-')}>{SHORT(o)}</em>
+    <b>{money((o.total || 0) - (o.refunded || 0), S)}</b>
+  </a>
+);
+
+// Entrar / crear cuenta / olvidé mi contraseña.
+function AccountAuth() {
+  const [tab, setTab] = useState('entrar');
+  const [f, setF] = useState({ name: '', email: '', password: '' });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = k => e => setF({ ...f, [k]: e.target.value });
+  const run = fn => async e => {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    try { await fn(); } catch (er) { setMsg({ err: true, t: er.message }); }
+    setBusy(false);
+  };
+  const submit = run(async () => {
+    if (tab === 'entrar') return buyerSignIn(f);
+    if (tab === 'olvide') { await buyerRecover(f.email); setMsg({ t: 'Si hay una cuenta con ese correo, te llegó un enlace para crear una contraseña nueva.' }); return; }
+    const r = await buyerSignUp(f);
+    if (r.confirm) setMsg({ t: `Te enviamos un correo a ${f.email.trim()}. Abre el enlace para confirmar tu cuenta y vuelve a entrar.` });
+  });
+  return (
+    <div className="sf-ord-card sf-acc-auth">
+      {tab !== 'olvide' && (
+        <div className="sf-acc-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'entrar'} className={tab === 'entrar' ? 'on' : ''} onClick={() => { setTab('entrar'); setMsg(null); }}>Entrar</button>
+          <button type="button" role="tab" aria-selected={tab === 'crear'} className={tab === 'crear' ? 'on' : ''} onClick={() => { setTab('crear'); setMsg(null); }}>Crear cuenta</button>
+        </div>
+      )}
+      {tab === 'olvide' && <h3>Crear una contraseña nueva</h3>}
+      <p className="sf-muted">{tab === 'crear' ? 'Con tu cuenta ves todos tus pedidos desde cualquier teléfono o computador. Usa el mismo correo con el que compras.' : tab === 'olvide' ? 'Te enviamos un enlace a tu correo.' : 'Entra para ver tus pedidos.'}</p>
+      <form onSubmit={submit} className="sf-acc-form">
+        {tab === 'crear' && <label><span>Nombre</span><input value={f.name} onChange={set('name')} autoComplete="name" aria-label="Nombre" /></label>}
+        <label><span>Correo</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" placeholder="tu@correo.com" aria-label="Correo" /></label>
+        {tab !== 'olvide' && <label><span>Contraseña</span><input type="password" value={f.password} onChange={set('password')} autoComplete={tab === 'crear' ? 'new-password' : 'current-password'} placeholder={tab === 'crear' ? 'Mínimo 8 caracteres' : ''} aria-label="Contraseña" /></label>}
+        {msg && <p className={msg.err ? 'sf-field-err' : 'sf-acc-ok'} role={msg.err ? 'alert' : 'status'}>{msg.t}</p>}
+        <button className="sf-btn" disabled={busy}>{busy ? 'Un momento…' : tab === 'crear' ? 'Crear mi cuenta' : tab === 'olvide' ? 'Enviar enlace' : 'Entrar'}</button>
+      </form>
+      {tab === 'entrar' && <button type="button" className="sf-link" onClick={() => { setTab('olvide'); setMsg(null); }}>¿Olvidaste tu contraseña?</button>}
+      {tab === 'olvide' && <button type="button" className="sf-link" onClick={() => { setTab('entrar'); setMsg(null); }}>Volver a entrar</button>}
+    </div>
+  );
+}
+
+function NewPassword() {
+  const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async e => { e.preventDefault(); setBusy(true); setErr(''); try { await buyerSetPassword(pw); } catch (er) { setErr(er.message); } setBusy(false); };
+  return (
+    <form className="sf-ord-card sf-acc-form" onSubmit={go}>
+      <h3>Escribe tu contraseña nueva</h3>
+      <label><span>Contraseña nueva</span><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" placeholder="Mínimo 8 caracteres" aria-label="Contraseña nueva" /></label>
+      {err && <p className="sf-field-err" role="alert">{err}</p>}
+      <button className="sf-btn" disabled={busy}>{busy ? 'Guardando…' : 'Guardar contraseña'}</button>
+    </form>
+  );
+}
+
+export function useBuyer() {
+  const [s, setS] = useState(buyerSession);
+  useEffect(() => onBuyer(() => setS(buyerSession())), []);
+  return s;
+}
+
 export function Account() {
   const { state, server } = useStore();
   const pub = server.mode === 'public';
   const S = state.settings;
   const saved = mine();
+  const buyer = useBuyer();
   const [rows, setRows] = useState(() => (pub ? null : saved.map(m => { const o = state.orders.find(x => x.number === m.number && x.token === m.token); return o ? publicOrder(o) : null; }).filter(Boolean)));
+  const [acc, setAcc] = useState(null);
+  const [accErr, setAccErr] = useState('');
   useEffect(() => {
     if (!pub) return;
     Promise.all(saved.map(m => rpc('order_status', { p_slug: publicSlug(), p_number: m.number, p_token: m.token }).catch(() => null))).then(r => setRows(r.filter(Boolean)));
   }, [pub]);
+  useEffect(() => {
+    setAcc(null); setAccErr('');
+    if (!buyer || buyer.recovery) return;
+    let off = false;
+    myOrders(state.orders, publicOrder, state.customers).then(d => { if (!off) setAcc(d || { orders: [] }); }, e => { if (!off) setAccErr(e.message); });
+    return () => { off = true; };
+  }, [buyer?.email, buyer?.recovery, buyer?.access_token ? 1 : 0]);
+  // Los del dispositivo que no estén ya en la cuenta.
+  const accNums = new Set((acc?.orders || []).map(o => o.number));
+  const device = (rows || []).filter(o => !accNums.has(o.number));
+  const p = acc?.profile;
   return (
     <div className="sf-ord-wrap">
-      <h1 className="sf-h2">Mis pedidos</h1>
-      {rows === null ? <p className="sf-muted">Cargando…</p> : rows.length ? (
-        <div className="sf-mine">
-          {rows.map(o => (
-            <a key={o.number} className="sf-mine-row" href={`#/tienda/pedido/${o.number}/${o.token}`}>
-              <span className="sf-mine-imgs">{o.items.slice(0, 3).map((it, k) => it.image ? <img key={k} src={it.image} alt="" /> : null)}</span>
-              <span><b>Pedido #{o.number}</b><small>{when(o.createdAt)} · {o.items.reduce((a, i) => a + i.qty, 0)} productos</small></span>
-              <em className={'sf-mine-st ' + o.fulfillment.replace(' ', '-')}>{SHORT(o)}</em>
-              <b>{money(o.total - (o.refunded || 0), S)}</b>
-            </a>
-          ))}
-        </div>
-      ) : <p className="sf-muted">Aquí verás los pedidos que hagas desde este teléfono o computador.</p>}
+      <h1 className="sf-h2">{buyer && !buyer.recovery ? 'Mi cuenta' : 'Mis pedidos'}</h1>
+      {buyer?.recovery ? <NewPassword /> : buyer ? (
+        <>
+          <div className="sf-acc-head">
+            <span className="sf-acc-avatar" aria-hidden="true">{((acc?.name || buyer.name || buyer.email || '?').trim()[0] || '?').toUpperCase()}</span>
+            <span><b>{acc?.name || buyer.name || 'Hola'}</b><small>{buyer.email}</small></span>
+            <button type="button" className="sf-link" onClick={() => buyerSignOut()}>Cerrar sesión</button>
+          </div>
+          {p && (p.phone || p.city || p.address) && (
+            <div className="sf-acc-prof">
+              {p.phone && <span><small>Celular</small>{p.phone}</span>}
+              {(p.city || p.department) && <span><small>Ciudad</small>{[p.city, p.department].filter(Boolean).join(', ')}</span>}
+              {p.address && <span><small>Dirección</small>{p.address}</span>}
+            </div>
+          )}
+          {accErr ? <p className="sf-field-err" role="alert">{accErr}</p> : acc === null ? <p className="sf-muted">Cargando tus pedidos…</p> : acc.orders?.length ? (
+            <div className="sf-mine">{acc.orders.map(o => <OrderRow key={o.number} o={o} S={S} />)}</div>
+          ) : <p className="sf-muted">Todavía no hay pedidos con {buyer.email}. Cuando compres con este correo aparecerán aquí.</p>}
+        </>
+      ) : <AccountAuth />}
+      {!buyer?.recovery && (rows === null ? <p className="sf-muted">Cargando…</p> : device.length ? (
+        <>
+          <h3 className="sf-acc-sub">{buyer ? 'Otros pedidos hechos en este dispositivo' : 'Pedidos hechos en este dispositivo'}</h3>
+          <div className="sf-mine">{device.map(o => <OrderRow key={o.number} o={o} S={S} />)}</div>
+        </>
+      ) : !buyer && <p className="sf-muted" style={{ marginTop: 18 }}>Sin cuenta, aquí verás los pedidos que hagas desde este teléfono o computador.</p>)}
       <div className="sf-ord-card" style={{ marginTop: 28 }}>
-        <h3>¿Compraste desde otro dispositivo?</h3>
+        <h3>¿Buscas un pedido puntual?</h3>
         <OrderLookup compact />
       </div>
     </div>

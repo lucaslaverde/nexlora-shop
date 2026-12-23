@@ -332,3 +332,22 @@
 
 /* Pago a cuotas (aviso tipo Addi) */
 .sf-cuotas { margin: 6px 0 0; font-size: 14px; font-weight: 400; color: var(--sf-muted, rgba(60,60,67,.75)); }
+
+/* Mi cuenta (comprador) */
+.sf-acc-auth { max-width: 440px; }
+.sf-acc-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(127,127,127,.12); margin-bottom: 14px; }
+.sf-acc-tabs button { border: 0; background: transparent; padding: 9px 10px; border-radius: 9px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; opacity: .7; }
+.sf-acc-tabs button.on { background: var(--sf-bg, #fff); opacity: 1; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.sf-acc-form { display: grid; gap: 12px; margin: 12px 0 10px; }
+.sf-acc-form label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
+.sf-acc-form input { font: inherit; font-weight: 400; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: var(--sf-bg, #fff); color: inherit; }
+.sf-acc-auth .sf-link { background: none; border: 0; padding: 0; font: inherit; font-size: 14px; cursor: pointer; }
+.sf-acc-ok { margin: 0; padding: 10px 12px; border-radius: 10px; background: #e1f6e6; color: #1b5e2c; font-size: 14px; }
+.sf-acc-head { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; border: 1px solid rgba(127,127,127,.2); margin-bottom: 14px; }
+.sf-acc-head > span:nth-child(2) { flex: 1; min-width: 0; }
+.sf-acc-head small { display: block; opacity: .65; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.sf-acc-head .sf-link { background: none; border: 0; font: inherit; font-size: 14px; cursor: pointer; }
+.sf-acc-avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--sf-primary, #222); color: var(--sf-on-primary, #fff); }
+.sf-acc-prof { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0 2px 18px; font-size: 14px; }
+.sf-acc-prof small { display: block; opacity: .6; font-size: 12px; }
+.sf-acc-sub { margin: 26px 0 10px; font-size: 15px; }
