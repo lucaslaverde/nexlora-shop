@@ -18,7 +18,7 @@ const FAM = { floral: 'Floral', citrico: 'Cítrico', amaderado: 'Amaderado', ori
 const COST = { arabes: 0.68, disenador: 0.74, nicho: 0.78 };
 // Interruptor único de decants: INVIMA ha sancionado reenvasar perfume sin notificación sanitaria.
 // Confirmar cómo aplica antes de venderlos; en false desaparecen variantes, textos y el 3x2.
-export const CON_DECANTS = true;
+export const CON_DECANTS = false;
 
 // Decant: precio por ml del frasco con recargo por envasado (más alto en lo barato, menor en el nicho).
 function decants(price, ml) {
@@ -84,8 +84,8 @@ const COLS = [
   ['para-ella', 'Para ella', 'Florales, frutales y dulces.', 'mujer'],
   ['para-el', 'Para él', 'Maderas, cuero, frescos y especiados.', 'hombre'],
   ['unisex', 'Unisex', 'Para compartir.', 'unisex'],
-  ['nicho', 'Nicho', 'Casas de autor. También en decant.', 'nicho'],
-  ['disenador', 'Diseñador', 'Las casas de siempre, originales y selladas.', 'disenador'],
+  ['nicho', 'Nicho', CON_DECANTS ? 'Casas de autor. También en decant.' : 'Casas de autor, por encargo.', 'nicho'],
+  ['disenador', 'Diseñador', 'Las casas de siempre, por encargo.', 'disenador'],
 ];
 const TILE = { arabes: 'col-arabes', 'para-ella': 'col-para-ella', 'para-el': 'col-para-el', unisex: 'col-unisex', nicho: 'col-nicho', disenador: 'col-para-el' };
 
@@ -96,7 +96,7 @@ export function perfumesState(base) {
   st.settings.logoImage = ''; st.settings.favicon = '';
   st.settings.shipping = { ...(st.settings.shipping || {}), freeFrom: 180000, pickup: { enabled: true, name: 'Recoger en Medellín (coordinamos por WhatsApp)' } };
   st.settings.assistant = { ...(st.settings.assistant || {}), name: 'Ámbar', greeting: '¡Hola! Soy Ámbar 🌸 ¿Buscas un perfume para ti o para regalar? Cuéntame qué aromas te gustan o cuál usas hoy.',
-    rules: ['Buscar SIEMPRE en el catálogo antes de responder. Si no aparece, ofrecer conseguirlo por encargo (2 a 5 días hábiles).', 'Si no sabe cuál elegir, recomendar el decant de 5 o 10 ml o la encuesta «Encuentra tu aroma».', 'Decir siempre que son originales y sellados; nunca prometer réplicas, «inspirados» ni «1.1».', 'Si preguntan por un árabe parecido a uno de diseñador, se puede decir que «recuerda a», sin decir que es igual.'] };
+    rules: ['Buscar SIEMPRE en el catálogo antes de responder. Si no aparece, ofrecer conseguirlo por encargo (2 a 5 días hábiles).', CON_DECANTS ? 'Si no sabe cuál elegir, recomendar el decant de 5 o 10 ml o la encuesta «Encuentra tu aroma».' : 'Si no sabe cuál elegir, recomendar la encuesta «Encuentra tu aroma». Todavía no vendemos decants.', 'Decir siempre que son originales y sellados; nunca prometer réplicas, «inspirados» ni «1.1».', 'Si preguntan por un árabe parecido a uno de diseñador, se puede decir que «recuerda a», sin decir que es igual.'] };
   st.settings.email = 'hola@ejemplo.com';
   st.products = perfumesProducts();
   st.collections = COLS.map(([id, title, description, tag]) => ({ id, title, description, image: BAN(TILE[id]), rules: [{ field: 'tag', op: 'eq', value: tag }], match: 'all' }));
@@ -104,7 +104,7 @@ export function perfumesState(base) {
   st.starterKit = ambarStarter(st.products);
   // Ofertas: escalonado automático, 3x2 en decants, código de bienvenida y envío gratis.
   st.discounts = [
-    { id: 'am-combo', code: '', title: 'Lleva 2 perfumes y ahorra', type: 'escalonado', automatic: true, active: true, collections: COLS.map(c => c[0]), tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }], combinable: true, uses: 0, limit: null },
+    { id: 'am-combo', code: '', title: 'Lleva 2 perfumes y ahorra', type: 'escalonado', automatic: true, active: true, collections: COLS.map(c => c[0]), tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }], combinable: false, uses: 0, limit: null },
     { id: 'am-hola', code: 'BIENVENIDA10', type: 'porcentaje', value: 10, minSubtotal: 150000, uses: 0, limit: null, active: true, once: true },
     { id: 'am-envio', code: 'ENVIOAMBAR', type: 'envio', value: 0, minSubtotal: 120000, uses: 0, limit: 200, active: true },
     // APAGADO: el 3x2 todavía no distingue decants de frascos (comparten producto) y regalaría un frasco.
@@ -121,7 +121,7 @@ export function perfumesState(base) {
     const sub = items.reduce((a, x) => a + x.price * x.qty, 0); const ship = sub >= 180000 ? 0 : 12000;
     return { id: 'amo' + n, number: 7000 + n, customerId: cust, items, subtotal: sub, shipping: ship, discount: 0, tierDiscount: 0, codeDiscount: 0, total: sub + ship, payment, fulfillment: payment === 'pagado' ? 'enviado' : 'sin preparar', channel: 'Tienda online', createdAt: day(d), department: 'Antioquia', city: 'Medellín', address: 'Calle 10 # 43-20', paymentMethod: 'transferencia', codStatus: null, code: '', notes: '', utm: null };
   };
-  st.orders = [order(1, 'am1', 70, [['f2', 2, 1]]), order(2, 'am1', 25, [['f30', 2, 1], ['f41', 1, 1]]), order(3, 'am2', 10, [['f3', 2, 1]]), order(4, 'am3', 1, [['f27', 2, 1]], 'pendiente')];
+  st.orders = [order(1, 'am1', 70, [['f2', 2, 1]]), order(2, 'am1', 25, [['f30', 2, 1], ...(CON_DECANTS ? [['f41', 1, 1]] : [])]), order(3, 'am2', 10, [['f3', 2, 1]]), order(4, 'am3', 1, [['f27', 2, 1]], 'pendiente')];
   st.games = [perfumesRuleta({ id: 'am-ruleta' }), ...(st.games || []).filter(g => g.type !== 'ruleta').map(g => ({ ...g, active: false }))];
   st.forms = (st.forms || []).map(f => ({ ...f, active: false }));
   st.apps = { ...(st.apps || {}), avisos: { installed: true, max: 5 }, sellos: { installed: true, name: 'Tarjeta Ámbar', total: 7, months: 12, collections: [], color: '#7a1f2b', rewards: [{ after: 2, type: 'porcentaje', value: 10 }, { after: 4, type: 'porcentaje', value: 20 }, { after: 6, type: 'regalo', text: 'Lleva 2 perfumes y el de menor precio sale gratis' }] } };
