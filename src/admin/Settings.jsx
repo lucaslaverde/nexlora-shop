@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { MessagesSquare, Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database, Download, Upload } from 'lucide-react';
+import { MessagesSquare, Store, CreditCard, Truck, Receipt, Globe, Languages, Users, Bell, FileText, Gem, Plus, Trash2, RotateCcw, ShoppingCart, HandCoins, Calculator, Sparkles , Database, Download, Upload, Link2 } from 'lucide-react';
 import ServerSettings from '../server/ServerSettings.jsx';
 import NotifySettings from './NotifySettings.jsx';
+import NexSocialSettings from './NexSocialSettings.jsx';
 import ChannelSettings from '../nexo/ChannelSettings.jsx';
 import WompiSettings from './WompiSettings.jsx';
 import { BillingSettings } from './Invoices.jsx';
@@ -26,6 +27,7 @@ export const TABS = [
   { id: 'usuarios', label: 'Usuarios y permisos', icon: Users },
   { id: 'canales', label: 'Canales de mensajes', icon: MessagesSquare },
   { id: 'notificaciones', label: 'Notificaciones', icon: Bell },
+  { id: 'nexsocial', label: 'NexSocial', icon: Link2 },
   { id: 'politicas', label: 'Políticas', icon: FileText },
   { id: 'plan', label: 'Plan', icon: Gem },
 ];
@@ -185,6 +187,7 @@ export default function SettingsPage({ tab }) {
     case 'mercados': body = <MarketsTab />; break;
     case 'canales': body = <ChannelSettings />; break;
     case 'notificaciones': body = <NotifySettings />; break;
+    case 'nexsocial': body = <NexSocialSettings />; break;
     case 'plan': body = <Card title="Plan"><p>Estás en el <b>plan de prueba</b>. Los planes y cobros se definen más adelante.</p></Card>; break;
     default: body = null;
   }
