@@ -80,3 +80,12 @@ export async function channelStatus(shop) {
   if (!r.ok) throw new Error(r.status === 404 ? 'La función «nexo» aún no está desplegada.' : 'El servidor respondió ' + r.status);
   return r.json();
 }
+// Números reales de Twilio (solo el dueño): action = numbers-search | numbers-mine | numbers-buy | numbers-link.
+export async function twilioNumbers(shop, action, args = {}) {
+  const c = await sb(); const { data: { session } } = await c.auth.getSession();
+  let r; try { r = await fetch(`${functionsUrl()}?tienda=${shop.slug}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session?.access_token, apikey: getConfig().key }, body: JSON.stringify({ action, ...args }) }); }
+  catch { throw new Error('No se pudo hablar con el servidor. Revisa tu conexión.'); }
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.ok) throw new Error(out.error || (r.status === 404 ? 'La función «nexo» aún no está desplegada.' : 'El servidor respondió ' + r.status));
+  return out;
+}

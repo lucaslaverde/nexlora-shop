@@ -1,11 +1,11 @@
 // Configuración → Canales: WhatsApp (botón con tu número u oficial con la API de Meta), SMS (Twilio),
 // correo (Brevo) y respuestas automáticas. Los tokens se guardan solo en el servidor (shop_secrets).
 import React, { useEffect, useState } from 'react';
-import { MessageCircle, MessageSquare, Mail, Bot, Copy, KeyRound, CheckCircle2, AlertTriangle, Plus, Trash2, Globe, Users, Sparkles, MessagesSquare, ExternalLink } from 'lucide-react';
+import { MessageCircle, MessageSquare, Mail, Bot, Copy, KeyRound, CheckCircle2, AlertTriangle, Plus, Trash2, Globe, Users, Sparkles, MessagesSquare, ExternalLink, Phone, Search } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { rpc, errText } from '../server/client.js';
 import { Card, Field, Toggle, Btn, Badge } from '../ui.jsx';
-import { webhookUrl, channelStatus, NEXO } from './api.js';
+import { webhookUrl, channelStatus, twilioNumbers, NEXO } from './api.js';
 import { DEFAULT_AUTO, autoReplies, isOpen } from '../../supabase/functions/_shared/auto.js';
 import { uid } from '../seed.js';
 import './nexo.css';
@@ -31,6 +31,65 @@ function Secret({ shop, name, label, hint, placeholder, status, reload }) {
         {isSet && <Btn onClick={() => save('')}>Borrar</Btn>}
       </div>
     </Field>
+  );
+}
+
+// Conseguir número: busca líneas reales disponibles en Twilio, muestra el precio por mes y compra con
+// doble confirmación. El número comprado queda apuntando a Nexo (sus SMS entran a Conversaciones).
+const COUNTRIES = [['US', 'Estados Unidos'], ['CA', 'Canadá'], ['MX', 'México'], ['CO', 'Colombia'], ['CL', 'Chile'], ['PE', 'Perú'], ['AR', 'Argentina'], ['BR', 'Brasil'], ['ES', 'España'], ['GB', 'Reino Unido'], ['PR', 'Puerto Rico']];
+const KINDS = [['local', 'Local'], ['mobile', 'Móvil'], ['tollfree', 'Gratuito (800)']];
+const money = p => p ? `${p.unit === 'USD' ? 'US$' : p.unit + ' '}${p.month.toFixed(2)} al mes` : '';
+export function NumberShop({ shop, current, onUse }) {
+  const [q, setQ] = useState({ country: 'US', kind: 'local', contains: '' });
+  const [found, setFound] = useState(null); const [mine, setMine] = useState(null);
+  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [sure, setSure] = useState('');
+  const run = async (key, fn) => { setBusy(key); setMsg(''); try { await fn(); } catch (e) { setMsg(e.message); } finally { setBusy(''); } };
+  const loadMine = () => run('mine', async () => setMine((await twilioNumbers(shop, 'numbers-mine')).numbers));
+  useEffect(() => { loadMine(); }, [shop.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const search = () => run('search', async () => { setSure(''); setFound(await twilioNumbers(shop, 'numbers-search', q)); });
+  const buy = n => run('buy:' + n.phone, async () => {
+    const out = await twilioNumbers(shop, 'numbers-buy', { phone: n.phone, confirm: n.phone });
+    onUse(out.number.phone); setSure(''); setFound(f => f && { ...f, numbers: f.numbers.filter(x => x.phone !== n.phone) });
+    setMsg(`Listo: ${out.number.phone} es tuyo y ya quedó conectado a Nexo.`); setMine((await twilioNumbers(shop, 'numbers-mine')).numbers);
+  });
+  const link = n => run('link:' + n.sid, async () => { await twilioNumbers(shop, 'numbers-link', { sid: n.sid }); onUse(n.phone); setMine((await twilioNumbers(shop, 'numbers-mine')).numbers); });
+  const caps = n => [n.sms && 'SMS', n.mms && 'MMS', n.voice && 'Llamadas'].filter(Boolean).join(' · ');
+  return (
+    <div className="nx-numbers">
+      <h4 className="row" style={{ gap: 6 }}><Phone size={15} /> Conseguir número</h4>
+      <p className="muted sm">Números reales que Twilio te alquila por mes, a tu nombre. Nexo no inventa números: cada uno es una línea de verdad y queda conectado solo, sin pegar URLs.</p>
+      {mine?.length > 0 && <>
+        <b className="sm">Tus números en Twilio</b>
+        {mine.map(n => (
+          <div key={n.sid} className="nx-num">
+            <div><span className="mono">{n.phone}</span> <span className="muted sm">{n.name} · {caps(n)}</span></div>
+            <div className="row" style={{ gap: 6 }}>
+              {n.phone === current ? <Badge tone="green"><CheckCircle2 size={12} /> En uso</Badge> : <Btn disabled={!!busy} onClick={() => n.linked ? onUse(n.phone) : link(n)}>{busy === 'link:' + n.sid ? 'Conectando…' : 'Usar este'}</Btn>}
+              {n.linked === false && n.phone === current && <Btn disabled={!!busy} onClick={() => link(n)}>Conectar a Nexo</Btn>}
+            </div>
+          </div>
+        ))}
+      </>}
+      <div className="grid-3" style={{ marginTop: 8 }}>
+        <Field label="País"><select className="input" value={q.country} onChange={e => setQ({ ...q, country: e.target.value })}>{COUNTRIES.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select></Field>
+        <Field label="Tipo"><select className="input" value={q.kind} onChange={e => setQ({ ...q, kind: e.target.value })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Que contenga (opcional)"><input className="input mono" value={q.contains} onChange={e => setQ({ ...q, contains: e.target.value.replace(/[^\d*]/g, '') })} placeholder="ej. 305" /></Field>
+      </div>
+      <Btn icon={Search} variant="primary" disabled={!!busy} onClick={search}>{busy === 'search' ? 'Buscando…' : 'Buscar números'}</Btn>
+      {msg && <p className="sm nx-num-msg" role="status">{msg}</p>}
+      {found && (found.numbers.length ? <>
+        {found.price && <p className="muted sm">Precio de Twilio para este tipo: <b>{money(found.price)}</b>, más lo que cobra cada SMS.</p>}
+        {found.numbers.map(n => (
+          <div key={n.phone} className="nx-num">
+            <div><span className="mono">{n.phone}</span> <span className="muted sm">{n.place || n.country} · {caps(n)}{n.address !== 'none' ? ' · pide dirección registrada' : ''}</span></div>
+            {sure === n.phone
+              ? <div className="row" style={{ gap: 6 }}><Btn variant="primary" disabled={!!busy} onClick={() => buy(n)}>{busy === 'buy:' + n.phone ? 'Comprando…' : `Sí, comprar${found.price ? ' por ' + money(found.price) : ''}`}</Btn><Btn onClick={() => setSure('')}>Cancelar</Btn></div>
+              : <Btn disabled={!!busy} onClick={() => setSure(n.phone)}>Comprar</Btn>}
+          </div>
+        ))}
+      </> : <p className="muted sm">No hay números con SMS de ese tipo ahí. Prueba otro tipo u otro país (Colombia casi siempre pide documentos en Twilio).</p>)}
+      <p className="muted sm">¿También para WhatsApp oficial? En Meta → WhatsApp Manager → <b>Agregar número</b>, escribe este número y elige recibir el código por SMS: el código te llegará aquí, a Conversaciones. Con la API oficial de Meta no te bloquean por usar Nexo (sí si mandas spam).</p>
+    </div>
   );
 }
 
@@ -181,7 +240,10 @@ export default function ChannelSettings() {
         </div>
         {owner && <>
           <Secret shop={owner} name="twilio_token" label="Auth Token" placeholder="32 caracteres" hint="Con él enviamos y comprobamos la firma de cada SMS que entra." status={status} reload={() => { reload(); check(); }} />
-          <Field label="URL para «A message comes in»"><CopyBox value={webhookUrl(owner.slug, 'sms')} label="URL de SMS" /></Field>
+          <Field label="URL para «A message comes in»" hint="Los números que compres desde aquí ya quedan con esta URL."><CopyBox value={webhookUrl(owner.slug, 'sms')} label="URL de SMS" /></Field>
+          {/^AC[0-9a-fA-F]{32}$/.test(T.sid || '') && status?.twilio_token?.set
+            ? <NumberShop shop={owner} current={T.from || ''} onUse={phone => set(n => { n.sms = { ...n.sms, from: phone }; })} />
+            : <p className="muted sm"><Phone size={13} /> Cuando guardes el Account SID y el Auth Token podrás <b>buscar y comprar números</b> aquí mismo.</p>}
         </>}
       </Card>
 

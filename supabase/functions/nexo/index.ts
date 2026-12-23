@@ -4,7 +4,7 @@
 //   <proyecto>/functions/v1/nexo?tienda=<slug>&canal=correo&k=<clave>  ← correos entrantes (Brevo Inbound)
 //   <proyecto>/functions/v1/nexo?canal=interno               ← la base avisa de cada mensaje (avisos push + IA)
 //   <proyecto>/functions/v1/nexo?canal=subir                 ← fotos y archivos del cliente (token del chat o sesión)
-//   POST { action: 'send' | 'ping' | 'broadcast' | 'qr-approve' } con sesión ← equipo de la tienda / QR
+//   POST { action: 'send' | 'ping' | 'broadcast' | 'qr-approve' | 'numbers-*' } con sesión ← equipo de la tienda / QR / números de Twilio (dueño)
 // Se despliega SIN verificación de JWT (Meta y Twilio no mandan sesión); cada ruta verifica
 // su propia firma: X-Hub-Signature-256 (Meta), X-Twilio-Signature (Twilio), clave en la URL
 // (Brevo), secreto interno (la base) o la sesión del usuario (equipo, clientes, QR).
@@ -221,6 +221,59 @@ async function smsSend(shop: Shop, to: string, body: string, media?: Media) {
   const out = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Twilio respondió ${r.status}: ${out?.message || ''}`);
   return out.sid as string;
+}
+
+// ---------- Números de Twilio (solo el dueño: comprar cuesta dinero) ----------
+// Busca números reales disponibles, los compra en la cuenta Twilio del dueño y los deja apuntando a Nexo.
+// Nada de números falsos: cada número es una línea real que Twilio alquila por mes.
+const NUM_KINDS: Record<string, string> = { local: 'Local', mobile: 'Mobile', tollfree: 'TollFree' };
+async function twilioCall(shop: Shop, path: string, init: RequestInit = {}, base = 'https://api.twilio.com/2010-04-01/Accounts/') {
+  const sid = String(shop.cfg?.sms?.sid || ''); const tok = await secret(shop.id, 'twilio_token');
+  if (!/^AC[0-9a-fA-F]{32}$/.test(sid) || !tok) throw new Error('Primero pega el Account SID y el Auth Token de Twilio (abajo, en SMS).');
+  const r = await fetch(base + (base.includes('/Accounts/') ? sid + path : path), { ...init, headers: { Authorization: 'Basic ' + btoa(`${sid}:${tok}`), ...(init.body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) } });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const why: Record<number, string> = { 21422: 'Ese número ya no está disponible; busca otro.', 21631: 'Ese país pide una dirección registrada en Twilio para alquilar números.', 21649: 'Ese país pide un paquete de documentos (Regulatory Bundle) aprobado en Twilio.', 20003: 'Twilio no aceptó el Account SID o el Auth Token.', 21404: 'Tu cuenta de prueba de Twilio solo permite un número; pásala a pago para comprar más.' };
+    throw new Error(why[out?.code] || `Twilio respondió ${r.status}: ${out?.message || ''}`);
+  }
+  return out;
+}
+const numOut = (n: any) => ({ sid: n.sid, phone: n.phone_number, name: n.friendly_name, place: [n.locality, n.region].filter(Boolean).join(', '), country: n.iso_country,
+  sms: !!n.capabilities?.sms || !!n.capabilities?.SMS, voice: !!n.capabilities?.voice, mms: !!n.capabilities?.mms || !!n.capabilities?.MMS, address: n.address_requirements || 'none', linked: n.sms_url ? String(n.sms_url).startsWith(PUBLIC_URL) : undefined });
+async function numbers(req: Request, slug: string, b: any) {
+  const g = await staffShop(req, slug, ['dueño']); if (g.error) return g.error;
+  const shop = g.shop as Shop;
+  const hook = `${PUBLIC_URL}?tienda=${shop.slug}&canal=sms`;
+  try {
+    if (b.action === 'numbers-search') {
+      const cc = String(b.country || 'US').toUpperCase(); const kind = NUM_KINDS[b.kind] || 'Local';
+      if (!/^[A-Z]{2}$/.test(cc)) return json({ ok: false, error: 'País no válido' }, 400);
+      const q = new URLSearchParams({ SmsEnabled: 'true', PageSize: '12' });
+      const has = String(b.contains || '').replace(/[^\d*]/g, '').slice(0, 16); if (has.length >= 2) q.set('Contains', has);
+      const [list, price] = await Promise.all([
+        twilioCall(shop, `/AvailablePhoneNumbers/${cc}/${kind}.json?${q}`),
+        twilioCall(shop, `Countries/${cc}`, {}, 'https://pricing.twilio.com/v1/PhoneNumbers/').catch(() => null),
+      ]);
+      const p = (price?.phone_number_prices || []).find((x: any) => String(x.number_type).replace(/\W/g, '').toLowerCase() === kind.toLowerCase());
+      return json({ ok: true, numbers: (list.available_phone_numbers || []).map(numOut), price: p ? { month: Number(p.current_price || p.base_price), unit: price.price_unit || 'USD' } : null });
+    }
+    if (b.action === 'numbers-mine') {
+      const list = await twilioCall(shop, '/IncomingPhoneNumbers.json?PageSize=50');
+      return json({ ok: true, numbers: (list.incoming_phone_numbers || []).map(numOut), hook });
+    }
+    if (b.action === 'numbers-buy') {
+      const phone = String(b.phone || '');
+      if (!/^\+\d{8,15}$/.test(phone) || b.confirm !== phone) return json({ ok: false, error: 'Confirma el número que vas a comprar.' }, 400);
+      const n = await twilioCall(shop, '/IncomingPhoneNumbers.json', { method: 'POST', body: new URLSearchParams({ PhoneNumber: phone, SmsUrl: hook, SmsMethod: 'POST', FriendlyName: `Nexo · ${shop.cfg?.storeName || shop.slug}`.slice(0, 64) }) });
+      return json({ ok: true, number: numOut(n) });
+    }
+    if (b.action === 'numbers-link') { // un número que ya tenías: que sus SMS entren a Nexo
+      const sid = String(b.sid || ''); if (!/^PN[0-9a-fA-F]{32}$/.test(sid)) return json({ ok: false, error: 'Número no válido' }, 400);
+      const n = await twilioCall(shop, `/IncomingPhoneNumbers/${sid}.json`, { method: 'POST', body: new URLSearchParams({ SmsUrl: hook, SmsMethod: 'POST' }) });
+      return json({ ok: true, number: numOut(n) });
+    }
+  } catch (e) { return json({ ok: false, error: (e as Error).message }, 400); }
+  return json({ ok: false, error: 'acción' }, 400);
 }
 
 // ---------- Correo (Brevo) ----------
@@ -488,6 +541,7 @@ Deno.serve(async (req: Request) => {
       if (b?.action === 'send') return await send(req, slug, b);
       if (b?.action === 'broadcast') return await broadcast(req, slug, b);
       if (b?.action === 'qr-approve') return await qrApprove(req, b);
+      if (typeof b?.action === 'string' && b.action.startsWith('numbers-')) return await numbers(req, slug, b);
       if (b?.action === 'ping') {
         const g = await staffShop(req, slug, ['dueño', 'admin', 'supervisor', 'agente', 'lector']); if (g.error) return json({ ok: false });
         const shop = g.shop as Shop;

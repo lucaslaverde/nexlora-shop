@@ -108,3 +108,9 @@
 .ch-panel form button:last-child { background: #00a884; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
 .ch-attach { width: 36px !important; height: 36px; border-radius: 50%; border: 0; background: transparent !important; color: #54656f !important; font-size: 19px !important; cursor: pointer; flex: none; }
 .ch-attach:hover { background: rgba(0,0,0,.06) !important; }
+/* Conseguir número (Twilio) */
+.nx-numbers { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); display: grid; gap: 8px; }
+.nx-numbers h4 { margin: 0; }
+.nx-num { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
+.nx-num .mono { font-weight: 600; }
+.nx-num-msg { margin: 0; }

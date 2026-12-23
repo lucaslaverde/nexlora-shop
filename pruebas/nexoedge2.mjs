@@ -60,7 +60,7 @@ async function restFake(u, init) {
   throw new Error('ruta falsa no implementada: ' + m + ' ' + u.pathname + u.search);
 }
 const JWT = { 'jwt-due': { id: DUE, email: 'lucas@x.co' }, 'jwt-age': { id: AGE, email: 'ana@x.co' }, 'jwt-ajeno': { id: AJENO, email: 'z@x.co' }, 'jwt-cli': { id: CLI, email: 'carla@x.co' } };
-const sent = { wa: [], fb: [], ai: [], push: [], links: [] }; let aiReplyText = '¡Hola! La Taza 3D cuesta $25.000.';
+const sent = { wa: [], fb: [], ai: [], push: [], links: [], tw: [] }; let aiReplyText = '¡Hola! La Taza 3D cuesta $25.000.';
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   const res = (obj, status = 200) => new Response(obj === null ? '' : JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
@@ -75,6 +75,18 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.host === 'graph.facebook.com') { sent.wa.push({ url: u.pathname, body: JSON.parse(init.body) }); return res({ messages: [{ id: 'wamid.out.' + sent.wa.length }] }); }
   if (u.host === 'api.anthropic.com') { sent.ai.push({ key: init.headers['x-api-key'], body: JSON.parse(init.body) }); return res({ content: [{ type: 'text', text: aiReplyText }] }); }
   if (u.host === 'fcm.googleapis.com') { sent.push.push({ url, headers: init.headers, body: init.body, redirect: init.redirect }); return new Response('', { status: 201 }); }
+  if (u.host === 'api.twilio.com' || u.host === 'pricing.twilio.com') {
+    sent.tw.push({ url: u.pathname + u.search, method: init.method || 'GET', auth: init.headers?.Authorization, body: init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null });
+    if (u.host === 'pricing.twilio.com') return res({ iso_country: 'US', price_unit: 'USD', phone_number_prices: [{ number_type: 'local', base_price: '1.15', current_price: '1.15' }, { number_type: 'toll free', base_price: '2.15', current_price: '2.15' }] });
+    if (u.pathname.includes('/AvailablePhoneNumbers/')) return res({ available_phone_numbers: [{ phone_number: '+13055550101', friendly_name: '(305) 555-0101', locality: 'Miami', region: 'FL', iso_country: 'US', address_requirements: 'none', capabilities: { voice: true, SMS: true, MMS: true } }] });
+    if (u.pathname.endsWith('/IncomingPhoneNumbers.json') && init.method === 'POST') {
+      const b = Object.fromEntries(new URLSearchParams(String(init.body)));
+      if (b.PhoneNumber === '+13055550199') return res({ code: 21422, message: 'not available' }, 400);
+      return res({ sid: 'PN' + 'b'.repeat(32), phone_number: b.PhoneNumber, friendly_name: b.FriendlyName, iso_country: 'US', sms_url: b.SmsUrl, capabilities: { voice: true, sms: true, mms: true } });
+    }
+    if (u.pathname.endsWith('/IncomingPhoneNumbers.json')) return res({ incoming_phone_numbers: [{ sid: 'PN' + 'a'.repeat(32), phone_number: '+13055550000', friendly_name: 'Viejo', sms_url: 'https://otro.sitio/sms', capabilities: { voice: true, sms: true } }] });
+    if (/\/IncomingPhoneNumbers\/PN\w+\.json$/.test(u.pathname)) { const b = Object.fromEntries(new URLSearchParams(String(init.body))); return res({ sid: u.pathname.match(/PN\w+/)[0], phone_number: '+13055550000', sms_url: b.SmsUrl, capabilities: { sms: true } }); }
+  }
   throw new Error('fetch inesperado ' + url);
 };
 
@@ -234,6 +246,35 @@ const nPush = sent.push.length;
 j = await (await internal(reply)).json();
 ok(j.pushed === 1 && sent.push.at(-1).url.endsWith('cli') && decryptPush(Buffer.from(sent.push.at(-1).body)).body.includes('pedido'), 'el cliente con cuenta recibe aviso cuando la tienda le responde');
 ok(sent.push.length === nPush + 1, 'el aviso al cliente no le llega al equipo');
+
+// 9) Conseguir número (Twilio): solo el dueño busca, compra y conecta números reales
+const SID = 'AC' + 'c'.repeat(32);
+j = await (await act('jwt-due', { action: 'numbers-search', country: 'US' })).json();
+ok(j.ok === false && /Account SID/.test(j.error), 'sin cuenta Twilio, buscar números pide el SID y el token');
+await q(`update public.shop_admin set data = jsonb_set(data, '{settings,nexo,sms}', $2) where shop_id = $1`, [shop, JSON.stringify({ sid: SID, from: '' })]);
+await q('insert into public.shop_secrets (shop_id, name, value) values ($1, $2, $3)', [shop, 'twilio_token', 'f'.repeat(32)]);
+r = await act('jwt-age', { action: 'numbers-search', country: 'US' });
+ok(r.status === 403, 'un asesor no puede buscar ni comprar números');
+const nTw = sent.tw.length;
+j = await (await act('jwt-due', { action: 'numbers-search', country: 'us', kind: 'local', contains: '305abc' })).json();
+const twSearch = sent.tw.slice(nTw).find(x => x.url.includes('AvailablePhoneNumbers'));
+ok(j.ok && j.numbers[0].phone === '+13055550101' && j.numbers[0].sms && j.price?.month === 1.15 && j.price.unit === 'USD', 'buscar devuelve números reales con su precio por mes');
+ok(twSearch.url.includes(`/Accounts/${SID}/AvailablePhoneNumbers/US/Local.json`) && twSearch.url.includes('SmsEnabled=true') && twSearch.url.includes('Contains=305') && twSearch.auth === 'Basic ' + btoa(`${SID}:${'f'.repeat(32)}`), 'la búsqueda va a la cuenta del dueño, solo con SMS y sin letras raras');
+j = await (await act('jwt-due', { action: 'numbers-search', country: 'U1' })).json();
+ok(j.ok === false, 'país inválido → rechazado');
+j = await (await act('jwt-due', { action: 'numbers-buy', phone: '+13055550101' })).json();
+ok(j.ok === false && !sent.tw.some(x => x.method === 'POST' && x.url.endsWith('/IncomingPhoneNumbers.json')), 'comprar sin confirmar el número no compra nada');
+j = await (await act('jwt-due', { action: 'numbers-buy', phone: '+13055550101', confirm: '+13055550101' })).json();
+const buyReq = sent.tw.find(x => x.method === 'POST' && x.url.endsWith('/IncomingPhoneNumbers.json'));
+ok(j.ok && j.number.phone === '+13055550101' && j.number.linked === true && buyReq.body.SmsUrl === FN + '?tienda=tienda&canal=sms' && buyReq.body.SmsMethod === 'POST', 'comprar deja el número conectado a los SMS de Nexo');
+j = await (await act('jwt-due', { action: 'numbers-buy', phone: '+13055550199', confirm: '+13055550199' })).json();
+ok(j.ok === false && /ya no está disponible/.test(j.error), 'si Twilio dice que ya no está, se explica en español');
+j = await (await act('jwt-due', { action: 'numbers-mine' })).json();
+ok(j.ok && j.numbers[0].linked === false && j.hook.endsWith('canal=sms'), 'lista tus números y marca los que no apuntan a Nexo');
+j = await (await act('jwt-due', { action: 'numbers-link', sid: 'PN' + 'a'.repeat(32) })).json();
+ok(j.ok && j.number.linked === true, 'conectar un número viejo lo apunta a Nexo');
+j = await (await act('jwt-due', { action: 'numbers-link', sid: '../../Messages' })).json();
+ok(j.ok === false, 'conectar con un id raro → rechazado');
 
 // Sin secretos VAPID: la función genera sus claves una vez y las guarda en la base
 ENV.VAPID_PUBLIC = ''; ENV.VAPID_PRIVATE = '';
