@@ -5,6 +5,7 @@ drop function if exists public.biz_on_thread();
 drop function if exists public.biz_today(uuid);
 drop function if exists public.biz_stats(uuid, int);
 drop function if exists public.biz_confirm(uuid, text, text);
+drop function if exists public.biz_import(uuid, jsonb);
 drop function if exists public.biz_merge(uuid, uuid);
 drop function if exists public.biz_duplicates(uuid);
 drop function if exists public.biz_contact_orders(uuid);

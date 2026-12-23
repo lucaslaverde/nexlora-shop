@@ -87,7 +87,7 @@ function ImportCrm() {
       <p className="bz-help" style={{ fontSize: 13.5 }}>Copia aquí los clientes que ya tienes en el CRM del panel de la tienda. No repite a nadie que ya exista por celular o correo, y no cambia nada en el panel.</p>
       {plan === null ? <button className="bz-btn ghost sm" style={{ marginTop: 10 }} onClick={check} disabled={busy}>{busy ? 'Revisando…' : 'Revisar clientes del panel'}</button>
         : plan.length === 0 ? <Note kind="ok">{done != null ? 'Listo: ya están todos aquí.' : 'No hay clientes nuevos por traer: ya están todos aquí.'}</Note>
-        : <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}><button className="bz-btn sm" onClick={run} disabled={busy}>{busy ? `Trayendo… ${done || 0}` : `Traer ${plan.length} ${plan.length === 1 ? 'cliente' : 'clientes'}`}</button><span className="bz-help">Sus celulares quedan como «anotados por el equipo», no como verificados.</span></div>}
+        : <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}><button className="bz-btn sm" onClick={run} disabled={busy}>{busy ? `Trayendo… ${done || 0}` : `Traer ${plan.length} ${plan.length === 1 ? 'cliente' : 'clientes'}`}</button><span className="bz-help">Sus celulares y correos llegan como «dice ser»: no se unen a chats ni muestran pedidos hasta que un supervisor los confirme en la ficha.</span></div>}
       <Err msg={err} />
     </div>
   );

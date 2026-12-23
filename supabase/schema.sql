@@ -2883,6 +2883,30 @@ begin
   return true;
 end $$;
 
+-- Traer clientes del CRM del panel (solo el dueño). Lo que dijeron en la tienda entra como «dice ser» (claimed):
+-- no une chats ni muestra pedidos hasta que un supervisor lo confirme.
+create or replace function public.biz_import(p_shop uuid, p_rows jsonb) returns int
+language plpgsql volatile security definer set search_path = public as $$
+declare r jsonb; n int := 0; ph text; em text;
+begin
+  if public.nx_shop_rank(p_shop) < 5 then raise exception 'Solo el dueño trae clientes del panel'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 5000 then raise exception 'Lista no válida (máximo 5000)'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    begin
+      ph := public.biz_norm_phone(r->>'phone'); em := public.biz_norm_email(r->>'email');
+      insert into public.biz_contacts (shop_id, name, tags, city, source, claimed)
+      values (p_shop, left(coalesce(nullif(trim(r->>'name'), ''), split_part(em, '@', 1), ph, 'Cliente'), 80),
+        coalesce(array(select left(x, 40) from jsonb_array_elements_text(case when jsonb_typeof(r->'tags') = 'array' then r->'tags' else '[]' end) x limit 20), '{}'),
+        left(coalesce(r->>'city', ''), 60), 'panel',
+        jsonb_build_object('phones', case when ph is null then '[]'::jsonb else jsonb_build_array(ph) end,
+                           'emails', case when em is null then '[]'::jsonb else jsonb_build_array(em) end));
+      n := n + 1;
+    exception when others then null; -- dato inválido: se salta
+    end;
+  end loop;
+  return n;
+end $$;
+
 -- Estadísticas del negocio (supervisor o más). p_days: 1 a 366.
 create or replace function public.biz_stats(p_shop uuid, p_days int default 30) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -2980,9 +3004,9 @@ begin
 end $$;
 
 revoke execute on function public.biz_contact_orders(uuid), public.biz_duplicates(uuid), public.biz_merge(uuid, uuid), public.biz_confirm(uuid, text, text),
-  public.biz_stats(uuid, int), public.biz_today(uuid) from public, anon;
+  public.biz_import(uuid, jsonb), public.biz_stats(uuid, int), public.biz_today(uuid) from public, anon;
 grant execute on function public.biz_contact_orders(uuid), public.biz_duplicates(uuid), public.biz_merge(uuid, uuid), public.biz_confirm(uuid, text, text),
-  public.biz_stats(uuid, int), public.biz_today(uuid) to authenticated;
+  public.biz_import(uuid, jsonb), public.biz_stats(uuid, int), public.biz_today(uuid) to authenticated;
 
 -- Tiempo real para contactos y oportunidades (RLS decide quién los recibe).
 do $$ begin

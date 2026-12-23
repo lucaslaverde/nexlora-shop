@@ -31,18 +31,14 @@ export function importPlan(customers, existing) {
     if (!k.name && !ph && !em) continue;
     if ((ph.length >= 7 && phones.has(ph)) || (em && mails.has(em))) continue;
     if (ph.length >= 7) phones.add(ph); if (em) mails.add(em);
-    out.push({ name: String(k.name || em.split('@')[0] || '+' + ph).slice(0, 80), phones: k.phone ? [String(k.phone)] : [], emails: em ? [em] : [], tags: (Array.isArray(k.tags) ? k.tags : []).slice(0, 20).map(String), city: String(k.city || '').slice(0, 60), source: 'panel' });
+    out.push({ name: String(k.name || '').slice(0, 80), phone: k.phone ? String(k.phone) : '', email: em, tags: (Array.isArray(k.tags) ? k.tags : []).slice(0, 20).map(String), city: String(k.city || '').slice(0, 60) });
   }
   return out;
 }
+// Lo del panel entra como «dice ser»: un supervisor lo confirma antes de unir chats o mostrar pedidos.
 export async function addContacts(shop, rows, onProgress) {
   const c = await sb(); let n = 0;
-  for (let i = 0; i < rows.length; i += 50) {
-    const part = rows.slice(i, i + 50).map(r => ({ ...r, shop_id: shop }));
-    try { must(await c.from('biz_contacts').insert(part)); n += part.length; }
-    catch { for (const r of part) { try { must(await c.from('biz_contacts').insert(r)); n++; } catch { /* dato inválido: se salta */ } } }
-    onProgress?.(n);
-  }
+  for (let i = 0; i < rows.length; i += 200) { n += must(await c.rpc('biz_import', { p_shop: shop, p_rows: rows.slice(i, i + 200) })) || 0; onProgress?.(n); }
   return n;
 }
 export async function delContact(id) { const c = await sb(); must(await c.from('biz_contacts').delete().eq('id', id)); }
@@ -111,7 +107,8 @@ export async function liveBiz(shop, onContact, onDeal) {
 
 // ---------- Descargas CSV (seguras para Excel) ----------
 // Una celda que empieza por = + - @ (o tab/salto) se abre como fórmula en Excel: se le antepone ' para que sea texto.
-const cell = v => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
+// Neutraliza fórmulas al inicio y tras cualquier separador o salto (Excel en español usa «;»).
+const cell = v => `"${String(v ?? '').replace(/(^|[;,\t\r\n])(\s*)([=+\-@])/g, "$1$2'$3").replace(/"/g, '""')}"`;
 export function downloadCsv(name, rows) {
   const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);

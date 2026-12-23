@@ -14,3 +14,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 10. Seguridad: las descargas CSV neutralizan celdas que empiezan por = + - @ (evita fórmulas maliciosas al abrir en Excel); una sola función para todas.
 11. Contactos: el dueño trae de un clic los clientes del CRM del panel (sin repetir por celular o correo; quedan como datos anotados, no verificados).
 12. Social: un texto prometía que la conexión con NexSocial «ya estaba acordada»; ahora dice la verdad (en preparación).
+13. Seguridad: los clientes traídos del panel entran como «dice ser» (función biz_import, solo dueño) y el CSV neutraliza fórmulas tras cualquier separador.

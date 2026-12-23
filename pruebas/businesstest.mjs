@@ -104,6 +104,13 @@ ok(!!(await as(AGE, () => err(() => q(`select public.biz_merge($1, $2)`, [c1.id,
 const delA = await as(AGE, () => q(`delete from public.biz_contacts where id = $1`, [web.id]));
 ok(delA.affectedRows === 0, 'un asesor no borra contactos');
 
+// Traer clientes del panel: entran como «dice ser»
+ok(!!(await as(SUP, () => err(() => q(`select public.biz_import($1, '[{"name":"X","phone":"3009990000"}]'::jsonb)`, [shop])))), 'solo el dueño trae clientes del panel');
+const nImp = (await as(DUE, () => q(`select public.biz_import($1, $2::jsonb) n`, [shop, JSON.stringify([{ name: 'Panel Uno', phone: '3009990001', email: 'Uno@Correo.com', tags: ['vip'] }, { name: '', phone: '', email: '' }, { phone: '+5491155550000' }])]))).rows[0].n;
+const imp = (await q(`select * from public.biz_contacts where source = 'panel' and shop_id = $1 order by created_at`, [shop])).rows;
+ok(nImp === 3 && imp[0].phones.length === 0 && !imp[0].keys.length && imp[0].claimed.phones[0] === '+573009990001' && imp[0].claimed.emails[0] === 'uno@correo.com' && imp[0].tags[0] === 'vip', 'lo del panel no une chats ni da pedidos: queda «dice ser» hasta confirmar');
+ok(imp.some(x => x.claimed.phones[0] === '+5491155550000'), 'un celular internacional del panel se guarda tal cual');
+
 // Confirmar un dato dicho y unir
 ok(!!(await as(AGE, () => err(() => q(`select public.biz_confirm($1, 'phone', '3001112233')`, [sms.id])))), 'un asesor no confirma datos (daría acceso a pedidos sin prueba)');
 ok(await as(SUP, () => err(() => q(`select public.biz_confirm($1, 'phone', '3001112233')`, [sms.id]))) === null
