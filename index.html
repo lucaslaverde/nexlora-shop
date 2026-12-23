@@ -18,7 +18,9 @@
     <div id="root"></div>
     <script>
       // Enlace de «Olvidé mi contraseña»: la contraseña nueva se crea en Nexo (nexo.html).
-      if (/type=recovery/.test(location.hash + location.search)) location.replace('./nexo.html' + location.search + location.hash);
+      // (No si es de un comprador de una tienda: ese enlace lo atiende «Mi cuenta» de la tienda.)
+      var nxBuyer = /[?&]tienda=/.test(location.search); try { nxBuyer = nxBuyer || !!localStorage.getItem('nx-buyer-reset'); } catch (e) {}
+      if (!nxBuyer && /type=recovery/.test(location.hash + location.search)) location.replace('./nexo.html' + location.search + location.hash);
     </script>
     <script src="./nx-config.js"></script>
     <script type="module" src="/src/main.jsx"></script>

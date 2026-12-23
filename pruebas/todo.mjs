@@ -12,7 +12,7 @@ const viejo = TMP + '/nx-esquema-viejo.sql';
 writeFileSync(viejo, execFileSync('git', ['show', '073db0b:supabase/schema.sql'], { cwd: ROOT, maxBuffer: 1e8 }));
 
 const ALL = {
-  logica: [['logica.mjs']], compra: [['compra.mjs']], privacidad: [['privacidad.mjs']], panel: [['panel.mjs']], editor: [['editor.mjs']], popkids: [['popkids.mjs', TMP]], perfumes: [['perfumes.mjs']], descuentos: [['descuentos-shopify.mjs']], cuotas: [['cuotas-odoo.mjs']], proyecto3d: [['proyecto3d.mjs']], crm: [['crm.mjs']],
+  logica: [['logica.mjs']], compra: [['compra.mjs']], privacidad: [['privacidad.mjs']], panel: [['panel.mjs']], editor: [['editor.mjs']], popkids: [['popkids.mjs', TMP]], perfumes: [['perfumes.mjs']], descuentos: [['descuentos-shopify.mjs']], cuotas: [['cuotas-odoo.mjs']], proyecto3d: [['proyecto3d.mjs']], crm: [['crm.mjs']], cuentas: [['cuentas.mjs']],
   drop: [['e2e-drop.mjs', process.env.URL0 || 'http://localhost:4317/', TMP]], base: [['dbtest.mjs', ROOT]], wompi: [['wompitest.mjs', ROOT]],
   migracion: [['migtest.mjs', ROOT, viejo]], servidor: [['e2e5.mjs', process.env.URL0 || 'http://localhost:4317/'], +(process.env.PUERTO_BASE || 54321)], pago: [['e2ewompi.mjs', process.env.URL0 || 'http://localhost:4317/'], +(process.env.PUERTO_BASE || 54321) + 10], auditor: [['auditar.mjs', TMP + '/nx-auditoria.json']],
 };

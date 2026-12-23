@@ -7,6 +7,7 @@ import { initialMode } from './server/client.js';
 import { currentStore } from './stores/registry.js';
 import { loadTemplate } from './stores/templates.js';
 import { startLiquid } from './liquid.js';
+import { captureAuthHash } from './storefront/buyer.js';
 // Mismo orden de siempre: primero los estilos de los componentes, luego los generales.
 import './sections/prestige.css';
 import './admin/discounts.css';
@@ -23,6 +24,7 @@ import './glass.css';
 import './admin/pro.css';
 import './storefront/theme.css';
 
+captureAuthHash(); // vuelta del correo de la cuenta del comprador (antes de pintar)
 startLiquid();
 
 // Sin internet: en producción la app queda guardada en el navegador (public/sw.js).

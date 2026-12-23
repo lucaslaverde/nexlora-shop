@@ -1,0 +1,81 @@
+// Cuentas de cliente (demo): crear cuenta, ver los pedidos con ese correo, salir, entrar, contraseña equivocada.
+// Requiere npx vite preview. Uso: URL0=http://localhost:4417/ node pruebas/cuentas.mjs
+import { browser, page, sleep, click, setVal } from './lib.mjs';
+const U = process.env.URL0 || 'http://localhost:4317/';
+let bad = 0;
+const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) bad++; };
+const b = await browser();
+const p = await page(b, { w: 420, h: 900 });
+const KEY = 'nexlora-shop-v5';
+const txt = () => p.evaluate(() => document.querySelector('.sf-ord-wrap')?.innerText || '');
+const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await sleep(900); };
+const fill = async (f) => { for (const [k, v] of Object.entries(f)) await setVal(p, `.sf-acc-form input[aria-label="${k}"]`, v); };
+
+await p.goto(U + 'nx-config.js');
+await p.evaluate(() => { localStorage.setItem('nx-store-current', 'aurora'); ['g1', 'g2', 'g3', 'g4'].forEach(g => { localStorage.setItem('nx-game-' + g, '1'); localStorage.setItem('nx-game-done-' + g, '1'); }); });
+await p.goto(U + '#/tienda');
+await sleep(2000);
+const s = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
+// Un cliente con correo y pedidos con enlace.
+const cnt = c => s.orders.filter(o => o.token && o.customerId === c.id).length;
+const c = s.customers.filter(x => x.email && cnt(x) > 0).sort((a, b2) => cnt(b2) - cnt(a))[0];
+ok(!!c, `hay un cliente de prueba con pedidos (${c?.email}, ${c && cnt(c)} pedidos)`);
+const N = cnt(c);
+
+await go('#/tienda/cuenta');
+let t = await txt();
+ok(/Entrar/.test(t) && /Crear cuenta/.test(t), 'sin sesión: muestra Entrar / Crear cuenta');
+await click(p, '.sf-acc-tabs button', 'Crear cuenta'); await sleep(200);
+await fill({ Nombre: c.name, Correo: c.email.toUpperCase(), 'Contraseña': 'corta' });
+await click(p, '.sf-acc-form .sf-btn', 'Crear'); await sleep(400);
+ok(/al menos 8/.test(await txt()), 'contraseña corta: avisa');
+await fill({ 'Contraseña': 'clave-segura-1' });
+await click(p, '.sf-acc-form .sf-btn', 'Crear'); await sleep(900);
+t = await txt();
+const rows = await p.evaluate(() => document.querySelectorAll('.sf-ord-wrap .sf-mine')[0]?.querySelectorAll('.sf-mine-row').length || 0);
+ok(/Mi cuenta/.test(t) && t.includes(c.email.toLowerCase()), 'crea la cuenta y entra («Mi cuenta» con su correo)');
+ok(rows === N, `ve sus ${N} pedidos (vio ${rows})`);
+const href = await p.evaluate(() => document.querySelector('.sf-ord-wrap .sf-mine-row')?.getAttribute('href') || '');
+ok(/^#\/tienda\/pedido\/\d+\/\S{16,}/.test(href), 'cada pedido abre su página de seguimiento');
+await go(href); ok(/Pedido/.test(await p.evaluate(() => document.body.innerText)), 'la página del pedido abre');
+await go('#/tienda/cuenta');
+await click(p, '.sf-acc-head .sf-link', 'Cerrar sesión'); await sleep(500);
+ok(/Crear cuenta/.test(await txt()), 'cerrar sesión vuelve a Entrar');
+await fill({ Correo: c.email, 'Contraseña': 'otra-clave-99' });
+await click(p, '.sf-acc-form .sf-btn', 'Entrar'); await sleep(500);
+ok(/incorrectos/.test(await txt()), 'contraseña equivocada: no entra');
+await fill({ 'Contraseña': 'clave-segura-1' });
+await click(p, '.sf-acc-form .sf-btn', 'Entrar'); await sleep(900);
+ok(/Mi cuenta/.test(await txt()), 'entra con la contraseña correcta');
+await click(p, '.sf-acc-head .sf-link', 'Cerrar sesión'); await sleep(400);
+await click(p, '.sf-acc-tabs button', 'Crear cuenta'); await sleep(200);
+await fill({ Nombre: 'Otro', Correo: c.email, 'Contraseña': 'clave-segura-2' });
+await click(p, '.sf-acc-form .sf-btn', 'Crear'); await sleep(500);
+ok(/Ya hay una cuenta/.test(await txt()), 'no deja crear otra cuenta con el mismo correo');
+await click(p, '.sf-acc-tabs button', 'Crear cuenta');
+await fill({ Nombre: 'Nueva Persona', Correo: 'nueva.persona@correo.co', 'Contraseña': 'clave-segura-3' });
+await click(p, '.sf-acc-form .sf-btn', 'Crear'); await sleep(900);
+ok(/Todavía no hay pedidos/.test(await txt()), 'cuenta sin compras: lo explica');
+// Vuelta del correo: solo abre sesión si este navegador pidió ese correo y ese tipo.
+const jwt = em => 'x.' + Buffer.from(JSON.stringify({ email: em, sub: 'u1' })).toString('base64url') + '.y';
+const tryHash = async (marker, em, type) => {
+  const p2 = await page(b);
+  await p2.goto(U + 'nx-config.js');
+  await p2.evaluate(m => { localStorage.clear(); if (m) localStorage.setItem('nx-buyer-reset', JSON.stringify(m)); }, marker);
+  await p2.goto(U + `?tienda=prueba#access_token=${jwt(em)}&refresh_token=r1&expires_in=3600&token_type=bearer&type=${type}`); await sleep(800);
+  const r = await p2.evaluate(() => ({ s: Object.keys(localStorage).filter(k => k.startsWith('nx-buyer|')).map(k => JSON.parse(localStorage.getItem(k)))[0] || null, h: location.hash }));
+  await p2.close(); return r;
+};
+const M = { url: U + '?tienda=prueba', at: Date.now(), email: 'ana@x.co', type: 'recovery' };
+let r = await tryHash(M, 'ana@x.co', 'recovery');
+ok(r.s?.email === 'ana@x.co' && r.s.recovery === true && r.h === '#/tienda/cuenta', 'enlace de recuperación pedido aquí: abre «contraseña nueva» y limpia el enlace');
+r = await tryHash(M, 'otra@x.co', 'recovery');
+ok(!r.s && r.h === '#/tienda/cuenta', 'enlace con la sesión de OTRO correo: no abre sesión');
+r = await tryHash(null, 'ana@x.co', 'recovery');
+ok(!r.s, 'enlace sin haberlo pedido en este navegador: no abre sesión');
+r = await tryHash(M, 'ana@x.co', 'signup');
+ok(!r.s, 'tipo distinto al pedido: no abre sesión');
+ok(!p.errors.length, 'sin errores en la página' + (p.errors.length ? ': ' + p.errors.join(' | ') : ''));
+await b.close();
+console.log(bad ? `CUENTAS: ${bad} FALLAS` : 'CUENTAS OK');
+process.exit(bad ? 1 : 0);

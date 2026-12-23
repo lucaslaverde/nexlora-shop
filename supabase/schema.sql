@@ -327,7 +327,7 @@ language plpgsql stable set search_path = public as $$
 declare
   subtotal numeric := 0; autos jsonb := '[]'; sset jsonb := '[]'; d jsonb; x jsonb; r jsonb; v jsonb; vs jsonb; i int := 0; solo numeric;
   k text; err text; code_errors jsonb := '{}'; first_err text; codes text[] := '{}'; ship_code jsonb; ncodes int := 0; miss int;
-  clash jsonb; clash_code jsonb; rest jsonb;
+  clash jsonb; clash_code jsonb; rest jsonb; seen text[] := '{}';
   tier_lines jsonb := '{}'; tier_disc numeric := 0; auto_disc numeric := 0; code_disc numeric := 0; auto jsonb; okcodes jsonb := '[]'; autos_out jsonb := '[]';
   sh jsonb; zone jsonb; rr jsonb; ship numeric := 0; after numeric; total numeric; free_ship boolean := false; code_note text := '';
   c jsonb; cod_ok boolean := true; cod_why text; dep text := coalesce(opts->>'department', '');
@@ -348,15 +348,18 @@ begin
   end loop;
   -- 2) Códigos, en el orden en que se escribieron.
   select coalesce(array_agg(u order by o), '{}') into codes from (
-    select u, min(o) o from (select upper(btrim(t)) u, o from (
+    select u, min(o) o from (select left(upper(btrim(t)), 40) u, o from (
       select value t, o from jsonb_array_elements_text(case when jsonb_typeof(opts->'codes') = 'array' then opts->'codes' else '[]' end) with ordinality a(value, o)
       union all select t, 1000 + o from unnest(string_to_array(left(coalesce(opts->>'code', ''), 1000), ',')) with ordinality b(t, o)) z) y
     where u <> '' group by u) w;
   -- Tope de códigos revisados por intento (válidos o no) y de largo: no sirve para adivinar códigos en masa.
-  codes := (select coalesce(array_agg(left(q.cx, 40) order by q.co), '{}') from unnest(codes[1:10]) with ordinality q(cx, co));
+  codes := codes[1:10]; -- (ya recortados a 40 antes de quitar repetidos, igual que la tienda)
   foreach k in array codes loop
     d := public.nx_find_code(p_shop, doc, k);
     err := public.nx_code_error(doc, d, subtotal, opts->'contact');
+    -- Dos textos que llevan al mismo descuento cuentan una sola vez.
+    if err is null and d->>'id' = any(seen) then err := 'Este descuento ya está aplicado'; end if;
+    if d is not null then seen := seen || (d->>'id'); end if;
     if err is null and coalesce((d->>'once')::boolean, false) and p_shop is not null and opts->'contact' is not null
        and exists (select 1 from public.records o where o.shop_id = p_shop and o.kind = 'orders' and coalesce(o.data->>'payment', '') <> 'cancelado'
                    and (upper(d->>'code') = any(string_to_array(upper(coalesce(o.data->>'code', '')), ',')) or coalesce(o.data->'codes', '[]') ? upper(d->>'code'))
@@ -878,6 +881,34 @@ grant execute on function public.get_storefront(text), public.quote_cart(text, j
 grant execute on function public.create_shop(text, text, jsonb, jsonb, jsonb), public.nx_is_owner(uuid), public.adjust_stock(uuid, jsonb) to authenticated;
 revoke execute on function public.nx_class(jsonb), public.nx_combines(jsonb, jsonb) from public, anon;
 revoke execute on function public.nx_combos(jsonb), public.nx_okwith(jsonb, jsonb), public.nx_combines_all(jsonb, jsonb), public.nx_need(jsonb), public.nx_prod_offs(jsonb, jsonb), public.nx_value(jsonb, jsonb, numeric) from public, anon;
+
+-- "Mi cuenta" del comprador: con sesión (Supabase Auth) y correo confirmado, sus pedidos en esta tienda.
+-- Solo los pedidos cuyo correo es el de la cuenta; devuelve lo mismo que el enlace privado (sin costos ni notas).
+create or replace function public.my_orders(p_slug text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.shops; em text; nm text; last jsonb;
+begin
+  select lower(btrim(u.email)), coalesce(u.raw_user_meta_data->>'name', '') into em, nm
+    from auth.users u where u.id = auth.uid() and u.email_confirmed_at is not null;
+  if coalesce(em, '') = '' then return null; end if;
+  select * into s from public.shops where slug = lower(p_slug);
+  if s.id is null then return null; end if;
+  -- El perfil sale del último pedido hecho con ese mismo correo (no del CRM, que puede unir contactos por celular).
+  select r.data into last from public.records r
+    where r.shop_id = s.id and r.kind = 'orders' and lower(btrim(coalesce(r.data->'customer'->>'email', ''))) = em
+    order by (r.data->>'number')::int desc limit 1;
+  return jsonb_build_object(
+    'email', em,
+    'name', coalesce(nullif(last->'customer'->>'name', ''), nm),
+    'profile', case when last is null then null else jsonb_build_object('name', last->'customer'->'name', 'phone', last->'customer'->'phone', 'department', last->'department', 'city', last->'city', 'address', last->'address') end,
+    'orders', coalesce((select jsonb_agg(public.nx_public_order(public.nx_wompi_overlay(s.id, q.data), null) order by q.n desc) from (
+        select r.data, (r.data->>'number')::int n from public.records r
+        where r.shop_id = s.id and r.kind = 'orders' and r.data->>'token' is not null
+          and lower(btrim(coalesce(r.data->'customer'->>'email', ''))) = em
+        order by (r.data->>'number')::int desc limit 100) q), '[]'::jsonb));
+end $$;
+revoke execute on function public.my_orders(text) from public, anon;
+grant execute on function public.my_orders(text) to authenticated;
 grant execute on function public.nx_class(jsonb), public.nx_combines(jsonb, jsonb) to authenticated;
 grant execute on function public.nx_live(jsonb, timestamptz), public.nx_money(numeric), public.nx_phone(text), public.nx_same_person(jsonb, jsonb),
   public.nx_find_code(uuid, jsonb, text), public.nx_code_error(jsonb, jsonb, numeric, jsonb), public.nx_price(uuid, jsonb, jsonb, jsonb), public.nx_lines(jsonb, jsonb), public.nx_line_in(jsonb, jsonb), public.nx_rule(jsonb, jsonb, jsonb, boolean) to authenticated;

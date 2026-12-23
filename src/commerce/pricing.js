@@ -241,9 +241,13 @@ export function priceCart(state, lines, opts = {}) {
   for (const d of order) if (solo.get(d) > 0 && combinesAll(d, set)) set.push(d);
   // 2) Códigos, en el orden en que se escribieron.
   const codeErrors = {}; const shipCodes = []; let codesCount = 0;
+  const seen = new Set();
   for (const k of codeList(opts)) {
     const d = findCode(state, k);
     let err = validateCode(state, d, { subtotal, contactId: opts.contactId });
+    // Dos textos que llevan al mismo descuento cuentan una sola vez.
+    if (!err && seen.has(d.id)) err = 'Este descuento ya está aplicado';
+    if (d) seen.add(d.id);
     if (!err && d.once && usedBy(state, d, opts.contactId)) err = 'Ya usaste este código';
     if (!err && d.type !== 'envio' && ++codesCount > MAX_CODES) err = `Puedes usar máximo ${MAX_CODES} códigos de descuento`;
     if (!err && d.type === 'envio' && shipCodes.length) err = 'Solo se puede usar un código de envío gratis';

@@ -78,6 +78,12 @@ s = st([...many, { id: 'e1', code: 'ENVIO1', type: 'envio' }, { id: 'e2', code: 
 r = priceCart(s, [L(a, 1)], { code: 'C0,C1,C2,C3,C4,C5,ENVIO1,ENVIO2', department: 'Antioquia' });
 eq([r.codeDiscount, !!r.codeErrors.C5, r.shipping, !!r.codeErrors.ENVIO2], [5000, true, 0, true], 'máximo 5 códigos y 1 solo de envío');
 
+// El mismo código escrito de varias formas (espacios, minúsculas, o más largo que 40 letras) cuenta una sola vez.
+const C40 = 'A'.repeat(40);
+s = st([{ id: 'l40', code: C40, type: 'porcentaje', value: 10, combinesWith: { producto: true, pedido: true, envio: true } }]);
+r = priceCart(s, [L(a, 1)], { code: [C40, C40 + '1', ' ' + C40.toLowerCase() + '2 ', C40 + 'ZZ'].join(',') });
+eq([r.codeDiscount, r.codes.length], [10000, 1], 'un código repetido con otro texto no se suma dos veces');
+
 // Envío gratis que no combina con la oferta: gana la oferta.
 s = st([
   { id: 'of', auto: true, title: 'Oferta', type: 'porcentaje', value: 10, combinesWith: { producto: false, pedido: false, envio: false } },

@@ -46,11 +46,14 @@ function Login() {
         const { error } = await c.auth.signInWithPassword(f); if (error) throw error;
         server.reload();
       } else if (mode === 'crear') {
+        try { localStorage.removeItem('nx-buyer-reset'); } catch { /* el correo del dueño vuelve al panel, no a una tienda */ }
         if (f.password.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
         const { data, error } = await c.auth.signUp({ ...f, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error;
         if (data.session) server.reload(); else setMsg('Te enviamos un correo para confirmar la cuenta. Ábrelo y luego entra aquí.');
       } else {
-        const { error } = await c.auth.resetPasswordForEmail(f.email, { redirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'nexo.html' }); // allí se crea la contraseña nueva if (error) throw error;
+        try { localStorage.removeItem('nx-buyer-reset'); } catch { /* */ }
+        // La contraseña nueva se crea en Nexo (nexo.html).
+        const { error } = await c.auth.resetPasswordForEmail(f.email, { redirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'nexo.html' }); if (error) throw error;
         setMsg('Si el correo existe, te llegó un enlace para cambiar la contraseña.');
       }
     } catch (e2) { setMsg('⚠️ ' + errText(e2)); }
