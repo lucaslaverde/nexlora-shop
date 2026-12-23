@@ -51,6 +51,17 @@ export const inviteCreate = (shop, role, name) => call('nexo_invite_create', { p
 export const inviteInfo = t => call('nexo_invite_info', { p_token: t });
 export const inviteAccept = t => call('nexo_invite_accept', { p_token: t });
 export const inviteRevoke = (shop, id) => call('nexo_invite_revoke', { p_shop: shop, p_id: id });
+// Niveles del equipo (los mismos que en la base de datos).
+export const RANK = { 'dueño': 5, admin: 4, supervisor: 3, agente: 2, lector: 1 };
+export const can = (role, n) => (RANK[role] || 0) >= n;
+export const ROLE_LABEL = { 'dueño': 'Dueño', admin: 'Administrador', supervisor: 'Supervisor', agente: 'Asesor', lector: 'Solo lectura' };
+export const ROLE_HELP = {
+  admin: 'Todo lo del supervisor, más invitar, quitar y cambiar niveles',
+  supervisor: 'Todo lo del asesor, más difusiones, respuestas rápidas y borrar cualquier tarea',
+  agente: 'Responde, asigna y maneja tareas (borra solo las suyas)',
+  lector: 'Ve los chats y las tareas, pero no escribe ni cambia nada',
+};
+export const memberRole = (shop, user, role) => call('nexo_member_role', { p_shop: shop, p_user: user, p_role: role });
 export const memberRemove = (shop, user) => call('nexo_member_remove', { p_shop: shop, p_user: user });
 
 // ---------- Chats del equipo ----------

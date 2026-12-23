@@ -150,6 +150,41 @@ ok(!!tokX, 'un admin puede invitar asesores');
 await as(DUE, () => q(`select public.nexo_member_remove($1, $2)`, [shop.id, ADM]));
 ok(!!(await as(OTRO, () => err(() => q(`select public.nexo_invite_accept($1)`, [tokX])))), 'si sacan al admin, sus invitaciones dejan de valer');
 
+// Niveles del equipo: lector, asesor, supervisor, admin
+const LEC = U('7'), SUP = U('8'), AD2 = U('9');
+await q(`insert into auth.users values ('${LEC}', 'lec@x.co'), ('${SUP}', 'sup@x.co'), ('${AD2}', 'ad2@x.co')`);
+const join = async (who, role, by = DUE) => { const t = (await one(by, `select public.nexo_invite_create($1, $2, 'x') r`, [shop.id, role])).r; await as(who, () => q(`select public.nexo_invite_accept($1)`, [t])); };
+await join(LEC, 'lector'); await join(SUP, 'supervisor'); await join(AD2, 'admin');
+ok((await as(LEC, () => q('select id from public.chat_threads where id = $1', [st.thread]))).rows.length === 1, 'el lector ve los chats');
+ok(!!(await as(LEC, () => err(() => q(`insert into public.chat_messages (shop_id, thread_id, dir, body) values ($1, $2, 'out', 'x')`, [shop.id, st.thread])))), 'el lector NO puede escribir en un chat');
+await as(LEC, () => q(`update public.chat_threads set status = 'cerrado' where id = $1`, [st.thread]));
+ok((await q('select status from public.chat_threads where id = $1', [st.thread])).rows[0].status !== 'cerrado', 'el lector NO puede cambiar el estado del chat');
+ok(!!(await as(LEC, () => err(() => q(`insert into public.chat_tasks (shop_id, title) values ($1, 'x')`, [shop.id])))), 'el lector NO crea tareas');
+ok(/asignar/i.test(await as(DUE, () => err(() => q(`update public.chat_threads set assignee = $1 where id = $2`, [LEC, st.thread])))), 'no se le puede asignar un chat a un lector');
+const tSup = (await one(SUP, `insert into public.chat_tasks (shop_id, title) values ($1, 'del supervisor') returning id`, [shop.id])).id;
+const tAge = (await one(AGE, `insert into public.chat_tasks (shop_id, title) values ($1, 'de Ana') returning id`, [shop.id])).id;
+await as(AGE, () => q('delete from public.chat_tasks where id = $1', [tSup]));
+ok((await q('select 1 from public.chat_tasks where id = $1', [tSup])).rows.length === 1, 'el asesor NO borra tareas de otros');
+await as(AGE, () => q('delete from public.chat_tasks where id = $1', [tAge]));
+ok(!(await q('select 1 from public.chat_tasks where id = $1', [tAge])).rows.length, 'el asesor sí borra sus propias tareas');
+await as(SUP, () => q('delete from public.chat_tasks where id = $1', [tSup]));
+ok(!(await q('select 1 from public.chat_tasks where id = $1', [tSup])).rows.length, 'el supervisor borra cualquier tarea');
+ok(!!(await as(AGE, () => err(() => q(`insert into public.chat_quick (shop_id, shortcut, body) values ($1, 'hola', 'x')`, [shop.id])))), 'el asesor NO crea respuestas rápidas');
+const qr1 = (await one(SUP, `insert into public.chat_quick (shop_id, shortcut, body) values ($1, 'nivelsup', 'Enviamos gratis') returning id`, [shop.id])).id;
+ok((await as(AGE, () => q('select 1 from public.chat_quick where id = $1', [qr1]))).rows.length === 1, 'el asesor sí usa las respuestas rápidas');
+await as(AGE, () => q('delete from public.chat_quick where id = $1', [qr1]));
+ok((await q('select 1 from public.chat_quick where id = $1', [qr1])).rows.length === 1, 'el asesor NO borra respuestas rápidas');
+ok(!!(await as(SUP, () => err(() => q(`select public.nexo_invite_create($1, 'agente', 'x')`, [shop.id])))), 'el supervisor no invita');
+ok(/administradores/.test(await as(AD2, () => err(() => q(`select public.nexo_invite_create($1, 'admin', 'x')`, [shop.id])))), 'un admin no crea otros admin');
+await as(AD2, () => q(`select public.nexo_member_role($1, $2, 'supervisor')`, [shop.id, LEC]));
+ok((await q('select role from public.shop_members where user_id = $1', [LEC])).rows[0].role === 'supervisor', 'un admin sube a un lector a supervisor');
+ok(!!(await as(AD2, () => err(() => q(`select public.nexo_member_role($1, $2, 'admin')`, [shop.id, SUP])))), 'un admin no nombra admins');
+ok(!!(await as(SUP, () => err(() => q(`select public.nexo_member_role($1, $2, 'lector')`, [shop.id, AGE])))), 'un supervisor no cambia niveles');
+ok(!!(await as(AD2, () => err(() => q(`select public.nexo_member_role($1, $2, 'admin')`, [shop.id, AD2])))), 'nadie se sube el nivel a sí mismo');
+await as(DUE, () => q(`select public.nexo_member_role($1, $2, 'lector')`, [shop.id, AD2]));
+ok((await q('select role from public.shop_members where user_id = $1', [AD2])).rows[0].role === 'lector', 'el dueño baja a un admin a lector');
+ok(!!(await as(AD2, () => err(() => q(`delete from public.chat_messages where thread_id = $1`, [st.thread])))) || (await q('select count(*)::int n from public.chat_messages where thread_id = $1', [st.thread])).rows[0].n > 0, 'nadie del equipo borra mensajes');
+
 // Salir del equipo
 ok(/permiso/i.test(await as(OTRO, () => err(() => q(`select public.nexo_member_remove($1, $2)`, [shop.id, AGE])))), 'alguien de afuera no puede sacar a nadie del equipo');
 await as(DUE, () => q(`select public.nexo_member_remove($1, $2)`, [shop.id, AGE]));

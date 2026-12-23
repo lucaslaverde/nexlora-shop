@@ -178,7 +178,8 @@ function Join({ token, onJoined }) {
 function Settings({ me, setMe, shops, quick, setQuick }) {
   const [p, setP] = useState({ name: me.name, phone: me.phone }); const [saved, setSaved] = useState('');
   const [push, setPush] = useState(null); const [err, setErr] = useState('');
-  const [nq, setNq] = useState({ shortcut: '', body: '', shop: shops[0]?.id || '' });
+  const qShops = shops.filter(x => D.can(x.role, 3));
+  const [nq, setNq] = useState({ shortcut: '', body: '', shop: qShops[0]?.id || '' });
   useEffect(() => { D.pushState().then(setPush); }, []);
   const save = async () => { setErr(''); try { await D.saveProfile(p); setMe({ ...me, ...p }); setSaved('Guardado'); setTimeout(() => setSaved(''), 2000); } catch (e) { setErr(e.message); } };
   const enablePush = async () => { setErr(''); try { await D.pushEnable(); setPush(true); } catch (e) { setErr(e.message); } };
@@ -202,9 +203,9 @@ function Settings({ me, setMe, shops, quick, setQuick }) {
           <h3 style={{ marginTop: 18 }}><Smartphone size={16} /> Vincular un computador</h3>
           <p className="nx-sub">En el computador abre <b>{location.host}{location.pathname}</b>, y con la cámara de este celular escanea el código que aparece. Luego toca <b>Aprobar</b>.</p>
         </div>
-        {shops.length > 0 && <div className="nx-card"><h3>Respuestas rápidas</h3><p className="nx-sub">Escribe <b>/</b> en el chat para usarlas.</p>
-          {quick.map(q => <div key={q.id} className="nx-member"><span className="nx-member-b"><b>/{q.shortcut}</b><small>{q.body}</small></span><button className="nx-icon" onClick={async () => { await D.delQuick(q.id); setQuick(qs => qs.filter(x => x.id !== q.id)); }} aria-label="Borrar"><Trash2 size={15} /></button></div>)}
-          <div className="nx-form"><div className="nx-inline"><input placeholder="atajo (ej. envio)" value={nq.shortcut} onChange={e => setNq({ ...nq, shortcut: e.target.value })} style={{ width: 140 }} />{shops.length > 1 && <select value={nq.shop} onChange={e => setNq({ ...nq, shop: e.target.value })}>{shops.map(s => <option key={s.id} value={s.id}>{s.code}</option>)}</select>}</div>
+        {shops.some(x => D.can(x.role, 3)) && <div className="nx-card"><h3>Respuestas rápidas</h3><p className="nx-sub">Escribe <b>/</b> en el chat para usarlas.</p>
+          {quick.filter(q => qShops.some(x => x.id === q.shop_id)).map(q => <div key={q.id} className="nx-member"><span className="nx-member-b"><b>/{q.shortcut}</b><small>{q.body}</small></span><button className="nx-icon" onClick={async () => { await D.delQuick(q.id); setQuick(qs => qs.filter(x => x.id !== q.id)); }} aria-label="Borrar"><Trash2 size={15} /></button></div>)}
+          <div className="nx-form"><div className="nx-inline"><input placeholder="atajo (ej. envio)" value={nq.shortcut} onChange={e => setNq({ ...nq, shortcut: e.target.value })} style={{ width: 140 }} />{qShops.length > 1 && <select value={nq.shop} onChange={e => setNq({ ...nq, shop: e.target.value })}>{qShops.map(s => <option key={s.id} value={s.id}>{s.code}</option>)}</select>}</div>
             <textarea rows={2} placeholder="Texto de la respuesta" value={nq.body} onChange={e => setNq({ ...nq, body: e.target.value })} /><button className="nx-btn" onClick={addQ} disabled={!nq.shortcut.trim() || !nq.body.trim()}><Plus size={14} /> Agregar</button></div>
         </div>}
         {shops.some(s => s.role === 'dueño') && <div className="nx-card"><h3>Canales e IA</h3><p className="nx-sub">WhatsApp, Messenger, Instagram, SMS, correo, respuestas automáticas y la IA se conectan desde el panel de la tienda.</p><a className="nx-btn" href="./#/configuracion/canales" target="_blank" rel="noopener noreferrer">Abrir Configuración → Canales</a></div>}
@@ -289,7 +290,7 @@ function App() {
   if (!me) return <div className="nx-center"><span className="nx-logo pulse">N</span></div>;
 
   const staff = shops.length > 0;
-  const admin = shops.some(s => ['dueño', 'admin'].includes(s.role));
+  const admin = shops.some(s => D.can(s.role, 3));
   const teamOf = id => teams[id] || [];
   const rail = [
     staff && ['chats', 'Chats de la tienda', MessageCircle, threads.filter(t => t.unread > 0).length],
