@@ -75,8 +75,10 @@ await shopper.goto(link.replace('#/tienda', '#/tienda/checkout')); await sleep(1
 await byPh(shopper, 'Nombre completo', 'Ana Prueba'); await byPh(shopper, 'Correo', 'ana@prueba.co'); await byPh(shopper, 'Celular', '3104445566');
 await byPh(shopper, 'Ciudad', 'Medellín'); await byPh(shopper, 'Dirección', 'Calle 10 # 20-30');
 await setVal(shopper, 'input[placeholder="Código de descuento"]', 'BIENVENIDA10'); await click(shopper, 'button', 'Aplicar'); await sleep(1500);
+// Reglas de Shopify: el escalonado no se combina con códigos y ahorra más, así que el servidor avisa y el cliente quita el código.
+ok(/BIENVENIDA10: Este código no se combina/.test(await body(shopper)), 'el código secreto lo valida el servidor (no es público) y avisa que no se combina');
+await click(shopper, '.sf-codes button', 'Quitar'); await sleep(1500);
 const shown = await shopper.evaluate(() => document.querySelector('.sf-checkout button.sf-btn:not(.ghost)')?.textContent);
-ok(/Código BIENVENIDA10 aplicado/.test(await body(shopper)), 'el código secreto lo valida el servidor (no es público)');
 await shopper.screenshot({ path: OUT + 'f5-checkout.png', fullPage: true });
 await shopper.evaluate(() => document.querySelector('.sf-consent-req input')?.click()); await sleep(200);
 await click(shopper, '.sf-checkout button.sf-btn', 'Confirmar pedido');
@@ -85,7 +87,7 @@ const num = (await body(shopper)).match(/pedido #(\d+)/)?.[1];
 const row = (await sql(`select data from records where kind='orders' and data->>'number' = '${num}'`))[0]?.data;
 ok(row && row.pending === true && row.customer.email === 'ana@prueba.co', `el pedido #${num} quedó en la base de datos`);
 ok(row && shown.includes(Number(row.total).toLocaleString('es-CO')), `el total mostrado (${shown?.trim()}) = el cobrado por el servidor (${row?.total})`);
-ok(row && row.items[0].variantId && row.code === 'BIENVENIDA10' && row.tierDiscount > 0 && row.codeDiscount === 0, 'con variante; el código no se suma al escalonado (regla de la tienda, igual que en la demo)');
+ok(row && row.items[0].variantId && row.code === '' && row.tierDiscount > 0 && row.codeDiscount === 0, 'con variante; queda el escalonado, el mejor descuento (regla de Shopify, igual que en la demo)');
 await shopper.screenshot({ path: OUT + 'f5-gracias.png' });
 // ---------- 3b) Seguimiento del pedido con servidor ----------
 await click(shopper, 'a.sf-btn', 'Ver el estado de mi pedido');
