@@ -30,6 +30,9 @@ export default function Stats() {
   );
 }
 
+// Solo enlaces de Meta (el origen de un anuncio viene del webhook).
+const metaUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com)$/i.test(x.hostname); } catch { return false; } };
+
 function Body({ s, ads, stages, goal, days }) {
   const chIn = s.chats.inByChannel || {}; const chOut = s.chats.outByChannel || {};
   const chans = [...new Set([...Object.keys(chIn), ...Object.keys(chOut)])].sort((a, b) => (chIn[b] || 0) - (chIn[a] || 0));
@@ -80,7 +83,7 @@ function Body({ s, ads, stages, goal, days }) {
         <p className="bz-help" style={{ marginTop: 6 }}>Pedidos por origen (utm_source del enlace o canal del pedido).</p></div>
     </div>
     {ads && <div className="bz-card" style={{ marginBottom: 16 }}><h3><span className="t"><Megaphone size={16} />Chats desde anuncios</span>{ads.chats > 0 && <span className="bz-chip violet">{ads.chats} {ads.chats === 1 ? 'chat' : 'chats'} · {ads.buyers} {ads.buyers === 1 ? 'compró' : 'compraron'}</span>}</h3>
-      {ads.top.length ? ads.top.map(a => <HBar key={a.headline + a.source} label={a.url ? <a className="bz-link" href={a.url} target="_blank" rel="noopener noreferrer">{a.headline}</a> : a.headline} value={a.n} max={ads.top[0].n} right={`${a.n}${a.buyers ? ` · ${a.buyers} ${a.buyers === 1 ? 'compra' : 'compras'}` : ''}`} color="#f2a33a" />)
+      {ads.top.length ? ads.top.map(a => <HBar key={a.headline + a.source} label={metaUrl(a.url) ? <a className="bz-link" href={a.url} target="_blank" rel="noopener noreferrer">{a.headline}</a> : a.headline} value={a.n} max={ads.top[0].n} right={`${a.n}${a.buyers ? ` · ${a.buyers} ${a.buyers === 1 ? 'compra' : 'compras'}` : ''}`} color="#f2a33a" />)
         : <p className="bz-help">Aún no llegan chats desde anuncios en este periodo. Cuando alguien te escriba desde un anuncio de clic a WhatsApp, Messenger o Instagram, aparece aquí con el nombre del anuncio y si terminó comprando.</p>}</div>}
     <div className="bz-grid k2 stack">
       <div className="bz-card"><h3><span className="t"><BarChart3 size={16} />Embudo de ventas hoy</span><a className="bz-link" href="#/ventas">Abrir</a></h3>

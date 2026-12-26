@@ -100,9 +100,11 @@ const waVersion = (cfg: any) => /^v\d{2}\.\d$/.test(cfg?.whatsapp?.version || ''
 // Origen del chat cuando la persona llega desde un anuncio o publicación (Meta lo manda en «referral»). Para el embudo de Business.
 function adRef(r: any) {
   if (!r || typeof r !== 'object') return null;
-  const url = String(r.source_url || r.ref || '');
+  // Solo source_url y solo de dominios de Meta («ref» lo puede escribir cualquiera en un enlace m.me).
+  let url = '';
+  try { const u = new URL(String(r.source_url || '')); if (u.protocol === 'https:' && /(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com)$/i.test(u.hostname)) url = u.href.slice(0, 300); } catch { /* sin enlace */ }
   const out = { source: String(r.source_type || r.source || 'ad').toLowerCase().slice(0, 20), id: String(r.source_id || r.ad_id || '').replace(/[^\w-]/g, '').slice(0, 40),
-    headline: String(r.headline || '').slice(0, 120), url: /^https:\/\//.test(url) ? url.slice(0, 300) : '' };
+    headline: String(r.headline || '').slice(0, 120), url };
   return out.id || out.headline || out.url || out.source ? out : null;
 }
 function waText(m: any): string {
