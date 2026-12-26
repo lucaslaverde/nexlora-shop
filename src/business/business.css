@@ -215,6 +215,8 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 .bz-net.on { border-color: var(--bz-violet); background: var(--bz-violet-l); }
 .bz-net.off { opacity: .6; cursor: not-allowed; }
 .bz-net small { display: block; font-weight: 400; color: var(--bz-muted); font-size: 12px; }
+.bz-field .bz-net input[type="checkbox"] { width: 18px; height: 18px; padding: 0; flex: none; margin: 0; }
+.bz-net > span { text-align: left; min-width: 0; }
 
 /* Pantallas de Nexo dentro de Business */
 .bz-nexo > .nx-page { max-width: 1100px; margin: 0 auto; }

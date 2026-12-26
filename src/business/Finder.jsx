@@ -16,7 +16,7 @@ export default function Finder({ onClose, pages }) {
     const out = [];
     pages.filter(([, l]) => hit(l)).slice(0, t ? 4 : 10).forEach(([k, l, I]) => out.push({ sec: 'Ir a', key: 'p' + k, icon: <I size={17} />, title: l, to: `/${k}` }));
     if (t || digits.length >= 3) {
-      contacts.filter(c => hit(`${c.name} ${c.emails.join(' ')} ${c.tags.join(' ')}`) || (digits.length >= 3 && c.phones.some(p => p.includes(digits)))).slice(0, 6)
+      contacts.filter(c => hit(`${c.name} ${c.emails.join(' ')} ${(c.claimed?.emails || []).join(' ')} ${c.tags.join(' ')}`) || (digits.length >= 3 && [...c.phones, ...(c.claimed?.phones || [])].some(p => p.includes(digits)))).slice(0, 6)
         .forEach(c => out.push({ sec: 'Contactos', key: 'c' + c.id, icon: <Avatar name={c.name} size={28} />, title: c.name || 'Sin nombre', sub: D.phoneOut(c.phones[0]) || c.emails[0] || CHANNEL[c.source]?.label, to: `/contactos/${c.id}` }));
       threads.filter(th => hit(`${th.name} ${th.last_preview} ${(th.tags || []).join(' ')}`) || (digits.length >= 3 && th.address.includes(digits))).slice(0, 6)
         .forEach(th => out.push({ sec: 'Chats', key: 't' + th.id, icon: <MessageCircle size={17} style={{ color: CHANNEL[th.channel]?.color }} />, title: th.name || th.address || 'Visitante', sub: th.last_preview, to: `/bandeja/${th.id}` }));

@@ -114,7 +114,8 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
   const locked = post && !['borrador', 'programada', 'fallida'].includes(post.status);
   const canEdit = rank >= 3 && !locked;
   const [body, setBody] = useState(post?.body || '');
-  const [nets, setNets] = useState(post?.networks || ['nexsocial']);
+  // Nuevas: las redes de Meta conectadas; si no hay ninguna, NexSocial para ir planeando.
+  const [nets, setNets] = useState(() => post?.networks || (connected.filter(n => n !== 'nexsocial').length ? connected.filter(n => n !== 'nexsocial') : ['nexsocial']));
   const [when, setWhen] = useState(() => localInput(post?.scheduled_at ? new Date(post.scheduled_at) : at || new Date(Date.now() + 3600e3)));
   const [media, setMedia] = useState(post?.media || []);
   const [urls, setUrls] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');

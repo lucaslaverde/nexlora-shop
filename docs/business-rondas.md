@@ -25,3 +25,8 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 21. Seguridad: la función solo firma fotos con ruta exacta <tienda>/publicaciones/<archivo>; el token de Meta va en la cabecera y los errores internos no se muestran.
 22. Embudo de anuncios: Nexo guarda el origen del anuncio (referral de Meta) y Estadísticas muestra «Chats desde anuncios»: cuántos, qué anuncio trae más y cuántos compraron (función biz_ads, supervisor o más). El cambio de la función nexo queda en el repo para su próximo despliegue.
 23. Seguridad: el enlace del anuncio solo se guarda y se muestra si es de un dominio de Meta (no se usa «ref», que cualquiera puede escribir).
+24. Editor: las casillas de redes se veían deformes (la casilla estirada, el texto apretado); ahora casilla fija y texto a la izquierda.
+25. Publicaciones nuevas marcan por defecto las redes de Meta conectadas (NexSocial aún no publica).
+26. Estadísticas: texto claro bajo «Mensajes por canal» (barras = recibidos; respuestas enviadas aparte).
+27. Contactos: los traídos del panel muestran su celular o correo con «sin confirmar» (antes solo «CRM del panel»).
+28. Buscar (lista y Ctrl+K) también encuentra por celulares y correos sin confirmar.

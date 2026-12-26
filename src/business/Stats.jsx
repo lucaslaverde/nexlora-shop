@@ -65,7 +65,7 @@ function Body({ s, ads, stages, goal, days }) {
     <div className="bz-grid k3 stack" style={{ marginBottom: 16 }}>
       <div className="bz-card"><h3><span className="t"><MessageCircle size={16} />Mensajes por canal</span></h3>
         {chans.length ? chans.map(c => <HBar key={c} label={<><i style={{ width: 8, height: 8, borderRadius: 4, background: CHANNEL[c]?.color, display: 'inline-block' }} />{CHANNEL[c]?.label || c}</>} value={chIn[c] || 0} max={maxCh} color={CHANNEL[c]?.color} right={`${chIn[c] || 0}`} />) : <p className="bz-help">Sin mensajes.</p>}
-        {chans.length > 0 && <p className="bz-help" style={{ marginTop: 6 }}>Recibidos. Enviados: {chans.map(c => `${CHANNEL[c]?.label || c} ${chOut[c] || 0}`).join(' · ')}</p>}</div>
+        {chans.length > 0 && <p className="bz-help" style={{ marginTop: 6 }}>Las barras son mensajes recibidos. Respuestas enviadas: {chans.map(c => `${CHANNEL[c]?.label || c} ${chOut[c] || 0}`).join(' · ')}</p>}</div>
       <div className="bz-card"><h3><span className="t"><Timer size={16} />Respuesta por asesor</span></h3>
         {agents.length ? agents.map(a => <HBar key={a.user} label={a.name} value={a.medianMin || 0} max={maxAg} right={D.minutes(a.medianMin)} color={a.medianMin > 60 ? 'var(--bz-red)' : a.medianMin > 15 ? '#e6a23c' : 'var(--bz-mint)'} />) : <p className="bz-help">Aún no hay respuestas del equipo en este periodo.</p>}
         {agents.length > 0 && <p className="bz-help" style={{ marginTop: 6 }}>Mediana de la primera respuesta a cada mensaje del cliente. {agents.map(a => `${a.name}: ${a.replies}`).join(' · ')} respuestas.</p>}</div>

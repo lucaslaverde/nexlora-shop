@@ -11,7 +11,7 @@ export default function Contacts({ id }) {
   const list = useMemo(() => {
     const t = qtext.trim().toLowerCase(); const digits = t.replace(/\D/g, '');
     return contacts.filter(c => (!stage || c.stage === stage) && (!tag || c.tags?.includes(tag))
-      && (!t || `${c.name} ${(c.emails || []).join(' ')} ${(c.tags || []).join(' ')} ${c.city}`.toLowerCase().includes(t) || (digits.length >= 3 && (c.phones || []).some(p => p.includes(digits)))));
+      && (!t || `${c.name} ${(c.emails || []).join(' ')} ${(c.claimed?.emails || []).join(' ')} ${(c.tags || []).join(' ')} ${c.city}`.toLowerCase().includes(t) || (digits.length >= 3 && [...(c.phones || []), ...(c.claimed?.phones || [])].some(p => p.includes(digits)))));
   }, [contacts, qtext, stage, tag]);
   const exportCsv = () => {
     const rows = [['Nombre', 'Celulares', 'Correos', 'Etiquetas', 'Etapa', 'Ciudad', 'Origen', 'Último contacto'], ...list.map(c => [c.name, c.phones.join(' '), c.emails.join(' '), c.tags.join(' '), stages.find(s => s.id === c.stage)?.name || c.stage, c.city, CHANNEL[c.source]?.label || c.source, c.last_at?.slice(0, 10)])];
@@ -35,7 +35,7 @@ export default function Contacts({ id }) {
             : <div className="bz-rows">{list.slice(0, 400).map(c => (
               <a key={c.id} className={`bz-row ${c.id === id ? 'on' : ''}`} href={`#/contactos/${c.id}`}>
                 <Avatar name={c.name} size={38} />
-                <span className="bz-row-b"><b>{c.name || 'Sin nombre'}</b><small>{D.phoneOut(c.phones[0]) || c.emails[0] || CHANNEL[c.source]?.label || '—'}</small></span>
+                <span className="bz-row-b"><b>{c.name || 'Sin nombre'}</b><small>{D.phoneOut(c.phones[0]) || c.emails[0] || ((c.claimed?.phones?.[0] || c.claimed?.emails?.[0]) ? `${D.phoneOut(c.claimed?.phones?.[0]) || c.claimed.emails[0]} · sin confirmar` : CHANNEL[c.source]?.label || '—')}</small></span>
                 <span className="bz-row-r" style={{ flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}><span>{ago(c.last_at)}</span>{c.stage !== 'nuevo' && <span className="bz-chip violet">{stages.find(s => s.id === c.stage)?.name || c.stage}</span>}</span>
               </a>))}</div>}
         </div>
