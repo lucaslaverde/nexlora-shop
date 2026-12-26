@@ -1,6 +1,6 @@
 // Estadísticas: ventas, conversaciones, respuesta del equipo, canales, cupo de WhatsApp, publicaciones y embudo.
 import React, { useEffect, useState } from 'react';
-import { BarChart3, ShoppingBag, MessageCircle, Timer, Zap, Filter, CalendarDays, Target, Download } from 'lucide-react';
+import { BarChart3, ShoppingBag, MessageCircle, Timer, Zap, Filter, CalendarDays, Target, Download, Megaphone } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Bars, HBar, Note, Empty, Err, dayShort, CHANNEL } from './ui.jsx';
 
@@ -9,7 +9,8 @@ const PERIODS = [[7, '7 días'], [30, '30 días'], [90, '90 días']];
 export default function Stats() {
   const { shop, stages, settings } = useBiz();
   const [days, setDays] = useState(30); const [s, setS] = useState(null); const [err, setErr] = useState('');
-  useEffect(() => { setS(null); D.stats(shop.id, days).then(setS).catch(e => setErr(e.message)); }, [shop.id, days]);
+  const [ads, setAds] = useState(null);
+  useEffect(() => { setS(null); setAds(null); D.stats(shop.id, days).then(setS).catch(e => setErr(e.message)); D.adsStats(shop.id, days).then(setAds); }, [shop.id, days]);
   const goal = Number(settings?.goals?.ventasMes) || 0;
   const csv = () => {
     if (!s) return;
@@ -24,12 +25,12 @@ export default function Stats() {
           <button className="bz-btn ghost sm" onClick={csv} disabled={!s}><Download size={14} />CSV</button></div>
       </div>
       <Err msg={err} />
-      {!s ? !err && <p className="bz-help">Calculando…</p> : <Body s={s} stages={stages} goal={goal} days={days} />}
+      {!s ? !err && <p className="bz-help">Calculando…</p> : <Body s={s} ads={ads} stages={stages} goal={goal} days={days} />}
     </div></div>
   );
 }
 
-function Body({ s, stages, goal, days }) {
+function Body({ s, ads, stages, goal, days }) {
   const chIn = s.chats.inByChannel || {}; const chOut = s.chats.outByChannel || {};
   const chans = [...new Set([...Object.keys(chIn), ...Object.keys(chOut)])].sort((a, b) => (chIn[b] || 0) - (chIn[a] || 0));
   const maxCh = Math.max(1, ...chans.map(c => chIn[c] || 0));
@@ -78,6 +79,9 @@ function Body({ s, stages, goal, days }) {
         {src.length ? src.map(([k, v]) => <HBar key={k} label={k} value={v} max={maxSrc} right={`${v}`} />) : <p className="bz-help">Sin ventas en este periodo.</p>}
         <p className="bz-help" style={{ marginTop: 6 }}>Pedidos por origen (utm_source del enlace o canal del pedido).</p></div>
     </div>
+    {ads && <div className="bz-card" style={{ marginBottom: 16 }}><h3><span className="t"><Megaphone size={16} />Chats desde anuncios</span>{ads.chats > 0 && <span className="bz-chip violet">{ads.chats} {ads.chats === 1 ? 'chat' : 'chats'} · {ads.buyers} {ads.buyers === 1 ? 'compró' : 'compraron'}</span>}</h3>
+      {ads.top.length ? ads.top.map(a => <HBar key={a.headline + a.source} label={a.url ? <a className="bz-link" href={a.url} target="_blank" rel="noopener noreferrer">{a.headline}</a> : a.headline} value={a.n} max={ads.top[0].n} right={`${a.n}${a.buyers ? ` · ${a.buyers} ${a.buyers === 1 ? 'compra' : 'compras'}` : ''}`} color="#f2a33a" />)
+        : <p className="bz-help">Aún no llegan chats desde anuncios en este periodo. Cuando alguien te escriba desde un anuncio de clic a WhatsApp, Messenger o Instagram, aparece aquí con el nombre del anuncio y si terminó comprando.</p>}</div>}
     <div className="bz-grid k2 stack">
       <div className="bz-card"><h3><span className="t"><BarChart3 size={16} />Embudo de ventas hoy</span><a className="bz-link" href="#/ventas">Abrir</a></h3>
         {stages.map(st => { const p = s.pipeline?.[st.id]; return <HBar key={st.id} label={st.name} value={Number(p?.value || 0)} max={Math.max(1, ...Object.values(s.pipeline || {}).map(x => Number(x.value)))} right={`${p?.n || 0}`} />; })}</div>

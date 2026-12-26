@@ -23,3 +23,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 19. Las fotos se guardan como JPEG de hasta 1440 px (Instagram solo acepta JPEG; pesan menos).
 20. Business sabe qué redes de Meta están listas (sin mostrar claves) y lo muestra en Social y en el calendario; textos honestos si no están conectadas.
 21. Seguridad: la función solo firma fotos con ruta exacta <tienda>/publicaciones/<archivo>; el token de Meta va en la cabecera y los errores internos no se muestran.
+22. Embudo de anuncios: Nexo guarda el origen del anuncio (referral de Meta) y Estadísticas muestra «Chats desde anuncios»: cuántos, qué anuncio trae más y cuántos compraron (función biz_ads, supervisor o más). El cambio de la función nexo queda en el repo para su próximo despliegue.

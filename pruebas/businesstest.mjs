@@ -182,6 +182,13 @@ ok(today.sales === null && today.whatsapp === null && today.waiting >= 1, 'Inici
 const todayD = (await one(DUE, `select public.biz_today($1) r`, [shop])).r;
 ok(todayD.sales.orders === 2 && todayD.whatsapp.limit === 500, 'Inicio para el dueño: ventas de hoy y cupo de WhatsApp');
 
+// ---------- Embudo de anuncios ----------
+await q(`select public.nexo_inbound($1, 'whatsapp', '573009998877', 'Desde anuncio', 'Hola, vi el anuncio', 'wad1', '{"referral":{"source":"ad","id":"123","headline":"Lámparas 3D -20%"}}')`, [shop]);
+await q(`select public.nexo_inbound($1, 'whatsapp', '573009998877', 'Desde anuncio', 'otra vez', 'wad2', '{"referral":{"source":"ad","id":"123","headline":"Lámparas 3D -20%"}}')`, [shop]);
+const ads = (await one(SUP, `select public.biz_ads($1, 30) r`, [shop])).r;
+ok(ads.chats === 1 && ads.top[0].headline === 'Lámparas 3D -20%' && ads.top[0].n === 1 && ads.byChannel.whatsapp === 1, 'embudo de anuncios: chats desde un anuncio (una vez por chat) y cuál trae más');
+ok(!!(await as(AGE, () => err(() => q(`select public.biz_ads($1, 30)`, [shop])))), 'el asesor no ve el embudo de anuncios');
+
 // ---------- Programador de publicaciones ----------
 await q(`delete from net.salida`);
 await q(`select public.biz_publish_tick()`);

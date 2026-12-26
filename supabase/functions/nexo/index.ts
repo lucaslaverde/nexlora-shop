@@ -97,6 +97,14 @@ async function storageSign(path: string, days = 30) {
 
 // ---------- WhatsApp (Meta Cloud API) ----------
 const waVersion = (cfg: any) => /^v\d{2}\.\d$/.test(cfg?.whatsapp?.version || '') ? cfg.whatsapp.version : 'v26.0';
+// Origen del chat cuando la persona llega desde un anuncio o publicación (Meta lo manda en «referral»). Para el embudo de Business.
+function adRef(r: any) {
+  if (!r || typeof r !== 'object') return null;
+  const url = String(r.source_url || r.ref || '');
+  const out = { source: String(r.source_type || r.source || 'ad').toLowerCase().slice(0, 20), id: String(r.source_id || r.ad_id || '').replace(/[^\w-]/g, '').slice(0, 40),
+    headline: String(r.headline || '').slice(0, 120), url: /^https:\/\//.test(url) ? url.slice(0, 300) : '' };
+  return out.id || out.headline || out.url || out.source ? out : null;
+}
 function waText(m: any): string {
   switch (m.type) {
     case 'text': return m.text?.body ?? '';
@@ -137,7 +145,7 @@ async function waInbound(shop: Shop, raw: string) {
     const names: Record<string, string> = Object.fromEntries((v.contacts ?? []).map((c: any) => [c.wa_id, c.profile?.name ?? '']));
     for (const m of v.messages ?? []) {
       const media = m[m.type]?.id ? { mediaId: m[m.type].id, mime: m[m.type].mime_type } : {};
-      const mid = await rpc('nexo_inbound', { p_shop: shop.id, p_channel: 'whatsapp', p_address: String(m.from).replace(/\D/g, ''), p_name: names[m.from] ?? '', p_body: waText(m), p_ext: m.id, p_meta: { type: m.type, ...media, ...(m.context?.id ? { replyTo: m.context.id } : {}) } });
+      const mid = await rpc('nexo_inbound', { p_shop: shop.id, p_channel: 'whatsapp', p_address: String(m.from).replace(/\D/g, ''), p_name: names[m.from] ?? '', p_body: waText(m), p_ext: m.id, p_meta: { type: m.type, ...media, ...(m.context?.id ? { replyTo: m.context.id } : {}), ...(adRef(m.referral) ? { referral: adRef(m.referral) } : {}) } });
       if (mid && media.mediaId) { try { await waFetchMedia(shop, mid, media.mediaId); } catch (err) { console.warn('media', (err as Error).message); } }
       if (m.type !== 'reaction') await runAuto(shop, mid, waText(m));
     }
@@ -210,6 +218,7 @@ async function fbInbound(shop: Shop, body: any) {
       const meta: any = { type: kind || 'text' };
       if (att?.payload?.url && /^https:\/\//.test(att.payload.url)) meta.media = { url: att.payload.url, kind: kind === 'file' ? 'document' : kind, external: true };
       if (m.reply_to?.mid) meta.replyTo = m.reply_to.mid;
+      const ref = adRef(ev.referral || m.referral); if (ref) meta.referral = ref;
       await rpc('nexo_inbound', { p_shop: shop.id, p_channel: channel, p_address: String(ev.sender.id).replace(/\D/g, '').slice(0, 40), p_name: '', p_body: bodyText, p_ext: m.mid, p_meta: meta });
     }
   }

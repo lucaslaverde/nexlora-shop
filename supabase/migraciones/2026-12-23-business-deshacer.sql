@@ -27,3 +27,4 @@ drop function if exists public.biz_norm_phone(text);
 -- El programador de publicaciones (2026-12-26) depende de biz_posts.
 do $$ begin if exists (select 1 from pg_extension where extname = 'pg_cron') then perform cron.unschedule(jobid) from cron.job where jobname = 'biz-publicar'; end if; end $$;
 drop function if exists public.biz_publish_tick();
+drop function if exists public.biz_ads(uuid, int);

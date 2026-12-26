@@ -118,6 +118,8 @@ export async function metaStatus(shop) { try { return await bizFn('accion=estado
 // ---------- Inicio y estadísticas ----------
 export const today = shop => rpc('biz_today', { p_shop: shop });
 export const stats = (shop, days) => rpc('biz_stats', { p_shop: shop, p_days: days });
+// Embudo de anuncios (chats que llegaron desde un anuncio de Meta). Si la base aún no lo tiene, no rompe la pantalla.
+export const adsStats = (shop, days) => rpc('biz_ads', { p_shop: shop, p_days: days }).catch(() => null);
 
 // ---------- Tiempo real de Business ----------
 export async function liveBiz(shop, onContact, onDeal) {
