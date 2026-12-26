@@ -182,6 +182,21 @@ ok(today.sales === null && today.whatsapp === null && today.waiting >= 1, 'Inici
 const todayD = (await one(DUE, `select public.biz_today($1) r`, [shop])).r;
 ok(todayD.sales.orders === 2 && todayD.whatsapp.limit === 500, 'Inicio para el dueño: ventas de hoy y cupo de WhatsApp');
 
+// ---------- Programador de publicaciones ----------
+await q(`delete from net.salida`);
+await q(`select public.biz_publish_tick()`);
+ok(!(await q(`select 1 from net.salida`)).rows.length, 'el programador no llama a nadie si no hay nada vencido');
+await as(SUP, () => q(`insert into public.biz_posts (shop_id, body, networks, scheduled_at, status) values ($1, 'Promo', '{instagram}', now() - interval '1 minute', 'programada')`, [shop]));
+await q(`insert into public.nexo_settings (key, value) values ('functions_url', 'https://x.supabase.co/functions/v1') on conflict (key) do update set value = excluded.value`);
+await q(`select public.biz_publish_tick()`);
+const call = (await q(`select url, headers from net.salida`)).rows;
+ok(call.length === 1 && call[0].url.endsWith('/business?accion=vencidas') && (call[0].headers['x-nexo-internal'] || '').length >= 32, 'con algo vencido, el programador llama a la función con la clave interna');
+ok(!!(await as(SUP, () => err(() => q(`select public.biz_publish_tick()`)))), 'nadie del equipo dispara el programador a mano');
+ok(!!(await as(SUP, () => err(() => q(`update public.biz_posts set status = 'publicando' where shop_id = $1`, [shop]).then(r => { if (!r.affectedRows) throw new Error('0'); })))), 'nadie marca «publicando» desde el navegador');
+await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-26-business-publicar-deshacer.sql', 'utf8'));
+ok(!(await q(`select 1 from pg_proc where proname = 'biz_publish_tick'`)).rows.length, 'deshacer el programador lo quita');
+await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-26-business-publicar.sql', 'utf8'));
+
 // ---------- Deshacer ----------
 await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-23-business-deshacer.sql', 'utf8'));
 ok(!(await q(`select 1 from pg_tables where tablename like 'biz_%'`)).rows.length, 'deshacer quita las tablas de Business');

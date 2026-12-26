@@ -17,3 +17,8 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 13. Seguridad: los clientes traídos del panel entran como «dice ser» (función biz_import, solo dueño) y el CSV neutraliza fórmulas tras cualquier separador.
 14. Seguridad: CSV sin ambigüedad para Excel en español (sin «;», saltos ni comillas dentro de las celdas).
 15. Producción: copia nx_backup(30), migración aplicada, disparadores sin permiso de API y search_path fijo (avisos de Supabase).
+16. Social: el dueño conecta la tienda con NexSocial desde Business (código de un solo uso, cuenta regresiva y copiar).
+17. Avisos de error en rojo con su ícono (antes salían con el de «listo»).
+18. Publicar en Instagram y Facebook por la API oficial de Meta: función «business», programador cada 5 min (solo llama si hay algo vencido) y botón «Publicar ahora».
+19. Las fotos se guardan como JPEG de hasta 1440 px (Instagram solo acepta JPEG; pesan menos).
+20. Business sabe qué redes de Meta están listas (sin mostrar claves) y lo muestra en Social y en el calendario; textos honestos si no están conectadas.

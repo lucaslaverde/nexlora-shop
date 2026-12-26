@@ -1,6 +1,6 @@
 // Publicar: calendario de contenido. Borradores y programadas; sale sola por la API oficial de cada red conectada.
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, CalendarDays, Image as ImageIcon, Trash2, X, Clock, Sparkles, Share2, List } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, CalendarDays, Image as ImageIcon, Trash2, X, Clock, Sparkles, Share2, List, Send } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, Sheet, Note, Empty, Err, toast } from './ui.jsx';
 
@@ -15,7 +15,7 @@ const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate
 const localInput = d => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 export default function Publish({ q }) {
-  const { shop, rank, threads, settings } = useBiz();
+  const { shop, rank, threads, settings, meta } = useBiz();
   const [posts, setPosts] = useState(null); const [err, setErr] = useState('');
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [edit, setEdit] = useState(null); const [view, setView] = useState(() => matchMedia('(max-width: 760px)').matches ? 'lista' : 'mes');
@@ -26,7 +26,7 @@ export default function Publish({ q }) {
     if (q.get('nueva') && rank >= 3) { setEdit({}); history.replaceState(null, '', '#/publicar'); }
     const v = q.get('ver'); if (v) { const p = posts.find(x => x.id === v); if (p) setEdit({ post: p }); history.replaceState(null, '', '#/publicar'); }
   }, [posts]);
-  const connected = Object.keys(NETWORKS).filter(k => settings?.social?.[k]?.connected);
+  const connected = Object.keys(NETWORKS).filter(k => meta?.[k] || settings?.social?.[k]?.connected);
   // Mejor hora: cuando más te escriben tus clientes (últimos chats).
   const bestHour = useMemo(() => {
     const h = Array(24).fill(0); threads.forEach(t => { if (t.last_in_at) h[new Date(t.last_in_at).getHours()]++; });
@@ -58,7 +58,7 @@ export default function Publish({ q }) {
         </div>
       </div>
       {connected.length === 0 && <div style={{ marginBottom: 14 }}><Note kind="info">
-        Aún no hay redes conectadas. Puedes planear y programar desde ya: cada publicación sale sola en cuanto conectes la red en <a className="bz-link" href="#/social">Social</a>.
+        Aún no hay redes conectadas. Puedes planear desde ya; para que salgan solas a su hora, conecta Instagram o Facebook antes (pasos en <a className="bz-link" href="#/social">Social</a>).
       </Note></div>}
       <Err msg={err} onClose={() => setErr('')} />
       {posts === null ? <p className="bz-help">Cargando…</p> : view === 'mes' ? (
@@ -142,6 +142,23 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
     try { const p = post ? await D.savePost(post.id, row) : await D.addPost({ ...row, shop_id: shop.id }); toast(status === 'programada' ? 'Publicación programada' : 'Borrador guardado'); onSaved(p); }
     catch (e) { setErr(e.message); setBusy(false); }
   };
+  const metaNets = nets.filter(n => n !== 'nexsocial' && connected.includes(n));
+  const now = async () => {
+    setErr('');
+    if (!metaNets.length) return setErr('Conecta Instagram o Facebook para publicar ahora.');
+    if (!body.trim() && !media.length) return setErr('Escribe algo o agrega una foto.');
+    if (body.length > max) return setErr(`El texto pasa el límite de ${max.toLocaleString('es-CO')} caracteres.`);
+    if (needsPhoto) return setErr('Instagram necesita al menos una foto.');
+    if (!confirm(`¿Publicar ya en ${metaNets.map(n => NETWORKS[n].label).join(' y ')}? Lo verán tus seguidores.`)) return;
+    setBusy(true);
+    const row = { body: body.slice(0, 5000), networks: nets, media, scheduled_at: new Date().toISOString(), status: 'programada' };
+    try {
+      const p = post ? await D.savePost(post.id, row) : await D.addPost({ ...row, shop_id: shop.id });
+      const r = await D.publishNow(p.id);
+      const done = { ...p, status: r.ok ? 'publicada' : 'fallida', results: r.results || {} };
+      toast(r.ok ? 'Publicada' : 'No se pudo publicar en todas las redes', r.ok ? undefined : 'err'); onSaved(done);
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
   const remove = async () => { if (!confirm('¿Borrar esta publicación?')) return; try { await D.delPost(post.id); onDeleted(post.id); toast('Borrada'); } catch (e) { setErr(e.message); } };
   const setBest = () => { const d = new Date(when); if (isNaN(d)) return; d.setHours(bestHour, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); setWhen(localInput(d)); };
   const first = media[0] && urls[media[0].path];
@@ -150,16 +167,17 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
     <Sheet wide title={locked ? (post.status === 'publicada' ? 'Publicación' : 'Publicando…') : post ? 'Editar publicación' : 'Nueva publicación'} onClose={onClose}
       footer={canEdit ? <>{post && <button className="bz-btn danger" onClick={remove} style={{ marginRight: 'auto' }}><Trash2 size={15} />Borrar</button>}
         <button className="bz-btn ghost" onClick={() => save('borrador')} disabled={busy}>Guardar borrador</button>
+        {metaNets.length > 0 && <button className="bz-btn ghost" onClick={now} disabled={busy}><Send size={15} />Publicar ahora</button>}
         <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy}><Clock size={15} />{busy ? 'Guardando…' : 'Programar'}</button></> : <button className="bz-btn ghost" onClick={onClose}>Cerrar</button>}>
       <div className="bz-grid k2 stack" style={{ alignItems: 'start' }}>
         <div className="bz-form">
-          {post?.status === 'fallida' && <Note>No se pudo publicar: {Object.entries(post.results || {}).map(([k, v]) => `${NETWORKS[k]?.label}: ${v?.error || 'error'}`).join(' · ') || 'error de la red'}. Revisa y vuelve a programar.</Note>}
+          {post?.status === 'fallida' && <Note>No se pudo publicar: {Object.entries(post.results || {}).filter(([, v]) => v?.error).map(([k, v]) => `${NETWORKS[k]?.label || 'Error'}: ${v?.error || 'error'}`).join(' · ') || 'error de la red'}. Revisa y vuelve a programar.</Note>}
           {post?.status === 'publicada' && <Note kind="ok">Publicada {new Date(post.scheduled_at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. {Object.entries(post.results || {}).map(([k, v]) => v?.url ? <a key={k} className="bz-link" href={v.url} target="_blank" rel="noopener noreferrer"> Ver en {NETWORKS[k]?.label}</a> : null)}</Note>}
           <div className="bz-field">Dónde
             <div style={{ display: 'grid', gap: 8 }}>{Object.entries(NETWORKS).map(([k, n]) => {
               const on = nets.includes(k);
               return <label key={k} className={`bz-net ${on ? 'on' : ''}`}><input type="checkbox" checked={on} disabled={!canEdit} onChange={() => setNets(on ? nets.filter(x => x !== k) : [...nets, k])} style={{ accentColor: 'var(--bz-violet)' }} />
-                <span style={{ flex: 1 }}>{n.label}<small>{connected.includes(k) ? 'Conectada' : 'Sin conectar: saldrá cuando la conectes'}</small></span></label>;
+                <span style={{ flex: 1 }}>{n.label}<small>{connected.includes(k) ? 'Conectada' : k === 'nexsocial' ? 'Publicar en NexSocial llega pronto' : 'Sin conectar: conéctala antes de la hora o no saldrá'}</small></span></label>;
             })}</div>
           </div>
           <label className="bz-field">Texto

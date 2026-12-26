@@ -1,0 +1,153 @@
+// Nexlora Business · publicar en Instagram y Facebook con la API oficial de Meta (Graph API).
+//   POST /business?accion=vencidas   ← la base la llama cada 5 min (cabecera x-nexo-internal)
+//   POST /business?accion=publicar   ← «Publicar ahora» desde la app (sesión del equipo, supervisor o más)
+//   GET  /business?accion=estado&shop=<id>  ← qué redes están listas (sin mostrar claves)
+// Claves solo en shop_secrets (fb_page_token). Ids públicos en shop_admin.data.settings.nexo.{messenger.pageId, instagram.igId}.
+// Nada de vías no oficiales: solo graph.facebook.com.
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
+const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+const H: Record<string, string> = { apikey: KEY, 'Content-Type': 'application/json' };
+if (!KEY.startsWith('sb_')) H.Authorization = `Bearer ${KEY}`;
+async function rest(path: string, init: RequestInit = {}, as?: string) {
+  const headers = as ? { apikey: ANON || KEY, Authorization: `Bearer ${as}`, 'Content-Type': 'application/json' } : H;
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> || {}) } });
+  const t = await r.text(); const data = t ? JSON.parse(t) : null;
+  if (!r.ok) throw new Error(`${path.split('?')[0]} ${r.status} ${t.slice(0, 200)}`);
+  return data;
+}
+const rpc = (name: string, args: unknown, as?: string) => rest(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) }, as);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Meta = { version: string; token: string; pageId: string; igId: string };
+async function meta(shop: string): Promise<Meta> {
+  const a = (await rest(`shop_admin?shop_id=eq.${shop}&select=nexo:data->settings->nexo`))?.[0]?.nexo || {};
+  const token = (await rest(`shop_secrets?shop_id=eq.${shop}&name=eq.fb_page_token&select=value`))?.[0]?.value ?? '';
+  const v = a?.whatsapp?.version;
+  return { version: /^v\d{2}\.\d$/.test(v || '') ? v : 'v26.0', token, pageId: String(a?.messenger?.pageId || ''), igId: String(a?.instagram?.igId || '') };
+}
+
+// Enlace temporal (1 h) para que Meta descargue la foto del bucket privado.
+async function signed(path: string): Promise<string> {
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/nexo-media/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers: H, body: JSON.stringify({ expiresIn: 3600 }) });
+  const d = await r.json(); if (!r.ok || !d?.signedURL) throw new Error('No se pudo preparar la foto');
+  return `${SUPABASE_URL}/storage/v1${d.signedURL}`;
+}
+
+async function graph(m: Meta, path: string, params: Record<string, unknown>, method = 'POST') {
+  const url = `https://graph.facebook.com/${m.version}/${path}`;
+  const r = method === 'GET'
+    ? await fetch(`${url}?${new URLSearchParams({ ...params as Record<string, string>, access_token: m.token })}`)
+    : await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...params, access_token: m.token }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d?.error) throw new Error(d?.error?.error_user_msg || d?.error?.message || `Meta respondió ${r.status}`);
+  return d;
+}
+
+async function toFacebook(m: Meta, body: string, photos: string[]) {
+  if (!m.pageId || !m.token) throw new Error('Facebook no está conectado (falta la página o su token en Configuración → Canales).');
+  let id: string;
+  if (!photos.length) id = (await graph(m, `${m.pageId}/feed`, { message: body })).id;
+  else if (photos.length === 1) { const d = await graph(m, `${m.pageId}/photos`, { url: photos[0], caption: body }); id = d.post_id || d.id; }
+  else {
+    const ids = []; for (const url of photos) ids.push((await graph(m, `${m.pageId}/photos`, { url, published: false })).id);
+    id = (await graph(m, `${m.pageId}/feed`, { message: body, attached_media: ids.map(media_fbid => ({ media_fbid })) })).id;
+  }
+  return { id, url: `https://www.facebook.com/${id}` };
+}
+
+async function waitReady(m: Meta, container: string) {
+  for (let i = 0; i < 10; i++) {
+    const s = (await graph(m, container, { fields: 'status_code' }, 'GET')).status_code;
+    if (s === 'FINISHED' || !s) return; if (s === 'ERROR' || s === 'EXPIRED') throw new Error('Instagram no pudo procesar la foto');
+    await sleep(1500);
+  }
+}
+async function toInstagram(m: Meta, body: string, photos: string[]) {
+  if (!m.igId || !m.token) throw new Error('Instagram no está conectado (falta la cuenta o el token en Configuración → Canales).');
+  if (!photos.length) throw new Error('Instagram necesita al menos una foto.');
+  let container: string;
+  if (photos.length === 1) container = (await graph(m, `${m.igId}/media`, { image_url: photos[0], caption: body })).id;
+  else {
+    const kids = []; for (const image_url of photos.slice(0, 10)) kids.push((await graph(m, `${m.igId}/media`, { image_url, is_carousel_item: true })).id);
+    container = (await graph(m, `${m.igId}/media`, { media_type: 'CAROUSEL', children: kids.join(','), caption: body })).id;
+  }
+  await waitReady(m, container);
+  const id = (await graph(m, `${m.igId}/media_publish`, { creation_id: container })).id;
+  const url = await graph(m, id, { fields: 'permalink' }, 'GET').then(d => d.permalink).catch(() => '');
+  return { id, url };
+}
+
+// Publica una publicación ya reservada (status = publicando). Nunca deja una en «publicando».
+async function run(post: any) {
+  const results: Record<string, unknown> = { ...(post.results || {}) }; let failed = false;
+  try {
+    const m = await meta(post.shop_id);
+    const photos: string[] = [];
+    for (const x of (post.media || []).slice(0, 10)) if (x?.path && String(x.path).startsWith(post.shop_id + '/')) photos.push(await signed(x.path));
+    for (const net of ['facebook', 'instagram']) {
+      if (!post.networks.includes(net) || (results[net] as any)?.id) continue; // no repetir lo que ya salió
+      try { results[net] = { ...(net === 'facebook' ? await toFacebook(m, post.body, photos) : await toInstagram(m, post.body, photos)), at: new Date().toISOString() }; }
+      catch (e) { failed = true; results[net] = { error: String((e as Error).message).slice(0, 300), at: new Date().toISOString() }; }
+    }
+    if (post.networks.includes('nexsocial')) results.nexsocial = { error: 'NexSocial todavía no permite publicar desde Business.', at: new Date().toISOString() };
+  } catch (e) { failed = true; results._ = { error: String((e as Error).message).slice(0, 300) }; }
+  await rest(`biz_posts?id=eq.${post.id}`, { method: 'PATCH', body: JSON.stringify({ status: failed ? 'fallida' : 'publicada', results, tries: (post.tries || 0) + 1 }) });
+  return { ok: !failed, results };
+}
+// Reserva atómica: solo una llamada gana la publicación.
+async function claim(filter: string) {
+  return (await rest(`biz_posts?${filter}&status=eq.programada`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'publicando' }) }))?.[0] || null;
+}
+
+async function due(req: Request) {
+  if (!(await rpc('nexo_srv_internal_ok', { p_key: req.headers.get('x-nexo-internal') || '' }))) return json({ ok: false }, 403);
+  // Se rescata lo que quedó a medias hace más de 15 min (la función se cortó).
+  await rest(`biz_posts?status=eq.publicando&updated_at=lt.${new Date(Date.now() - 15 * 60e3).toISOString()}`, { method: 'PATCH', body: JSON.stringify({ status: 'fallida', results: { _: { error: 'Se interrumpió al publicar. Revísala y vuelve a programarla.' } } }) });
+  const list = await rest(`biz_posts?status=eq.programada&scheduled_at=lte.${new Date().toISOString()}&networks=ov.{instagram,facebook}&select=id&order=scheduled_at&limit=10`);
+  let n = 0;
+  for (const { id } of list || []) { const p = await claim(`id=eq.${id}`); if (p) { await run(p); n++; } }
+  return json({ ok: true, published: n });
+}
+
+async function user(req: Request) {
+  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return null;
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: ANON || KEY, Authorization: `Bearer ${jwt}` } });
+  return r.ok ? jwt : null;
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const accion = new URL(req.url).searchParams.get('accion');
+  try {
+    if (accion === 'vencidas' && req.method === 'POST') return await due(req);
+    const jwt = await user(req); if (!jwt) return json({ ok: false, error: 'Inicia sesión' }, 401);
+    if (accion === 'estado') {
+      const shop = new URL(req.url).searchParams.get('shop') || '';
+      if (!UUID.test(shop) || (await rpc('nx_shop_rank', { p_shop: shop }, jwt)) < 1) return json({ ok: false, error: 'Sin permiso' }, 403);
+      const m = await meta(shop);
+      return json({ ok: true, facebook: !!(m.pageId && m.token), instagram: !!(m.igId && m.token) });
+    }
+    if (accion === 'publicar' && req.method === 'POST') {
+      const { post } = await req.json().catch(() => ({}));
+      if (!UUID.test(String(post || ''))) return json({ ok: false, error: 'Publicación no válida' }, 400);
+      // Con la sesión de la persona: RLS decide si la ve; el nivel lo dice la base.
+      const p0 = (await rest(`biz_posts?id=eq.${post}&select=id,shop_id,status,scheduled_at`, {}, jwt))?.[0];
+      if (!p0 || (await rpc('nx_shop_rank', { p_shop: p0.shop_id }, jwt)) < 3) return json({ ok: false, error: 'Solo un supervisor o más publica' }, 403);
+      if (p0.status !== 'programada') return json({ ok: false, error: 'Primero prográmala (no está en «programada»)' }, 409);
+      const p = await claim(`id=eq.${post}`); if (!p) return json({ ok: false, error: 'Ya se está publicando' }, 409);
+      if (!p.networks.some((n: string) => n === 'instagram' || n === 'facebook')) { await rest(`biz_posts?id=eq.${post}`, { method: 'PATCH', body: JSON.stringify({ status: 'programada' }) }); return json({ ok: false, error: 'Elige Instagram o Facebook para publicar ahora' }, 400); }
+      return json(await run(p));
+    }
+    return json({ ok: false, error: 'Acción no válida' }, 404);
+  } catch (e) {
+    console.error('business', (e as Error).message);
+    return json({ ok: false, error: 'Algo falló. Intenta de nuevo.' }, 500);
+  }
+});

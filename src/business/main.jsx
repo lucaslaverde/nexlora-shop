@@ -87,6 +87,7 @@ function App() {
   const [links, setLinks] = useState({});
   const [deals, setDeals] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [meta, setMeta] = useState(null); // qué redes de Meta están listas para publicar
   const [err, setErr] = useState('');
   const [more, setMore] = useState(false);
   const [finder, setFinder] = useState(false);
@@ -122,8 +123,9 @@ function App() {
   }, []);
   useEffect(() => {
     if (!shop) return;
-    setThreads([]); setContacts([]); setDeals([]); setSettings(null);
+    setThreads([]); setContacts([]); setDeals([]); setSettings(null); setMeta(null);
     loadShop(shop.id).catch(e => setErr(e.message));
+    D.metaStatus(shop.id).then(m => { if (shopRef.current === shop.id) setMeta(m); });
   }, [shop?.id]);
 
   // Tiempo real: chats (de Nexo) y contactos/oportunidades (de Business), solo de la tienda abierta.
@@ -157,9 +159,9 @@ function App() {
   useEffect(() => { document.title = waiting ? `(${waiting}) Nexlora Business` : 'Nexlora Business'; }, [waiting]);
   useEffect(() => { setMore(false); }, [hash]);
 
-  const ctx = useMemo(() => ({ me, shop, shops, rank, threads, setThreads, tasks, setTasks, quick, team, contacts, setContacts, links, deals, setDeals, settings, setSettings,
+  const ctx = useMemo(() => ({ me, shop, shops, rank, threads, setThreads, tasks, setTasks, quick, team, contacts, setContacts, links, deals, setDeals, settings, setSettings, meta,
     reload: () => shop && loadShop(shop.id), stages: settings?.stages || D.DEFAULT_STAGES }),
-  [me, shop, shops, rank, threads, tasks, quick, team, contacts, links, deals, settings]);
+  [me, shop, shops, rank, threads, tasks, quick, team, contacts, links, deals, settings, meta]);
 
   if (sess === undefined) return <div className="nx-center"><img src="brand/business-icon.svg" alt="Cargando" width="56" height="56" className="nx-logo pulse" style={{ background: 'none', boxShadow: 'none' }} /></div>;
   if (!sess) return <>{err && <div className="nx-topnote">{err}</div>}<Auth /></>;

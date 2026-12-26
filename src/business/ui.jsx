@@ -1,6 +1,6 @@
 // Piezas de interfaz de Nexlora Business.
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { X, AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
+import { X, AlertTriangle, Info, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export const BizCtx = createContext(null);
 export const useBiz = () => useContext(BizCtx);
@@ -47,12 +47,12 @@ export function Err({ msg, onClose }) {
 
 // Avisos cortos abajo de la pantalla.
 let toastSet = null;
-export const toast = t => toastSet?.(t);
+export const toast = (t, kind) => toastSet?.(t, kind);
 export function Toaster() {
   const [t, setT] = useState(null);
-  useEffect(() => { toastSet = x => setT({ x, k: Date.now() }); return () => { toastSet = null; }; }, []);
+  useEffect(() => { toastSet = (x, kind) => setT({ x, kind, k: Date.now() }); return () => { toastSet = null; }; }, []);
   useEffect(() => { if (!t) return; const id = setTimeout(() => setT(null), 2600); return () => clearTimeout(id); }, [t]);
-  return t ? <div className="bz-toast" role="status" key={t.k}><CheckCircle2 size={16} />{t.x}</div> : null;
+  return t ? <div className={'bz-toast' + (t.kind === 'err' ? ' err' : '')} role={t.kind === 'err' ? 'alert' : 'status'} key={t.k}>{t.kind === 'err' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}{t.x}</div> : null;
 }
 
 // Gráfico de barras simple (con texto alternativo para lectores de pantalla).

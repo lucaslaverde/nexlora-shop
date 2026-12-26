@@ -151,6 +151,7 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 @keyframes bzfade { from { opacity: 0; } }
 @keyframes bzpop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 .bz-toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--bz-ink); color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 80; box-shadow: 0 12px 30px #0f143040; animation: bzpop .2s var(--bz-ease); display: flex; gap: 8px; align-items: center; }
+.bz-toast.err { background: #8f1d2c; }
 
 /* Contactos */
 .bz-split { display: grid; grid-template-columns: 380px 1fr; height: 100%; min-height: 0; }
@@ -299,3 +300,7 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 }
 @keyframes bzup { from { transform: translateY(40px); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .bz-overlay, .bz-sheet, .bz-toast, .bz-meter i { animation: none !important; transition: none !important; } }
+
+/* Código para conectar NexSocial */
+.bz-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #f3f1ff; }
+.bz-code-v { font: 700 22px/1 'Space Grotesk', ui-monospace, monospace; letter-spacing: 3px; color: #2b2470; font-variant-numeric: tabular-nums; }

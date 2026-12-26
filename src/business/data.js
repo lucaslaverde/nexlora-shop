@@ -1,6 +1,7 @@
 // Nexlora Business · datos. Usa la misma sesión y las mismas funciones de Nexo (src/nexo/web/data.js);
 // aquí solo se suma lo nuevo: contactos únicos, embudo, notas, publicaciones y estadísticas. Todo pasa por RLS.
-import { sb, errText } from '../server/client.js';
+import { sb, errText, getConfig } from '../server/client.js';
+import { session } from '../nexo/web/data.js';
 export * from '../nexo/web/data.js';
 
 const must = ({ data, error }) => { if (error) throw new Error(errText(error)); return data; };
@@ -41,6 +42,8 @@ export async function addContacts(shop, rows, onProgress) {
   for (let i = 0; i < rows.length; i += 200) { n += must(await c.rpc('biz_import', { p_shop: shop, p_rows: rows.slice(i, i + 200) })) || 0; onProgress?.(n); }
   return n;
 }
+// Código de un solo uso para conectar la tienda con NexSocial (solo el dueño; vence en 10 min).
+export async function nexsocialCode(shop) { const c = await sb(); return must(await c.rpc('nexsocial_link_create', { p_shop: shop })); }
 export async function delContact(id) { const c = await sb(); must(await c.from('biz_contacts').delete().eq('id', id)); }
 export async function contactThreads(contactId) {
   const c = await sb();
@@ -82,14 +85,35 @@ export async function savePost(id, patch) { const c = await sb(); const r = must
 export async function delPost(id) { const c = await sb(); must(await c.from('biz_posts').delete().eq('id', id)); }
 const SAFE = n => String(n || 'foto').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+/, '').slice(0, 60) || 'foto';
 // Las fotos de las publicaciones van al mismo almacén de Nexo (privado); al publicar, el servidor las firma.
-export async function uploadPostMedia(shop, file) {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Usa una foto JPG, PNG o WebP.');
-  if (file.size > 8 * 2 ** 20) throw new Error('La foto pesa más de 8 MB.');
-  const c = await sb();
-  const path = `${shop}/publicaciones/${Date.now().toString(36)}-${SAFE(file.name)}`;
-  must(await c.storage.from('nexo-media').upload(path, file, { contentType: file.type, upsert: false }));
-  return { path, mime: file.type, name: file.name };
+// Las fotos se guardan como JPEG de hasta 1440 px: Instagram solo acepta JPEG y así pesan menos.
+async function toJpeg(file) {
+  const img = await createImageBitmap(file).catch(() => null); if (!img) throw new Error('No se pudo leer la foto.');
+  const k = Math.min(1, 1440 / Math.max(img.width, img.height)); const w = Math.round(img.width * k), h = Math.round(img.height * k);
+  const cv = Object.assign(document.createElement('canvas'), { width: w, height: h }); const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); img.close?.();
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo preparar la foto.')), 'image/jpeg', 0.88));
 }
+export async function uploadPostMedia(shop, file) {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) throw new Error('Usa una foto JPG, PNG o WebP.');
+  if (file.size > 25 * 2 ** 20) throw new Error('La foto pesa más de 25 MB.');
+  const blob = await toJpeg(file);
+  const c = await sb();
+  const name = SAFE(file.name).replace(/\.[a-z0-9]+$/i, '') + '.jpg';
+  const path = `${shop}/publicaciones/${Date.now().toString(36)}-${name}`;
+  must(await c.storage.from('nexo-media').upload(path, blob, { contentType: 'image/jpeg', upsert: false }));
+  return { path, mime: 'image/jpeg', name: file.name };
+}
+// Función «business»: publicar ahora y saber qué redes de Meta están listas.
+async function bizFn(qs, body) {
+  const s = await session(); if (!s) throw new Error('Inicia sesión de nuevo.');
+  let r; try { r = await fetch(`${getConfig()?.url || ''}/functions/v1/business?${qs}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token, apikey: getConfig().key }, body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error('No hay conexión con el servidor.'); }
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok && !out.results) throw new Error(out.error || 'El servidor respondió ' + r.status);
+  return out;
+}
+export const publishNow = id => bizFn('accion=publicar', { post: id });
+export async function metaStatus(shop) { try { return await bizFn('accion=estado&shop=' + encodeURIComponent(shop)); } catch { return null; } }
 
 // ---------- Inicio y estadísticas ----------
 export const today = shop => rpc('biz_today', { p_shop: shop });
