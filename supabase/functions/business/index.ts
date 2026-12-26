@@ -33,19 +33,30 @@ async function meta(shop: string): Promise<Meta> {
 }
 
 // Enlace temporal (1 h) para que Meta descargue la foto del bucket privado.
+// Solo rutas como las que crea la app: <tienda>/publicaciones/<archivo>. Nada de «..» ni otras carpetas.
+const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
+function photoPath(shop: string, path: unknown): string {
+  const seg = String(path || '').split('/');
+  if (seg.length !== 3 || seg[0] !== shop || seg[1] !== 'publicaciones' || !FILE.test(seg[2]) || seg[2].includes('..')) throw new Error('Foto no válida');
+  return seg.join('/');
+}
 async function signed(path: string): Promise<string> {
   const r = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/nexo-media/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers: H, body: JSON.stringify({ expiresIn: 3600 }) });
   const d = await r.json(); if (!r.ok || !d?.signedURL) throw new Error('No se pudo preparar la foto');
   return `${SUPABASE_URL}/storage/v1${d.signedURL}`;
 }
 
+// El token va en la cabecera (nunca en la URL) y solo se guardan mensajes de Meta, no textos internos.
 async function graph(m: Meta, path: string, params: Record<string, unknown>, method = 'POST') {
   const url = `https://graph.facebook.com/${m.version}/${path}`;
-  const r = method === 'GET'
-    ? await fetch(`${url}?${new URLSearchParams({ ...params as Record<string, string>, access_token: m.token })}`)
-    : await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...params, access_token: m.token }) });
+  const headers = { Authorization: `Bearer ${m.token}`, 'Content-Type': 'application/json' };
+  let r: Response;
+  try {
+    r = method === 'GET' ? await fetch(`${url}?${new URLSearchParams(params as Record<string, string>)}`, { headers })
+      : await fetch(url, { method, headers, body: JSON.stringify(params) });
+  } catch { throw new Error('No hay conexión con Meta. Intenta de nuevo.'); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok || d?.error) throw new Error(d?.error?.error_user_msg || d?.error?.message || `Meta respondió ${r.status}`);
+  if (!r.ok || d?.error) throw new Error(String(d?.error?.error_user_msg || d?.error?.message || `Meta respondió ${r.status}`).replace(/access_token=[^&\s]+/gi, 'access_token=…'));
   return d;
 }
 
@@ -89,14 +100,18 @@ async function run(post: any) {
   try {
     const m = await meta(post.shop_id);
     const photos: string[] = [];
-    for (const x of (post.media || []).slice(0, 10)) if (x?.path && String(x.path).startsWith(post.shop_id + '/')) photos.push(await signed(x.path));
+    for (const x of (post.media || []).slice(0, 10)) photos.push(await signed(photoPath(post.shop_id, x?.path)));
     for (const net of ['facebook', 'instagram']) {
       if (!post.networks.includes(net) || (results[net] as any)?.id) continue; // no repetir lo que ya salió
       try { results[net] = { ...(net === 'facebook' ? await toFacebook(m, post.body, photos) : await toInstagram(m, post.body, photos)), at: new Date().toISOString() }; }
       catch (e) { failed = true; results[net] = { error: String((e as Error).message).slice(0, 300), at: new Date().toISOString() }; }
     }
     if (post.networks.includes('nexsocial')) results.nexsocial = { error: 'NexSocial todavía no permite publicar desde Business.', at: new Date().toISOString() };
-  } catch (e) { failed = true; results._ = { error: String((e as Error).message).slice(0, 300) }; }
+  } catch (e) {
+    failed = true; const msg = String((e as Error).message);
+    console.error('business run', post.id, msg.slice(0, 300));
+    results._ = { error: msg === 'Foto no válida' || msg.startsWith('No se pudo preparar') ? msg : 'No se pudo preparar la publicación. Intenta de nuevo.' };
+  }
   await rest(`biz_posts?id=eq.${post.id}`, { method: 'PATCH', body: JSON.stringify({ status: failed ? 'fallida' : 'publicada', results, tries: (post.tries || 0) + 1 }) });
   return { ok: !failed, results };
 }
