@@ -3071,28 +3071,59 @@ revoke execute on function public.nexsocial_link_create(uuid) from public, anon;
 grant execute on function public.nexsocial_link_create(uuid) to authenticated;\r
 revoke execute on function public.nexsocial_link_redeem(text) from public;\r
 grant execute on function public.nexsocial_link_redeem(text) to anon, authenticated;\r
-
--- Nexlora Business · programador de publicaciones. Cada 5 minutos la base le pide a la función «business»
--- que publique en Instagram/Facebook lo que ya venció. Solo llama si hay algo pendiente.
--- Reutiliza la clave interna de Nexo (nexo_internal) y la URL de funciones (nexo_settings.functions_url).
--- Se puede correr varias veces. Deshacer: 2026-12-26-business-publicar-deshacer.sql
-create or replace function public.biz_publish_tick() returns void
-language plpgsql volatile security definer set search_path = public as $$
-declare k text; base text;
-begin
-  if not exists (select 1 from public.biz_posts where status = 'programada' and scheduled_at <= now() and networks && array['instagram', 'facebook']::text[]) then return; end if;
-  select secret into k from public.nexo_internal where id = 1;
-  base := current_setting('app.nexo_url', true);
-  if coalesce(base, '') = '' then base := (select value from public.nexo_settings where key = 'functions_url'); end if;
-  if coalesce(base, '') = '' or k is null then return; end if;
-  perform net.http_post(url := base || '/business?accion=vencidas', body := '{}'::jsonb,
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-nexo-internal', k));
-end $$;
-revoke execute on function public.biz_publish_tick() from public, anon, authenticated;
-do $$ begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule(jobid) from cron.job where jobname = 'biz-publicar';
-    perform cron.schedule('biz-publicar', '*/5 * * * *', 'select public.biz_publish_tick()');
-  end if;
-end $$;
+\r
+-- Nexlora Business · programador de publicaciones. Cada 5 minutos la base le pide a la función «business»\r
+-- que publique en Instagram/Facebook lo que ya venció. Solo llama si hay algo pendiente.\r
+-- Reutiliza la clave interna de Nexo (nexo_internal) y la URL de funciones (nexo_settings.functions_url).\r
+-- Se puede correr varias veces. Deshacer: 2026-12-26-business-publicar-deshacer.sql\r
+create or replace function public.biz_publish_tick() returns void\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare k text; base text;\r
+begin\r
+  if not exists (select 1 from public.biz_posts where status = 'programada' and scheduled_at <= now() and networks && array['instagram', 'facebook']::text[]) then return; end if;\r
+  select secret into k from public.nexo_internal where id = 1;\r
+  base := current_setting('app.nexo_url', true);\r
+  if coalesce(base, '') = '' then base := (select value from public.nexo_settings where key = 'functions_url'); end if;\r
+  if coalesce(base, '') = '' or k is null then return; end if;\r
+  perform net.http_post(url := base || '/business?accion=vencidas', body := '{}'::jsonb,\r
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-nexo-internal', k));\r
+end $$;\r
+revoke execute on function public.biz_publish_tick() from public, anon, authenticated;\r
+do $$ begin\r
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then\r
+    perform cron.unschedule(jobid) from cron.job where jobname = 'biz-publicar';\r
+    perform cron.schedule('biz-publicar', '*/5 * * * *', 'select public.biz_publish_tick()');\r
+  end if;\r
+end $$;\r
+\r
+-- Nexlora Business · embudo de anuncios: chats que llegaron desde un anuncio o publicación de Meta\r
+-- (Nexo guarda el «referral» en chat_messages.meta), cuáles anuncios traen más y cuántos compraron.\r
+-- Supervisor o más. Se puede correr varias veces. Deshacer: 2026-12-26-business-anuncios-deshacer.sql\r
+create or replace function public.biz_ads(p_shop uuid, p_days int default 30) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare since timestamptz := date_trunc('day', now()) - make_interval(days => least(greatest(coalesce(p_days, 30), 1), 366) - 1);\r
+begin\r
+  if public.nx_shop_rank(p_shop) < 3 then raise exception 'Las estadísticas son para supervisores, administradores y el dueño'; end if;\r
+  return (with ref as (\r
+    select distinct on (cm.thread_id) cm.thread_id, t.channel, cm.meta->'referral' r\r
+    from public.chat_messages cm join public.chat_threads t on t.id = cm.thread_id\r
+    where cm.shop_id = p_shop and cm.dir = 'in' and cm.created_at >= since and cm.meta ? 'referral'\r
+    order by cm.thread_id, cm.id\r
+  ), buyers as (\r
+    select distinct ct.thread_id from ref join public.biz_contact_threads ct on ct.thread_id = ref.thread_id\r
+    join public.biz_contacts c on c.id = ct.contact_id\r
+    where exists (select 1 from public.records o where o.shop_id = p_shop and o.kind = 'orders' and (o.data->>'createdAt')::timestamptz >= since\r
+      and (public.biz_norm_phone(o.data->'customer'->>'phone') = any(c.phones) or public.biz_norm_email(o.data->'customer'->>'email') = any(c.emails)))\r
+  )\r
+  select jsonb_build_object(\r
+    'chats', (select count(*) from ref),\r
+    'buyers', (select count(*) from buyers),\r
+    'byChannel', (select coalesce(jsonb_object_agg(channel, n), '{}') from (select channel, count(*) n from ref group by 1) q),\r
+    'top', (select coalesce(jsonb_agg(jsonb_build_object('headline', h, 'source', src, 'url', u, 'n', n, 'buyers', b) order by n desc), '[]') from (\r
+      select coalesce(nullif(r->>'headline', ''), nullif(r->>'id', ''), 'Anuncio sin nombre') h, r->>'source' src, r->>'url' u, count(*) n,\r
+        count(*) filter (where thread_id in (select thread_id from buyers)) b\r
+      from ref group by 1, 2, 3 order by count(*) desc limit 6) q)));\r
+end $$;\r
+revoke execute on function public.biz_ads(uuid, int) from public, anon;\r
+grant execute on function public.biz_ads(uuid, int) to authenticated;\r
 `;export{e as default};
