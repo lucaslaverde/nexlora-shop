@@ -30,3 +30,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 26. Estadísticas: texto claro bajo «Mensajes por canal» (barras = recibidos; respuestas enviadas aparte).
 27. Contactos: los traídos del panel muestran su celular o correo con «sin confirmar» (antes solo «CRM del panel»).
 28. Buscar (lista y Ctrl+K) también encuentra por celulares y correos sin confirmar.
+29. Nexo v6 en producción: cada chat que llega desde un anuncio de Meta guarda su origen (solo enlaces de dominios de Meta), y alimenta «Chats desde anuncios».
