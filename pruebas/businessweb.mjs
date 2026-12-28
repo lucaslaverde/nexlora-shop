@@ -151,6 +151,11 @@ try {
   await shot(due, 'b12-buscar');
   await due.keyboard.press('ArrowDown'); await due.keyboard.press('ArrowUp'); await due.keyboard.press('Enter'); await sleep(900);
   ok(due.url().includes('#/contactos/'), 'Enter abre el resultado');
+  await due.keyboard.down('Control'); await due.keyboard.press('k'); await due.keyboard.up('Control'); await sleep(400);
+  await due.type('.bz-finder input', 'laura'); await sleep(300);
+  const fop = await due.$$eval('.bz-finder-list .bz-row', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ')));
+  ok(fop.some(r => r.includes('Venta a Laura') && r.includes('Ganado')), 'Ctrl+K encuentra la oportunidad con su etapa: ' + fop.join(' | '));
+  await due.keyboard.press('Escape'); await sleep(200);
   // Tareas y Difusiones (de Nexo)
   await nav(due, '#/tareas'); ok(!!(await due.$('.bz-nexo')), 'sección Tareas');
   await nav(due, '#/difusiones'); ok((await text(due)).toLowerCase().includes('difusi'), 'sección Difusiones');

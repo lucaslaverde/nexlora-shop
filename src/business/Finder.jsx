@@ -7,7 +7,7 @@ import { useBiz, Avatar, CHANNEL, go } from './ui.jsx';
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export default function Finder({ onClose, pages }) {
-  const { contacts, threads, deals } = useBiz();
+  const { contacts, threads, deals, stages } = useBiz();
   const [q, setQ] = useState(''); const [sel, setSel] = useState(0); const list = useRef(null);
   useEffect(() => { const prev = document.activeElement; return () => prev?.focus?.({ preventScroll: true }); }, []);
   const items = useMemo(() => {
@@ -20,10 +20,12 @@ export default function Finder({ onClose, pages }) {
         .forEach(c => out.push({ sec: 'Contactos', key: 'c' + c.id, icon: <Avatar name={c.name} size={28} />, title: c.name || 'Sin nombre', sub: D.phoneOut(c.phones[0]) || c.emails[0] || CHANNEL[c.source]?.label, to: `/contactos/${c.id}` }));
       threads.filter(th => hit(`${th.name} ${th.last_preview} ${(th.tags || []).join(' ')}`) || (digits.length >= 3 && th.address.includes(digits))).slice(0, 6)
         .forEach(th => out.push({ sec: 'Chats', key: 't' + th.id, icon: <MessageCircle size={17} style={{ color: CHANNEL[th.channel]?.color }} />, title: th.name || th.address || 'Visitante', sub: th.last_preview, to: `/bandeja/${th.id}` }));
-      deals.filter(d => hit(d.title)).slice(0, 4).forEach(d => out.push({ sec: 'Oportunidades', key: 'd' + d.id, icon: <KanbanSquare size={17} />, title: d.title, sub: D.money(d.value), to: '/ventas' }));
+      const who = Object.fromEntries(contacts.map(c => [c.id, c.name || '']));
+      deals.filter(d => hit(`${d.title} ${who[d.contact_id] || ''}`)).slice(0, 4).forEach(d => out.push({ sec: 'Oportunidades', key: 'd' + d.id, icon: <KanbanSquare size={17} />, title: d.title,
+        sub: [D.money(d.value), stages.find(s => s.id === d.stage)?.name, who[d.contact_id]].filter(Boolean).join(' · '), to: d.contact_id && who[d.contact_id] !== undefined ? `/contactos/${d.contact_id}` : '/ventas' }));
     }
     return out;
-  }, [q, contacts, threads, deals, pages]);
+  }, [q, contacts, threads, deals, stages, pages]);
   useEffect(() => setSel(0), [q]);
   useEffect(() => { list.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   const pick = it => { if (!it) return; go(it.to); onClose(); };

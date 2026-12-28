@@ -31,7 +31,7 @@ export default function Contacts({ id }) {
           {tags.length > 0 && <div className="bz-chips scroll">{tags.map(t => <button key={t} className={`bz-chipbtn ${tag === t ? 'on' : ''}`} onClick={() => setTag(tag === t ? '' : t)}><Tag size={11} /> {t}</button>)}</div>}
         </div>
         <div className="bz-scroll">
-          {list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola.'}</Empty>
+          {list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'} action={contacts.length > 0 && <button className="bz-btn ghost sm" onClick={() => { setQ(''); setStage(''); setTag(''); }}>Quitar filtros</button>}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola.'}</Empty>
             : <div className="bz-rows">{list.slice(0, 400).map(c => (
               <a key={c.id} className={`bz-row ${c.id === id ? 'on' : ''}`} href={`#/contactos/${c.id}`}>
                 <Avatar name={c.name} size={38} />

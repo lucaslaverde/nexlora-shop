@@ -47,3 +47,5 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 43. Inicio: «24 h» ya no se parte en dos líneas en el celular.
 44. Publicar: con solo NexSocial marcado, el editor avisa que no sale sola y el botón dice «Guardar en el calendario» (antes «Programar», y se quedaba «Programada» para siempre).
 45. Publicar (lista): las de solo NexSocial cuya hora ya pasó dicen «Publicar a mano» en ámbar, en vez de «Programada».
+46. Buscador (Ctrl+K): las oportunidades también se encuentran por el nombre del cliente, muestran valor · etapa · cliente, y abren la ficha del cliente (antes solo por título y llevaban a Ventas); con prueba en Chrome.
+47. Contactos: si nadie coincide con la búsqueda o los filtros, hay un botón «Quitar filtros».
