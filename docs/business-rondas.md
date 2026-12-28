@@ -40,3 +40,5 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 36. Estadísticas: los orígenes de venta salen con su nombre (Instagram, WhatsApp, Tienda web…) en vez de «instagram», y el texto explica el origen sin jerga.
 37. Ventas en el celular: la etapa elegida se desplaza sola a la vista dentro de la barra de etapas (antes quedaba cortada a la derecha).
 38. Ventas: el resumen dice «Sin oportunidades abiertas» o «1 abierta» en vez de «0 abiertas por $0».
+39. Publicar (lista): la fecha va abreviada y puede bajar de línea, así se ven completas la hora y las redes (antes «7:00 p. m…» cortado y sin redes en el celular).
+40. Ajustes → Etapas del embudo: el tipo (Abierta, Ganada, Perdida) se lee completo; antes salía cortado.

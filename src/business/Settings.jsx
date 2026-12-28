@@ -125,7 +125,7 @@ function Stages() {
       <div style={{ display: 'grid', gap: 6 }}>{list.map((s, i) => (
         <div key={s.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <input className="bz-input" value={s.name} onChange={e => setList(list.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} maxLength={30} aria-label={`Etapa ${i + 1}`} style={{ padding: '7px 10px' }} />
-          <select className="bz-input" style={{ width: 110, padding: '7px 8px' }} value={s.won ? 'won' : s.lost ? 'lost' : ''} onChange={e => setList(list.map((x, j) => j === i ? { id: x.id, name: x.name, ...(e.target.value === 'won' ? { won: true } : e.target.value === 'lost' ? { lost: true } : {}) } : x))} aria-label="Tipo"><option value="">Abierta</option><option value="won">Ganada</option><option value="lost">Perdida</option></select>
+          <select className="bz-input" style={{ width: 122, flex: 'none', padding: '7px 8px' }} value={s.won ? 'won' : s.lost ? 'lost' : ''} onChange={e => setList(list.map((x, j) => j === i ? { id: x.id, name: x.name, ...(e.target.value === 'won' ? { won: true } : e.target.value === 'lost' ? { lost: true } : {}) } : x))} aria-label="Tipo"><option value="">Abierta</option><option value="won">Ganada</option><option value="lost">Perdida</option></select>
           <button className="bz-iconbtn" onClick={() => move(i, -1)} aria-label="Subir"><ArrowUp size={15} /></button>
           <button className="bz-iconbtn" onClick={() => move(i, 1)} aria-label="Bajar"><ArrowDown size={15} /></button>
           <button className="bz-iconbtn" onClick={() => del(i)} aria-label="Quitar"><Trash2 size={15} /></button>

@@ -103,7 +103,7 @@ function PostRow({ p, onOpen }) {
   return (
     <button className="bz-row" onClick={onOpen}>
       <span className="bz-time-ic" style={{ width: 40, height: 40, borderRadius: 12, background: p.status === 'fallida' ? '#fde8e8' : p.status === 'publicada' ? 'var(--bz-green-l)' : 'var(--bz-violet-l)', color: p.status === 'fallida' ? '#a51d22' : p.status === 'publicada' ? '#08765a' : '#4b3ed6' }}>{p.media?.length ? <ImageIcon size={17} /> : <CalendarDays size={17} />}</span>
-      <span className="bz-row-b"><b>{p.body || 'Solo foto'}</b><small>{p.scheduled_at ? new Date(p.scheduled_at).toLocaleString('es-CO', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Sin fecha'} · {p.networks.map(n => NETWORKS[n]?.label).join(', ')}</small></span>
+      <span className="bz-row-b"><b>{p.body || 'Solo foto'}</b><small style={{ whiteSpace: 'normal' }}>{p.scheduled_at ? new Date(p.scheduled_at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Sin fecha'} · {p.networks.map(n => NETWORKS[n]?.label).join(', ')}</small></span>
       <span className={`bz-chip ${p.status === 'publicada' ? 'mint' : p.status === 'fallida' ? 'red' : p.status === 'borrador' ? '' : 'violet'}`}>{ST[p.status]}</span>
     </button>
   );
