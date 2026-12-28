@@ -312,3 +312,14 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 .bz-pick > span { font-weight: 600; font-size: 13.5px; }
 .bz-pick select { width: auto; min-width: 120px; padding: 6px 8px; font-size: 14px !important; height: 34px; border: 1px solid var(--bz-line); border-radius: 8px; background: #fff; font: inherit; }
 .bz-pick small { flex-basis: 100%; color: var(--bz-muted); font-size: 12.5px; }
+
+/* Tableta (761–1100 px): el menú lateral deja ~520–860 px de contenido */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .bz-grid.k3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .bz-inbox .nx-inbox { grid-template-columns: 1fr; }
+  .bz-inbox .nx-inbox.has-open .nx-list { display: none; }
+  .bz-inbox .nx-inbox:not(.has-open) .nx-blank { display: none; }
+  .bz-inbox .nx-back { display: inline-grid; }
+  .bz-inbox .nx-chathead { flex-wrap: wrap; row-gap: 6px; }
+  .bz-inbox .nx-chathead-a { order: 3; width: 100%; padding-left: 40px; }
+}

@@ -169,6 +169,16 @@ try {
   await clickText(due, 'button', 'Traer 2 clientes'); await sleep(1500);
   ok((await sql(`select count(*)::int n from public.biz_contacts where source = 'panel'`))[0].n === 2, 'trae los clientes del panel sin repetir');
   ok(!(await overflow(due)).length, 'nada se sale de la pantalla en el computador: ' + (await overflow(due)).join(', '));
+  // Tableta (entre celular y computador): ninguna sección se sale y el chat no queda angosto.
+  await due.setViewport({ width: 900, height: 1100 });
+  const malas = [];
+  for (const h of ['#/inicio', '#/contactos', '#/ventas', '#/publicar', '#/social', '#/estadisticas', '#/ajustes', '#/difusiones']) { await nav(due, h); await shot(due, 't-' + h.slice(2)); const o = await overflow(due); if (o.length) malas.push(`${h}: ${o.join(', ')}`); }
+  ok(!malas.length, 'nada se sale de la pantalla en la tableta: ' + malas.join(' | '));
+  await nav(due, '#/bandeja'); await clickText(due, '.nx-item', 'Camilo'); await sleep(900);
+  const tab = await due.evaluate(() => { const c = document.querySelector('.nx-conv').getBoundingClientRect(); return Math.round(c.width); });
+  ok(tab >= 450, `en la tableta el chat tiene espacio (${tab} px)`);
+  await shot(due, 't01-bandeja-tableta');
+  await due.setViewport({ width: 1366, height: 860 });
   ok(!due.errs.length, 'sin errores en la consola del dueño' + (due.errs.length ? ': ' + due.errs.slice(0, 3).join(' | ') : ''));
 
   // 9) Asesora en el celular

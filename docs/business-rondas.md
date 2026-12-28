@@ -52,3 +52,6 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 48. Publicar (calendario): las de solo NexSocial con la hora vencida se ven en ámbar y dicen «Publicar a mano» al pasar el mouse, igual que en la lista.
 49. Contactos: los filtros de etapa y de etiqueta van en una sola fila desplazable (en el celular ahorraban una fila entera de espacio).
 50. Bandeja en el celular y la tableta: al abrir un chat ahora ocupa todo el ancho (antes quedaba metido en una columna de 330 px con una franja vacía a la derecha, y «Sin asignar» salía cortado); con prueba en Chrome.
+51. Pruebas: nueva pasada en tamaño tableta (900 px) por todas las secciones; revisa que nada se salga de la pantalla y que el chat tenga espacio.
+52. Tableta: las tarjetas de a tres (Social, Estadísticas) se acomodan de a dos y bajan la tercera; antes se salían de la pantalla y cortaban textos y etiquetas.
+53. Tableta: la bandeja muestra la lista o el chat (con flecha para volver), como en el celular; antes el chat quedaba de 344 px apretado junto a la lista.
