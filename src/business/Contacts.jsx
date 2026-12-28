@@ -123,7 +123,9 @@ function Detail({ c }) {
           </div>
         </div>
         <div className="bz-head-act">
-          {c.phones[0] && <a className="bz-btn ghost sm" href={D.waLink(c.phones[0])} target="_blank" rel="noopener noreferrer"><Phone size={14} />WhatsApp</a>}
+          {c.phones[0] && <a className="bz-btn ghost sm" href={D.waLink(c.phones[0])} target="_blank" rel="noopener noreferrer"><MessageCircle size={14} />WhatsApp</a>}
+          {c.phones[0] && <a className="bz-btn ghost sm" href={`tel:${c.phones[0].replace(/[^\d+]/g, '')}`}><Phone size={14} />Llamar</a>}
+          {c.emails[0] && <a className="bz-btn ghost sm" href={`mailto:${encodeURIComponent(c.emails[0]).replace(/%40/g, '@')}`}><Mail size={14} />Correo</a>}
           {chats?.[0] && <a className="bz-btn sm" href={`#/bandeja/${chats[0].id}`}><MessageCircle size={14} />Abrir chat</a>}
         </div>
       </div>

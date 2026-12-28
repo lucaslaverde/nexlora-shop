@@ -61,3 +61,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 57. Ventas: las oportunidades abiertas que nadie ha tocado en más de 7 días dicen «Sin moverse hace N días» en ámbar, para hacerles seguimiento; con prueba en Chrome.
 58. Inicio: nueva tarjeta «Ventas por seguir» con hasta 4 oportunidades abiertas con cierre vencido o quietas hace más de 7 días (el asesor ve solo las suyas); abre la ficha del cliente; con prueba en Chrome.
 59. Inicio: sin tareas pendientes, la tarjeta de Tareas es una sola línea en vez de un bloque grande vacío.
+60. Ficha de contacto: botones «Llamar» y «Correo» junto a WhatsApp cuando hay celular o correo (en el celular llaman o abren el correo directo).
