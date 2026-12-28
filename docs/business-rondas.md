@@ -55,3 +55,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 51. Pruebas: nueva pasada en tamaño tableta (900 px) por todas las secciones; revisa que nada se salga de la pantalla y que el chat tenga espacio.
 52. Tableta: las tarjetas de a tres (Social, Estadísticas) se acomodan de a dos y bajan la tercera; antes se salían de la pantalla y cortaban textos y etiquetas.
 53. Tableta: la bandeja muestra la lista o el chat (con flecha para volver), como en el celular; antes el chat quedaba de 344 px apretado junto a la lista.
+54. Tableta: en Ajustes → Etapas del embudo, el nombre de cada etapa se lee (antes los cuadros quedaban tan angostos que se veían vacíos); el tipo y los botones bajan a otra fila cuando no caben; con prueba en Chrome.

@@ -174,6 +174,9 @@ try {
   const malas = [];
   for (const h of ['#/inicio', '#/contactos', '#/ventas', '#/publicar', '#/social', '#/estadisticas', '#/ajustes', '#/difusiones']) { await nav(due, h); await shot(due, 't-' + h.slice(2)); const o = await overflow(due); if (o.length) malas.push(`${h}: ${o.join(', ')}`); }
   ok(!malas.length, 'nada se sale de la pantalla en la tableta: ' + malas.join(' | '));
+  await nav(due, '#/ajustes');
+  const etapas = await due.$$eval('input[aria-label^="Etapa "]', es => es.map(e => Math.round(e.getBoundingClientRect().width)));
+  ok(etapas.length && Math.min(...etapas) >= 110, 'en la tableta los nombres de las etapas se pueden leer: ' + etapas.join(', ') + ' px');
   await nav(due, '#/bandeja'); await clickText(due, '.nx-item', 'Camilo'); await sleep(900);
   const tab = await due.evaluate(() => { const c = document.querySelector('.nx-conv').getBoundingClientRect(); return Math.round(c.width); });
   ok(tab >= 450, `en la tableta el chat tiene espacio (${tab} px)`);
