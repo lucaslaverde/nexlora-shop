@@ -82,7 +82,7 @@ export default function Publish({ q }) {
                   onDrop={e => { e.preventDefault(); setOver(''); const p = posts.find(x => x.id === dragId); setDragId(null); if (p) reschedule(p, d); }}>
                   <div className="bz-day-h"><span className="bz-day-n">{d.getDate()}</span>{rank >= 3 && !past && <button className="bz-iconbtn" onClick={() => newAt(d)} aria-label={`Nueva publicación el ${d.getDate()}`}><Plus size={14} /></button>}</div>
                   <div className="bz-day-evs" style={{ display: 'grid', gap: 4 }}>{list.map(p => (
-                    <button key={p.id} className={`bz-ev ${p.status}`} draggable={rank >= 3 && ['borrador', 'programada', 'fallida'].includes(p.status)} onDragStart={() => setDragId(p.id)} onDragEnd={() => setDragId(null)} onClick={() => setEdit({ post: p })} title={p.body}>
+                    <button key={p.id} className={`bz-ev ${manualDue(p) ? 'manual' : p.status}`} draggable={rank >= 3 && ['borrador', 'programada', 'fallida'].includes(p.status)} onDragStart={() => setDragId(p.id)} onDragEnd={() => setDragId(null)} onClick={() => setEdit({ post: p })} title={manualDue(p) ? `Publicar a mano: ${p.body}` : p.body}>
                       <time>{new Date(p.scheduled_at).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</time><span>{p.body || 'Foto'}</span>
                     </button>))}</div>
                 </div>

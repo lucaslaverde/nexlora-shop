@@ -49,3 +49,5 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 45. Publicar (lista): las de solo NexSocial cuya hora ya pasó dicen «Publicar a mano» en ámbar, en vez de «Programada».
 46. Buscador (Ctrl+K): las oportunidades también se encuentran por el nombre del cliente, muestran valor · etapa · cliente, y abren la ficha del cliente (antes solo por título y llevaban a Ventas); con prueba en Chrome.
 47. Contactos: si nadie coincide con la búsqueda o los filtros, hay un botón «Quitar filtros».
+48. Publicar (calendario): las de solo NexSocial con la hora vencida se ven en ámbar y dicen «Publicar a mano» al pasar el mouse, igual que en la lista.
+49. Contactos: los filtros de etapa y de etiqueta van en una sola fila desplazable (en el celular ahorraban una fila entera de espacio).

@@ -27,8 +27,8 @@ export default function Contacts({ id }) {
           <div className="bz-chips scroll">
             <button className={`bz-chipbtn ${!stage ? 'on' : ''}`} onClick={() => setStage('')}>Todos · {contacts.length}</button>
             {stages.map(s => { const n = contacts.filter(c => c.stage === s.id).length; return n && n < contacts.length ? <button key={s.id} className={`bz-chipbtn ${stage === s.id ? 'on' : ''}`} onClick={() => setStage(stage === s.id ? '' : s.id)}>{s.name} · {n}</button> : null; })}
+            {tags.map(t => <button key={t} className={`bz-chipbtn ${tag === t ? 'on' : ''}`} onClick={() => setTag(tag === t ? '' : t)}><Tag size={11} /> {t}</button>)}
           </div>
-          {tags.length > 0 && <div className="bz-chips scroll">{tags.map(t => <button key={t} className={`bz-chipbtn ${tag === t ? 'on' : ''}`} onClick={() => setTag(tag === t ? '' : t)}><Tag size={11} /> {t}</button>)}</div>}
         </div>
         <div className="bz-scroll">
           {list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'} action={contacts.length > 0 && <button className="bz-btn ghost sm" onClick={() => { setQ(''); setStage(''); setTag(''); }}>Quitar filtros</button>}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola.'}</Empty>
