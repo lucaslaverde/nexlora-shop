@@ -184,7 +184,8 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 .bz-deal:active { cursor: grabbing; }
 .bz-deal.dragging { opacity: .5; }
 .bz-deal b { font-size: 14px; } .bz-deal small { color: var(--bz-muted); font-size: 12.5px; }
-.bz-deal-f { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.bz-deal-f { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.bz-deal-f select { max-width: 112px; min-width: 0; }
 .bz-deal-f strong { font-variant-numeric: tabular-nums; font-size: 14px; }
 .bz-deal select { border: 1px solid var(--bz-line); border-radius: 8px; padding: 3px 6px; font: inherit; font-size: 12px; background: #fff; color: var(--bz-muted); max-width: 120px; }
 

@@ -43,12 +43,12 @@ export default function Home() {
               <a key={th.id} className="bz-row" href={`#/bandeja/${th.id}`}>
                 <Avatar name={th.name || th.address} size={38} />
                 <span className="bz-row-b"><b>{th.name || th.address || 'Visitante'}</b><small>{th.last_preview || '…'}</small></span>
-                <span className="bz-row-r"><span className="bz-chip" style={{ background: 'transparent', color: CHANNEL[th.channel]?.color, padding: 0 }}>{CHANNEL[th.channel]?.label}</span>{ago(th.last_in_at)}</span>
+                <span className="bz-row-r"><span className="bz-chip" style={{ background: 'transparent', color: CHANNEL[th.channel]?.color, padding: 0 }}>{CHANNEL[th.channel]?.label}</span><span style={Date.now() - new Date(th.last_in_at) > 36e5 ? { color: 'var(--bz-red)', fontWeight: 600 } : undefined}>{ago(th.last_in_at)}</span></span>
               </a>))}</div>
               : <Empty icon={MessageCircle} title="Bandeja al día">Cuando un cliente escriba por cualquier canal, aparece aquí.</Empty>}
           </div>
           <div className="bz-card flush">
-            <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><CheckSquare size={16} />Tareas</span><span className="bz-help">{rank >= 3 ? 'del equipo' : 'tuyas'}</span></h3></div>
+            <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><CheckSquare size={16} />Tareas</span><span className="bz-help">{rank >= 3 ? 'del equipo' : 'tuyas'}{myTasks.length ? ` · ${tasks.filter(x => !x.done && (x.assignee === me.id || rank >= 3)).length} pendientes` : ''}</span></h3></div>
             {myTasks.length ? <div className="bz-rows">{myTasks.map(x => {
               const late = x.due_at && new Date(x.due_at) < new Date();
               return <a key={x.id} className="bz-row" href={x.thread_id ? `#/bandeja/${x.thread_id}` : '#/bandeja'}><CheckSquare size={18} style={{ color: late ? 'var(--bz-red)' : 'var(--bz-faint)' }} />

@@ -31,3 +31,9 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 27. Contactos: los traídos del panel muestran su celular o correo con «sin confirmar» (antes solo «CRM del panel»).
 28. Buscar (lista y Ctrl+K) también encuentra por celulares y correos sin confirmar.
 29. Nexo v6 en producción: cada chat que llega desde un anuncio de Meta guarda su origen (solo enlaces de dominios de Meta), y alimenta «Chats desde anuncios».
+30. Ventas: «ganado este mes» respeta los filtros (búsqueda y «Solo mías»), igual que las abiertas.
+31. Ventas: las oportunidades abiertas con fecha de cierre pasada dicen «Cierre vencido» en rojo, y el resumen cuenta cuántas son.
+32. Ventas: si la búsqueda o «Solo mías» no encuentran nada, lo dice y ofrece «Quitar filtros» (antes, columnas vacías).
+33. Inicio: en «Por responder», los chats que llevan más de 1 hora esperando muestran el tiempo en rojo.
+34. Inicio: la tarjeta de Tareas dice cuántas hay pendientes en total, no solo las 5 que muestra.
+35. Ventas: los botones de cada tarjeta ya no se salen de la tarjeta cuando la columna es angosta.
