@@ -82,3 +82,23 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 78. Ficha de contacto: «Recordar seguimiento» (mañana, 3 días, 1 semana) crea la tarea unida al chat; con prueba.
 79. Contactos: filtros «Míos» y «Sin responsable», y «Mostrar más» (antes cortaba en 400 sin avisar). Ventas: descarga en CSV para supervisor o más.
 80. Celular: nueva pasada del dueño por todas las secciones; la tabla de niveles cabe completa, el cuadro para responder ocupa una sola línea y borrar una nota pide confirmar.
+81. Hora de Colombia: «Ventas de hoy», «Contactos nuevos» y los días de Estadísticas se contaban con la hora del servidor (desde las 7 p. m. «hoy» volvía a cero). Migración 2026-12-28-business-hora-colombia (con deshacer y prueba en PGlite); PENDIENTE de aplicar en producción.
+82. Al abrir dice «Cargando…» en vez de «Aún no hay contactos», «Tu embudo está vacío» o «Bandeja al día» antes de tiempo.
+83. Con varias tiendas, una respuesta atrasada de la tienda anterior ya no se mezcla con la que está abierta; en Estadísticas tampoco al cambiar rápido de periodo.
+84. Sin internet: aviso arriba; al volver trae los datos al día. Si la carga falla hay «Reintentar»; con prueba.
+85. Estadísticas: tocar (o pasar por) una barra dice el día y el valor; en el celular antes no había forma de verlo; con prueba.
+86. Estadísticas: ventas, ticket y conversaciones se comparan con el periodo anterior (▲ o ▼ %); con prueba.
+87. Ventas: al pasar una oportunidad a Perdido pregunta el motivo y lo guarda como nota en la ficha (se puede omitir); con prueba.
+88. Bandeja: «Crear oportunidad de venta» desde el chat, con el cliente ya puesto; con prueba.
+89. Publicar: «Duplicar» una publicación (también las ya publicadas) para volver a usarla; con prueba.
+90. Publicar: el calendario se refresca solo (antes una publicada seguía como «Programada» hasta recargar) y se puede copiar el texto de las que se publican a mano.
+91. Buscador (Ctrl+K): «Nuevo contacto «…»» con el nombre, celular o correo ya puesto; con prueba.
+92. Ajustes: respuestas rápidas del chat (crear y borrar) sin tener que ir a Nexo, para supervisor o más; con prueba.
+93. Inicio: las tareas se marcan como hechas ahí mismo; con prueba.
+94. Ficha de contacto: al escribir una etiqueta sugiere las que ya existen, para no repetirlas con otro nombre.
+95. Etapas del embudo: avisa si hay cambios sin guardar, y las oportunidades de una etapa que ya no existe se ven en la primera (antes desaparecían del tablero).
+96. Ventas: si mover una tarjeta falla, solo vuelve esa tarjeta (antes se perdían los cambios que otros hicieron en ese momento).
+97. Traer clientes también desde un CSV de Excel o Google Sheets (solo el dueño; entran «sin confirmar» y sin repetir); con prueba.
+98. Celular: «Más» muestra cuántas tareas atrasadas hay (antes el aviso quedaba escondido).
+99. Contraste: los textos grises claros (barra de abajo, fechas de gráficos, títulos del buscador) ahora se leen bien.
+100. Celulares pequeños (360 px): pasada por las secciones principales; Equipo y niveles ya no se sale; con prueba.

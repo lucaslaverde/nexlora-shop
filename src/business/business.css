@@ -1,6 +1,6 @@
 /* Nexlora Business — índigo profundo + menta + violeta (la misma familia de Nexo), más calma y aire. */
 :root {
-  --bz-bg: #f4f6fb; --bz-card: #fff; --bz-line: #e4e7f0; --bz-line2: #eef0f6; --bz-text: #141832; --bz-muted: #687090; --bz-faint: #9aa0b8;
+  --bz-bg: #f4f6fb; --bz-card: #fff; --bz-line: #e4e7f0; --bz-line2: #eef0f6; --bz-text: #141832; --bz-muted: #687090; --bz-faint: #6b7291;
   --bz-ink: #0f1430; --bz-ink2: #181e45; --bz-mint: #16c79a; --bz-mint-d: #0a9d78; --bz-violet: #6d5efc; --bz-violet-l: #efedff;
   --bz-red: #e5484d; --bz-amber: #c47f12; --bz-amber-l: #fff5e1; --bz-green-l: #e3f8f0;
   --bz-r: 16px; --bz-r-sm: 11px; --bz-shadow: 0 1px 2px #0f14300a, 0 4px 14px #0f143008; --bz-ease: cubic-bezier(.23, 1, .32, 1);
@@ -132,7 +132,10 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 .bz-bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; }
 .bz-bars button { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; display: flex; align-items: flex-end; cursor: default; }
 .bz-bars i { display: block; width: 100%; background: linear-gradient(180deg, #8b7dff, var(--bz-violet)); border-radius: 4px 4px 2px 2px; min-height: 2px; opacity: .9; transition: opacity .15s; }
-.bz-bars button:hover i { opacity: 1; }
+.bz-bars button:hover i, .bz-bars button.on i { opacity: 1; filter: brightness(.82); }
+.bz-bars-v { margin-bottom: 8px; font-variant-numeric: tabular-nums; } .bz-bars-v b { color: var(--bz-text); }
+.bz-kpi .bz-delta { font-size: 12px; font-weight: 600; } .bz-delta.up { color: #08765a; } .bz-delta.down { color: #b3261e; }
+.bz-cta-deal { margin: 8px 12px 0; }
 .bz-bars.mint i { background: linear-gradient(180deg, #4fe0b9, var(--bz-mint)); }
 .bz-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--bz-faint); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .bz-hbar { display: grid; grid-template-columns: 110px 1fr 64px; gap: 10px; align-items: center; font-size: 13px; padding: 5px 0; }

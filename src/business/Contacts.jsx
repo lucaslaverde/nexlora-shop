@@ -4,8 +4,9 @@ import { Search, Plus, Users, ArrowLeft, ShieldCheck, MessageCircle, ShoppingBag
 import * as D from './data.js';
 import { useBiz, Avatar, Sheet, Note, Empty, Err, toast, ago, CHANNEL, go } from './ui.jsx';
 
-export default function Contacts({ id }) {
-  const { contacts, setContacts, rank, shop, stages, me } = useBiz();
+export default function Contacts({ id, q }) {
+  const { contacts, setContacts, rank, shop, stages, me, ready } = useBiz();
+  const preset = rank >= 2 ? q?.get('nuevo') : null; // viene del buscador: «Nuevo contacto …»
   const [qtext, setQ] = useState(''); const [stage, setStage] = useState(''); const [tag, setTag] = useState(''); const [adding, setAdding] = useState(false);
   const [own, setOwn] = useState(''); const [max, setMax] = useState(200);
   useEffect(() => setMax(200), [qtext, stage, tag, own]);
@@ -35,7 +36,7 @@ export default function Contacts({ id }) {
           </div>
         </div>
         <div className="bz-scroll">
-          {list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'} action={contacts.length > 0 && <button className="bz-btn ghost sm" onClick={() => { setQ(''); setStage(''); setTag(''); setOwn(''); }}>Quitar filtros</button>}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola.'}</Empty>
+          {!ready && !contacts.length ? <p className="bz-help" style={{ padding: 16 }}>Cargando contactos…</p> : list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'} action={contacts.length > 0 && <button className="bz-btn ghost sm" onClick={() => { setQ(''); setStage(''); setTag(''); setOwn(''); }}>Quitar filtros</button>}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola.'}</Empty>
             : <div className="bz-rows">{list.slice(0, max).map(c => (
               <a key={c.id} className={`bz-row ${c.id === id ? 'on' : ''}`} href={`#/contactos/${c.id}`}>
                 <Avatar name={c.name} size={38} />
@@ -47,17 +48,18 @@ export default function Contacts({ id }) {
       </section>
       <section className="bz-split-detail">
         {open ? <Detail key={open.id} c={open} />
+          : id && !ready ? <p className="bz-help" style={{ padding: 24 }}>Cargando…</p>
           : id ? <div className="bz-scroll"><Empty icon={Users} title="Este contacto ya no está">Puede que lo hayan unido con otro o borrado.</Empty></div>
           : <div className="bz-scroll" style={{ display: 'grid', placeItems: 'center' }}><Empty icon={Users} title="Elige un contacto">Verás todo lo de esa persona: chats de todos los canales, pedidos, oportunidades y notas.</Empty></div>}
       </section>
-      {adding && <NewContact onClose={() => setAdding(false)} onDone={c => { setContacts(cs => [c, ...cs.filter(x => x.id !== c.id)]); setAdding(false); go(`/contactos/${c.id}`); }} />}
+      {(adding || preset != null) && <NewContact preset={preset || ''} onClose={() => { setAdding(false); if (preset != null) go('/contactos'); }} onDone={c => { setContacts(cs => [c, ...cs.filter(x => x.id !== c.id)]); setAdding(false); go(`/contactos/${c.id}`); }} />}
     </div>
   );
 }
 
-function NewContact({ onClose, onDone }) {
+function NewContact({ onClose, onDone, preset = '' }) {
   const { shop, contacts } = useBiz();
-  const [f, setF] = useState({ name: '', phone: '', email: '', city: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [f, setF] = useState(() => { const tel = /^[\d\s+()-]{7,}$/.test(preset), mail = preset.includes('@'); return { name: tel || mail ? '' : preset, phone: tel ? preset : '', email: mail ? preset : '', city: '' }; }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   // Aviso antes de repetir a alguien que ya está (por celular o correo, confirmado o no).
   const twin = useMemo(() => {
     const p = D.tail(f.phone), m = f.email.trim().toLowerCase();
@@ -89,7 +91,8 @@ function NewContact({ onClose, onDone }) {
 }
 
 function Detail({ c }) {
-  const { rank, shop, team, threads, deals, setDeals, setContacts, stages, me, tasks, setTasks } = useBiz();
+  const { rank, shop, team, threads, deals, setDeals, setContacts, stages, me, tasks, setTasks, contacts } = useBiz();
+  const allTags = useMemo(() => [...new Set(contacts.flatMap(x => x.tags || []))].sort(), [contacts]);
   const [chats, setChats] = useState(null); const [orders, setOrders] = useState(null); const [notes, setNotes] = useState(null); const [dups, setDups] = useState([]);
   const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [tagIn, setTagIn] = useState(''); const [edit, setEdit] = useState(false); const [dealNew, setDealNew] = useState(null);
   useEffect(() => {
@@ -175,7 +178,7 @@ function Detail({ c }) {
               <dt>Etapa</dt><dd>{rank >= 2 ? <select className="bz-input" style={{ width: 'auto', padding: '5px 8px' }} value={c.stage} onChange={e => save({ stage: e.target.value })} aria-label="Etapa">{stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}{!stages.some(s => s.id === c.stage) && <option value={c.stage}>{c.stage}</option>}</select> : stages.find(s => s.id === c.stage)?.name || c.stage}</dd>
               <dt>Responsable</dt><dd>{rank >= 2 ? <select className="bz-input" style={{ width: 'auto', padding: '5px 8px' }} value={c.owner || ''} onChange={e => save({ owner: e.target.value || null })} aria-label="Responsable"><option value="">Sin asignar</option>{team.map(m => <option key={m.user_id} value={m.user_id}>{m.name || m.email}</option>)}</select> : ownerName(c.owner) || 'Sin asignar'}</dd>
               <dt>Etiquetas</dt><dd>{c.tags.map(t => <span key={t} className="bz-chip violet">{t}{rank >= 2 && <button onClick={() => save({ tags: c.tags.filter(x => x !== t) })} aria-label={`Quitar ${t}`} style={{ border: 0, background: 'none', padding: 0, color: 'inherit', cursor: 'pointer', display: 'inline-flex' }}><X size={11} /></button>}</span>)}
-                {rank >= 2 && <input className="bz-input" style={{ width: 130, padding: '4px 8px', fontSize: 13 }} value={tagIn} onChange={e => setTagIn(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder="+ etiqueta" aria-label="Nueva etiqueta" />}</dd>
+                {rank >= 2 && <input className="bz-input" style={{ width: 130, padding: '4px 8px', fontSize: 13 }} value={tagIn} onChange={e => setTagIn(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder="+ etiqueta" aria-label="Nueva etiqueta" list="bz-tags" />}<datalist id="bz-tags">{allTags.filter(t => !c.tags.includes(t)).map(t => <option key={t} value={t} />)}</datalist></dd>
             </dl>
           </div>
 

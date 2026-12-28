@@ -1,13 +1,13 @@
 // Buscador global (Ctrl + K): contactos, chats, oportunidades y secciones, con el teclado.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, X, MessageCircle, Users, KanbanSquare, ArrowRight } from 'lucide-react';
+import { Search, X, MessageCircle, UserPlus, KanbanSquare, ArrowRight } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, CHANNEL, go } from './ui.jsx';
 
 const norm = D.norm;
 
 export default function Finder({ onClose, pages }) {
-  const { contacts, threads, deals, stages } = useBiz();
+  const { contacts, threads, deals, stages, rank } = useBiz();
   const [q, setQ] = useState(''); const [sel, setSel] = useState(0); const list = useRef(null);
   useEffect(() => { const prev = document.activeElement; return () => prev?.focus?.({ preventScroll: true }); }, []);
   const items = useMemo(() => {
@@ -23,9 +23,10 @@ export default function Finder({ onClose, pages }) {
       const who = Object.fromEntries(contacts.map(c => [c.id, c.name || '']));
       deals.filter(d => hit(`${d.title} ${who[d.contact_id] || ''}`)).slice(0, 4).forEach(d => out.push({ sec: 'Oportunidades', key: 'd' + d.id, icon: <KanbanSquare size={17} />, title: d.title,
         sub: [D.money(d.value), stages.find(s => s.id === d.stage)?.name, who[d.contact_id]].filter(Boolean).join(' · '), to: d.contact_id && who[d.contact_id] !== undefined ? `/contactos/${d.contact_id}` : '/ventas' }));
+      if (rank >= 2 && q.trim().length >= 2) out.push({ sec: 'Crear', key: 'nuevo', icon: <UserPlus size={17} />, title: `Nuevo contacto «${q.trim()}»`, to: `/contactos?nuevo=${encodeURIComponent(q.trim().slice(0, 80))}` });
     }
     return out;
-  }, [q, contacts, threads, deals, stages, pages]);
+  }, [q, contacts, threads, deals, stages, pages, rank]);
   useEffect(() => setSel(0), [q]);
   useEffect(() => { list.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   const pick = it => { if (!it) return; go(it.to); onClose(); };

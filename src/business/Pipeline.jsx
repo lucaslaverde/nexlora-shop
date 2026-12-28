@@ -2,13 +2,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, KanbanSquare, Trash2, Pencil, Search, Download, MessageCircle } from 'lucide-react';
 import * as D from './data.js';
-import { useBiz, Avatar, Empty, Err, toast, CHANNEL } from './ui.jsx';
+import { useBiz, Avatar, Empty, Err, Sheet, toast, CHANNEL } from './ui.jsx';
 import { DealForm } from './Contacts.jsx';
 
 export default function Pipeline() {
-  const { deals, setDeals, stages, contacts, rank, team, me, threads, links, shop } = useBiz();
+  const { ready, deals: raw, setDeals, stages, contacts, rank, team, me, threads, links, shop } = useBiz();
   const [form, setForm] = useState(null); const [drag, setDrag] = useState(null); const [over, setOver] = useState(''); const [err, setErr] = useState('');
   const [mine, setMine] = useState(false); const [qtext, setQ] = useState(''); const [cur, setCur] = useState('');
+  const [lost, setLost] = useState(null);
+  // Si alguien quitó una etapa, sus oportunidades se ven en la primera (antes desaparecían del tablero).
+  const deals = useMemo(() => raw.map(d => stages.some(s => s.id === d.stage) ? d : { ...d, stage: stages[0]?.id }), [raw, stages]);
   const byId = useMemo(() => Object.fromEntries(contacts.map(c => [c.id, c])), [contacts]);
   const shown = deals.filter(d => (!mine || d.owner === me.id) && (!qtext.trim() || D.norm(`${d.title} ${byId[d.contact_id]?.name || ''}`).includes(D.norm(qtext.trim()))));
   // Para escribirle al cliente: su chat más reciente en la bandeja o, si no hay, su WhatsApp.
@@ -29,11 +32,12 @@ export default function Pipeline() {
   }, [curStage]);
   const move = async (d, stage) => {
     if (d.stage === stage) return;
-    const prev = deals; setErr('');
+    const old = raw.find(x => x.id === d.id) || d; setErr('');
     setDeals(ds => ds.map(x => x.id === d.id ? { ...x, stage, pos: Date.now() / 1000 } : x));
-    try { const r = await D.saveDeal(d.id, { stage, pos: Date.now() / 1000 }); setDeals(ds => ds.map(x => x.id === d.id ? r : x)); if (stages.find(s => s.id === stage)?.won) toast('¡Venta ganada! 🎉'); }
-    catch (e) { setDeals(prev); setErr(e.message); }
+    try { const r = await D.saveDeal(d.id, { stage, pos: Date.now() / 1000 }); setDeals(ds => ds.map(x => x.id === d.id ? r : x)); if (stages.find(s => s.id === stage)?.won) toast('¡Venta ganada! 🎉'); else if (stages.find(s => s.id === stage)?.lost && d.contact_id) setLost(d); }
+    catch (e) { setDeals(ds => ds.map(x => x.id === d.id ? old : x)); setErr(e.message); }
   };
+  const why = async reason => { const d = lost; setLost(null); try { await D.addContactNote({ shop_id: shop.id, contact_id: d.contact_id, body: `Venta perdida «${d.title}»: ${reason}` }); toast('Motivo guardado en la ficha'); } catch (e) { setErr(e.message); } };
   const isOpen = d => !stages.find(s => s.id === d.stage)?.won && !stages.find(s => s.id === d.stage)?.lost;
   const late = d => d.close_on && isOpen(d) && new Date(d.close_on + 'T23:59') < new Date();
   const lateN = open.filter(late).length;
@@ -56,7 +60,7 @@ export default function Pipeline() {
         <Err msg={err} onClose={() => setErr('')} />
       </div>
       {deals.length > 0 && <div ref={tabsRef} className="bz-chips scroll bz-stagetabs" role="tablist" aria-label="Etapas">{stages.map(s => { const n = shown.filter(d => d.stage === s.id).length; return <button key={s.id} role="tab" aria-selected={curStage === s.id} className={`bz-chipbtn ${curStage === s.id ? 'on' : ''}`} onClick={() => setCur(s.id)}>{s.name} · {n}</button>; })}</div>}
-      {deals.length === 0 ? <div className="bz-page"><div className="bz-card"><Empty icon={KanbanSquare} title="Tu embudo está vacío" action={rank >= 2 && <button className="bz-btn" onClick={() => setForm({})}><Plus size={16} />Crear la primera</button>}>
+      {!ready && !deals.length ? <div className="bz-page"><p className="bz-help">Cargando ventas…</p></div> : deals.length === 0 ? <div className="bz-page"><div className="bz-card"><Empty icon={KanbanSquare} title="Tu embudo está vacío" action={rank >= 2 && <button className="bz-btn" onClick={() => setForm({})}><Plus size={16} />Crear la primera</button>}>
         Anota cada venta grande que estás persiguiendo (un pedido mayorista, una cotización) y muévela por etapas hasta ganarla.</Empty></div></div>
         : shown.length === 0 ? <div className="bz-page"><div className="bz-card"><Empty icon={Search} title="Nada coincide" action={<button className="bz-btn ghost" onClick={() => { setQ(''); setMine(false); }}>Quitar filtros</button>}>
           {qtext.trim() ? `Ninguna oportunidad tiene «${qtext.trim()}».` : 'No tienes oportunidades a tu nombre.'}</Empty></div></div>
@@ -93,6 +97,10 @@ export default function Pipeline() {
             );
           })}
         </div>}
+      {lost && <Sheet title="¿Por qué se perdió?" onClose={() => setLost(null)} footer={<button className="bz-btn ghost" onClick={() => setLost(null)}>Omitir</button>}>
+        <p className="bz-help" style={{ marginBottom: 12 }}>Queda como nota en la ficha del cliente, para saber qué mejorar o cuándo volver a escribirle.</p>
+        <div className="bz-chips">{['Precio', 'No volvió a responder', 'Compró en otro lado', 'No teníamos el producto', 'Lo dejó para después'].map(r => <button key={r} className="bz-chipbtn" onClick={() => why(r)}>{r}</button>)}</div>
+      </Sheet>}
       {form && <DealForm deal={form.deal} onClose={() => setForm(null)} onDone={d => { setDeals(ds => [...ds.filter(x => x.id !== d.id), d]); setForm(null); toast('Guardado'); }} />}
     </div>
   );

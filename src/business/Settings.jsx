@@ -1,6 +1,6 @@
 // Ajustes del negocio: cuenta, app y avisos, tiendas, equipo y niveles, embudo, metas, canales y plan.
 import React, { useEffect, useState } from 'react';
-import { User, Smartphone, Bell, Store, Users, KanbanSquare, Target, MessageCircle, CreditCard, LogOut, Plus, Trash2, ArrowUp, ArrowDown, ShieldCheck } from 'lucide-react';
+import { User, Smartphone, Bell, Store, Users, KanbanSquare, Target, MessageCircle, CreditCard, LogOut, Plus, Trash2, ArrowUp, ArrowDown, ShieldCheck, Zap, Upload } from 'lucide-react';
 import * as D from './data.js';
 import { Team } from '../nexo/web/Staff.jsx';
 import { useBiz, Note, Err, toast, useInstall, go } from './ui.jsx';
@@ -20,6 +20,7 @@ export default function BizSettings({ onShop }) {
         </div>
         {rank >= 5 && <ImportCrm />}
         <Channels />
+        {rank >= 3 && <QuickReplies />}
         {rank >= 4 && <Stages />}
         {rank >= 4 && <Goals />}
         <Plan />
@@ -81,11 +82,13 @@ function ImportCrm() {
   const { shop, contacts, reload } = useBiz();
   const [plan, setPlan] = useState(null); const [done, setDone] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const check = async () => { setErr(''); setBusy(true); try { setPlan(D.importPlan(await D.panelCustomers(shop.id), contacts)); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  const fromFile = async f => { if (!f) return; setErr(''); setDone(null); setBusy(true); try { if (f.size > 5 * 2 ** 20) throw new Error('El archivo pesa más de 5 MB.'); setPlan(D.importPlan(D.parseContactsCsv(await f.arrayBuffer()), contacts)); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
   const run = async () => { setBusy(true); setErr(''); try { const n = await D.addContacts(shop.id, plan, setDone); await reload(); toast(`${n} contactos traídos`); setPlan([]); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
   return (
-    <div className="bz-card"><h3><span className="t"><Users size={16} />Traer clientes del panel</span></h3>
-      <p className="bz-help" style={{ fontSize: 13.5 }}>Copia aquí los clientes que ya tienes en el CRM del panel de la tienda. No repite a nadie que ya exista por celular o correo, y no cambia nada en el panel.</p>
-      {plan === null ? <button className="bz-btn ghost sm" style={{ marginTop: 10 }} onClick={check} disabled={busy}>{busy ? 'Revisando…' : 'Revisar clientes del panel'}</button>
+    <div className="bz-card"><h3><span className="t"><Users size={16} />Traer clientes</span></h3>
+      <p className="bz-help" style={{ fontSize: 13.5 }}>Copia aquí los clientes que ya tienes en el CRM del panel de la tienda. No repite a nadie que ya exista por celular o correo, y no cambia nada en el panel. También puedes subir un CSV de Excel o Google Sheets con las columnas Nombre, Celular, Correo, Ciudad y Etiquetas.</p>
+      {plan === null ? <div className="bz-chips" style={{ marginTop: 10 }}><button className="bz-btn ghost sm" onClick={check} disabled={busy}>{busy ? 'Revisando…' : 'Revisar clientes del panel'}</button>
+          <label className="bz-btn ghost sm" style={{ cursor: 'pointer' }}><Upload size={14} />Subir CSV<input type="file" accept=".csv,text/csv,text/plain" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} onChange={e => { fromFile(e.target.files[0]); e.target.value = ''; }} /></label></div>
         : plan.length === 0 ? <Note kind="ok">{done != null ? 'Listo: ya están todos aquí.' : 'No hay clientes nuevos por traer: ya están todos aquí.'}</Note>
         : <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}><button className="bz-btn sm" onClick={run} disabled={busy}>{busy ? `Trayendo… ${done || 0}` : `Traer ${plan.length} ${plan.length === 1 ? 'cliente' : 'clientes'}`}</button><span className="bz-help">Sus celulares y correos llegan como «dice ser»: no se unen a chats ni muestran pedidos hasta que un supervisor los confirme en la ficha.</span></div>}
       <Err msg={err} />
@@ -113,7 +116,7 @@ function Stages() {
   const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'etapa';
   const add = () => { if (list.length >= 12) return; let id = 'etapa'; let i = 1; while (list.some(s => s.id === id)) id = 'etapa-' + ++i; setList([...list.slice(0, -2), { id, name: 'Nueva etapa' }, ...list.slice(-2)]); };
   const move = (i, d) => { const l = [...list]; const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; setList(l); };
-  const del = i => { const s = list[i]; const n = deals.filter(d => d.stage === s.id).length; if (n) return setErr(`«${s.name}» tiene ${n} oportunidades: muévelas antes de quitarla.`); setList(list.filter((_, j) => j !== i)); };
+  const del = i => { const s = list[i]; const n = deals.filter(d => d.stage === s.id).length; if (n) return setErr(`«${s.name}» tiene ${n} ${n === 1 ? 'oportunidad: muévela' : 'oportunidades: muévelas'} antes de quitarla.`); setErr(''); setList(list.filter((_, j) => j !== i)); };
   const save = async () => {
     setErr(''); if (list.length < 2) return setErr('Deja al menos dos etapas.');
     if (!list.some(s => s.won)) return setErr('Marca una etapa como «ganada».');
@@ -131,7 +134,32 @@ function Stages() {
           <button className="bz-iconbtn" onClick={() => del(i)} aria-label="Quitar"><Trash2 size={15} /></button>
         </div>))}</div>
       <Err msg={err} />
-      <button className="bz-btn sm" onClick={save} disabled={busy} style={{ marginTop: 10 }}>Guardar etapas</button>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 }}><button className="bz-btn sm" onClick={save} disabled={busy}>Guardar etapas</button>{JSON.stringify(list) !== JSON.stringify(stages) && <span className="bz-help" role="status" style={{ color: 'var(--bz-amber)' }}>Hay cambios sin guardar</span>}</div>
+    </div>
+  );
+}
+
+// Respuestas rápidas: se usan escribiendo «/» en el chat. Las maneja un supervisor o más.
+function QuickReplies() {
+  const { shop, quick, setQuick } = useBiz();
+  const [f, setF] = useState({ shortcut: '', body: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const add = async e => {
+    e.preventDefault(); setErr(''); const shortcut = f.shortcut.trim().toLowerCase().replace(/^\//, '');
+    if (!/^[a-z0-9_-]{1,24}$/.test(shortcut)) return setErr('El atajo lleva hasta 24 letras sin tilde, números, - o _.');
+    if (quick.some(q => q.shortcut === shortcut)) return setErr('Ese atajo ya existe.');
+    if (!f.body.trim()) return setErr('Escribe el texto de la respuesta.');
+    setBusy(true); try { const q = await D.addQuick({ shop_id: shop.id, shortcut, body: f.body.trim() }); setQuick(qs => [...qs, q]); setF({ shortcut: '', body: '' }); toast('Respuesta guardada'); } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+  const del = async q => { if (!confirm(`¿Borrar la respuesta /${q.shortcut}?`)) return; try { await D.delQuick(q.id); setQuick(qs => qs.filter(x => x.id !== q.id)); } catch (e) { setErr(e.message); } };
+  return (
+    <div className="bz-card"><h3><span className="t"><Zap size={16} />Respuestas rápidas</span></h3>
+      <p className="bz-help" style={{ fontSize: 13.5, marginBottom: 10 }}>En cualquier chat escribe <b>/</b> y elige una: envíos, precios, cómo pagar…</p>
+      {quick.length > 0 && <div className="bz-rows" style={{ marginBottom: 10 }}>{quick.map(q => <div key={q.id} className="bz-row" style={{ cursor: 'default', padding: '8px 0' }}><span className="bz-row-b"><b>/{q.shortcut}</b><small>{q.body}</small></span><button className="bz-iconbtn" onClick={() => del(q)} aria-label={`Borrar /${q.shortcut}`}><Trash2 size={15} /></button></div>)}</div>}
+      <form className="bz-form" onSubmit={add}>
+        <label className="bz-field">Atajo<input value={f.shortcut} onChange={e => setF({ ...f, shortcut: e.target.value })} maxLength={25} placeholder="envios" autoCapitalize="none" /></label>
+        <label className="bz-field">Texto<textarea rows={2} value={f.body} onChange={e => setF({ ...f, body: e.target.value })} maxLength={1000} placeholder="Hacemos envíos a todo el país…" /></label>
+        <Err msg={err} /><div><button className="bz-btn sm" disabled={busy}><Plus size={14} />Agregar respuesta</button></div>
+      </form>
     </div>
   );
 }

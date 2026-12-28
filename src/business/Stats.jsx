@@ -9,8 +9,15 @@ const PERIODS = [[7, '7 días'], [30, '30 días'], [90, '90 días']];
 export default function Stats() {
   const { shop, stages, settings } = useBiz();
   const [days, setDays] = useState(30); const [s, setS] = useState(null); const [err, setErr] = useState('');
-  const [ads, setAds] = useState(null);
-  useEffect(() => { setS(null); setAds(null); D.stats(shop.id, days).then(setS).catch(e => setErr(e.message)); D.adsStats(shop.id, days).then(setAds); }, [shop.id, days]);
+  const [ads, setAds] = useState(null); const [prev, setPrev] = useState(null);
+  useEffect(() => {
+    let on = true; const now = f => x => { if (on) f(x); }; // si cambias rápido de periodo, no gana la respuesta vieja
+    setS(null); setAds(null); setPrev(null); setErr('');
+    D.stats(shop.id, days).then(now(setS)).catch(now(e => setErr(e.message))); D.adsStats(shop.id, days).then(now(setAds));
+    // El doble de días menos el periodo actual = el periodo anterior, para comparar.
+    D.stats(shop.id, days * 2).then(now(d => { const o = d.sales.byDay.slice(0, Math.max(0, d.sales.byDay.length - days)); setPrev({ total: o.reduce((n, x) => n + Number(x.total), 0), orders: o.reduce((n, x) => n + Number(x.orders), 0), threads2: d.chats.newThreads }); })).catch(() => {});
+    return () => { on = false; };
+  }, [shop.id, days]);
   const goal = Number(settings?.goals?.ventasMes) || 0;
   const csv = () => {
     if (!s) return;
@@ -25,7 +32,7 @@ export default function Stats() {
           <button className="bz-btn ghost sm" onClick={csv} disabled={!s}><Download size={14} />CSV</button></div>
       </div>
       <Err msg={err} />
-      {!s ? !err && <p className="bz-help">Calculando…</p> : <Body s={s} ads={ads} stages={stages} goal={goal} days={days} />}
+      {!s ? !err && <p className="bz-help">Calculando…</p> : <Body s={s} prev={prev} ads={ads} stages={stages} goal={goal} days={days} />}
     </div></div>
   );
 }
@@ -33,7 +40,14 @@ export default function Stats() {
 // Solo enlaces de Meta (el origen de un anuncio viene del webhook).
 const metaUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com)$/i.test(x.hostname); } catch { return false; } };
 
-function Body({ s, ads, stages, goal, days }) {
+// Cambio frente al periodo anterior; si antes no hubo nada, no hay con qué comparar.
+function Delta({ now, before, days }) {
+  if (!before) return null;
+  const p = Math.round(((now - before) / before) * 100);
+  return <span className={'bz-delta ' + (p > 0 ? 'up' : p < 0 ? 'down' : '')}>{p > 0 ? '▲' : p < 0 ? '▼' : '='} {Math.abs(p)} % frente a los {days} días anteriores</span>;
+}
+
+function Body({ s, prev, ads, stages, goal, days }) {
   const chIn = s.chats.inByChannel || {}; const chOut = s.chats.outByChannel || {};
   const chans = [...new Set([...Object.keys(chIn), ...Object.keys(chOut)])].sort((a, b) => (chIn[b] || 0) - (chIn[a] || 0));
   const maxCh = Math.max(1, ...chans.map(c => chIn[c] || 0));
@@ -47,9 +61,9 @@ function Body({ s, ads, stages, goal, days }) {
   const answeredPct = s.response.turns ? Math.round((s.response.answered / s.response.turns) * 100) : null;
   return (<>
     <div className="bz-grid k4" style={{ marginBottom: 16 }}>
-      <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ventas</small><b>{D.moneyShort(s.sales.total)}</b><span>{s.sales.orders} {s.sales.orders === 1 ? 'pedido' : 'pedidos'} · {s.sales.paidOrders} {s.sales.paidOrders === 1 ? 'pagado' : 'pagados'}</span></div>
-      <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ticket promedio</small><b>{D.moneyShort(s.sales.avg)}</b><span>por pedido</span></div>
-      <div className="bz-card bz-kpi"><small><MessageCircle size={14} />Conversaciones nuevas</small><b>{s.chats.newThreads}</b><span>{s.chats.autoReplies} respuestas automáticas</span></div>
+      <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ventas</small><b>{D.moneyShort(s.sales.total)}</b><span>{s.sales.orders} {s.sales.orders === 1 ? 'pedido' : 'pedidos'} · {s.sales.paidOrders} {s.sales.paidOrders === 1 ? 'pagado' : 'pagados'}</span><Delta now={Number(s.sales.total)} before={prev?.total} days={days} /></div>
+      <div className="bz-card bz-kpi"><small><ShoppingBag size={14} />Ticket promedio</small><b>{D.moneyShort(s.sales.avg)}</b><span>por pedido</span><Delta now={Number(s.sales.avg)} before={prev?.orders ? prev.total / prev.orders : 0} days={days} /></div>
+      <div className="bz-card bz-kpi"><small><MessageCircle size={14} />Conversaciones nuevas</small><b>{s.chats.newThreads}</b><span>{s.chats.autoReplies} respuestas automáticas</span><Delta now={s.chats.newThreads} before={prev ? prev.threads2 - s.chats.newThreads : 0} days={days} /></div>
       <div className={`bz-card bz-kpi ${s.response.medianMin > 60 ? 'alert' : s.response.medianMin != null ? 'good' : ''}`}><small><Timer size={14} />Primera respuesta</small><b>{D.minutes(s.response.medianMin)}</b><span>mediana{answeredPct != null ? ` · ${answeredPct} % respondidos` : ''}</span></div>
     </div>
     {goal > 0 && <GoalCard goal={goal} monthSales={monthSales} full={days >= new Date().getDate()} />}

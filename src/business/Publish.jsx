@@ -1,6 +1,6 @@
 // Publicar: calendario de contenido. Borradores y programadas; sale sola por la API oficial de cada red conectada.
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, CalendarDays, Image as ImageIcon, Trash2, X, Clock, Sparkles, Share2, List, Send } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, CalendarDays, Image as ImageIcon, Trash2, X, Clock, Sparkles, Share2, List, Send, Copy } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, Sheet, Note, Empty, Err, toast } from './ui.jsx';
 
@@ -23,6 +23,12 @@ export default function Publish({ q }) {
   const [edit, setEdit] = useState(null); const [view, setView] = useState(() => matchMedia('(max-width: 760px)').matches ? 'lista' : 'mes');
   const [dragId, setDragId] = useState(null); const [over, setOver] = useState('');
   useEffect(() => { D.posts(shop.id).then(setPosts).catch(e => setErr(e.message)); }, [shop.id]);
+  // Una programada sale sola en el servidor: se refresca cada minuto y al volver a la pestaña.
+  useEffect(() => {
+    let on = true; const f = () => { if (document.visibilityState === 'visible') D.posts(shop.id).then(p => on && setPosts(p)).catch(() => {}); };
+    const t = setInterval(f, 60000); document.addEventListener('visibilitychange', f);
+    return () => { on = false; clearInterval(t); document.removeEventListener('visibilitychange', f); };
+  }, [shop.id]);
   useEffect(() => { // enlaces: ?nueva=1 o ?ver=<id>
     if (!posts) return;
     if (q.get('nueva') && rank >= 3) { setEdit({}); history.replaceState(null, '', '#/publicar'); }
@@ -96,7 +102,7 @@ export default function Publish({ q }) {
             : <div className="bz-rows">{[...(byDay.sin || []), ...upcoming.filter(p => p.scheduled_at)].map(p => <PostRow key={p.id} p={p} onOpen={() => setEdit({ post: p })} />)}</div>}
         </div>
       )}
-      {edit && <Editor post={edit.post} at={edit.at} bestHour={bestHour} connected={connected} onClose={() => setEdit(null)} onSaved={p => { upsert(p); setEdit(null); }} onDeleted={id => { setPosts(ps => ps.filter(x => x.id !== id)); setEdit(null); }} />}
+      {edit && <Editor key={edit.post?.id || (edit.copy ? 'copia' : 'nueva')} post={edit.post} copy={edit.copy} onCopy={p => { const x = new Date(); x.setDate(x.getDate() + 1); x.setHours(bestHour, 0, 0, 0); setEdit({ copy: p, at: x }); }} at={edit.at} bestHour={bestHour} connected={connected} onClose={() => setEdit(null)} onSaved={p => { upsert(p); setEdit(null); }} onDeleted={id => { setPosts(ps => ps.filter(x => x.id !== id)); setEdit(null); }} />}
     </div></div>
   );
 }
@@ -112,15 +118,15 @@ function PostRow({ p, onOpen }) {
   );
 }
 
-function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) {
+function Editor({ post, copy, onCopy, at, bestHour, connected, onClose, onSaved, onDeleted }) {
   const { shop, rank } = useBiz();
   const locked = post && !['borrador', 'programada', 'fallida'].includes(post.status);
   const canEdit = rank >= 3 && !locked;
-  const [body, setBody] = useState(post?.body || '');
+  const [body, setBody] = useState((post || copy)?.body || '');
   // Nuevas: las redes de Meta conectadas; si no hay ninguna, NexSocial para ir planeando.
-  const [nets, setNets] = useState(() => post?.networks || (connected.filter(n => n !== 'nexsocial').length ? connected.filter(n => n !== 'nexsocial') : ['nexsocial']));
+  const [nets, setNets] = useState(() => (post || copy)?.networks || (connected.filter(n => n !== 'nexsocial').length ? connected.filter(n => n !== 'nexsocial') : ['nexsocial']));
   const [when, setWhen] = useState(() => localInput(post?.scheduled_at ? new Date(post.scheduled_at) : at || new Date(Date.now() + 3600e3)));
-  const [media, setMedia] = useState(post?.media || []);
+  const [media, setMedia] = useState((post || copy)?.media || []);
   const [up, setUp] = useState(0); const [f0] = useState(() => JSON.stringify([body, nets, when, media.length]));
   const [urls, setUrls] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   useEffect(() => { media.forEach(m => { if (m.path && !urls[m.path]) D.signed(m.path).then(u => setUrls(x => ({ ...x, [m.path]: u }))).catch(() => {}); }); }, [media]);
@@ -175,11 +181,12 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
   const first = media[0] && urls[media[0].path];
 
   return (
-    <Sheet wide dirty={canEdit && !busy && JSON.stringify([body, nets, when, media.length]) !== f0} title={locked ? (post.status === 'publicada' ? 'Publicación' : 'Publicando…') : post ? 'Editar publicación' : 'Nueva publicación'} onClose={onClose}
+    <Sheet wide dirty={canEdit && !busy && JSON.stringify([body, nets, when, media.length]) !== f0} title={locked ? (post.status === 'publicada' ? 'Publicación' : 'Publicando…') : post ? 'Editar publicación' : copy ? 'Copia de una publicación' : 'Nueva publicación'} onClose={onClose}
       footer={canEdit ? <>{post && <button className="bz-btn danger" onClick={remove} style={{ marginRight: 'auto' }}><Trash2 size={15} />Borrar</button>}
+        {post && <button className="bz-btn ghost" onClick={() => onCopy({ body, networks: nets, media })} disabled={busy || up > 0}><Copy size={15} />Duplicar</button>}
         <button className="bz-btn ghost" onClick={() => save('borrador')} disabled={busy || up > 0}>Guardar borrador</button>
         {metaNets.length > 0 && <button className="bz-btn ghost" onClick={now} disabled={busy || up > 0}><Send size={15} />Publicar ahora</button>}
-        <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy || up > 0}><Clock size={15} />{up > 0 ? 'Subiendo fotos…' : busy ? 'Guardando…' : onlyManual ? 'Guardar en el calendario' : 'Programar'}</button></> : <button className="bz-btn ghost" onClick={onClose}>Cerrar</button>}>
+        <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy || up > 0}><Clock size={15} />{up > 0 ? 'Subiendo fotos…' : busy ? 'Guardando…' : onlyManual ? 'Guardar en el calendario' : 'Programar'}</button></> : <>{post && rank >= 3 && <button className="bz-btn ghost" onClick={() => onCopy({ body, networks: nets, media })}><Copy size={15} />Duplicar</button>}<button className="bz-btn ghost" onClick={onClose}>Cerrar</button></>}>
       <div className="bz-grid k2 stack" style={{ alignItems: 'start' }}>
         <div className="bz-form">
           {post?.status === 'fallida' && <Note>No se pudo publicar: {Object.entries(post.results || {}).filter(([, v]) => v?.error).map(([k, v]) => `${NETWORKS[k]?.label || 'Error'}: ${v?.error || 'error'}`).join(' · ') || 'error de la red'}. Revisa y vuelve a programar.</Note>}
@@ -191,7 +198,7 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
                 <span style={{ flex: 1 }}>{n.label}<small>{connected.includes(k) ? 'Conectada' : k === 'nexsocial' ? 'Publicar en NexSocial llega pronto' : 'Sin conectar: conéctala antes de la hora o no saldrá'}</small></span></label>;
             })}</div>
           </div>
-          {canEdit && onlyManual && <Note kind="info">Con solo NexSocial no se publica sola todavía: queda en el calendario como recordatorio para que la publiques tú. Marca Instagram o Facebook para que salga sola a su hora.</Note>}
+          {canEdit && onlyManual && <Note kind="info">Con solo NexSocial no se publica sola todavía: queda en el calendario como recordatorio para que la publiques tú. Marca Instagram o Facebook para que salga sola a su hora. {body.trim() && <button type="button" className="bz-link" onClick={() => navigator.clipboard?.writeText(body).then(() => toast('Texto copiado'), () => setErr('No se pudo copiar.'))}><Copy size={13} />Copiar el texto</button>}</Note>}
           <label className="bz-field">Texto
             <textarea rows={6} value={body} onChange={e => setBody(e.target.value)} disabled={!canEdit} placeholder="¿Qué quieres contarles hoy? Un producto nuevo, una promoción, cómo se hace…" />
             <span className="bz-help" style={{ textAlign: 'right', color: body.length > max ? 'var(--bz-red)' : undefined }}>{body.length.toLocaleString('es-CO')} / {max.toLocaleString('es-CO')}</span>

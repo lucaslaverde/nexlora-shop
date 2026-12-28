@@ -85,6 +85,7 @@ try {
   ok(due.url().includes('#/bandeja/'), 'desde Inicio se abre el chat en la bandeja');
   ok((await text(due)).includes('Ver contacto completo'), 'la ficha del chat lleva al contacto completo');
   await shot(due, 'b03-bandeja');
+  await clickText(due, 'button', 'Crear oportunidad de venta'); ok(await due.$eval('.bz-sheet input', e => e.value) === 'Venta a Laura Gómez', 'desde el chat se crea una oportunidad del cliente'); await clickText(due, '.bz-sheet-f button', 'Cancelar');
   await clickText(due, '.bz-contact-cta', 'Ver contacto completo'); await sleep(1500);
 
   // 4) Contacto: pedidos, nota, etiqueta, oportunidad
@@ -131,6 +132,8 @@ try {
   ok(await due.$eval('.bz-sheet input[inputmode="numeric"]', e => e.value) === '850.000', 'desde la ficha se edita la oportunidad y el valor lleva puntos');
   await clickText(due, '.bz-sheet-f button', 'Cancelar');
   await nav(due, '#/inicio'); ok(/1 pendientes?/.test(await text(due)), 'Inicio cuenta el recordatorio');
+  await clickText(due, 'button', 'Marcar hecha: Escribirle a Laura Gómez'); await sleep(500);
+  ok((await sql(`select done from public.chat_tasks`))[0].done === true, 'desde Inicio se marca una tarea como hecha'); await sql(`update public.chat_tasks set done = false`);
 
   // 6) Ventas: mover a Ganado
   await nav(due, '#/ventas');
@@ -151,6 +154,10 @@ try {
   { const ti = await text(due); ok(ti.includes('Ventas por seguir') && ti.includes('Cotización colegio'), 'Inicio muestra las ventas por seguir'); }
   await nav(due, '#/ventas');
   await shot(due, 'b06-ventas');
+  { const sel = await due.$('.bz-col[aria-label="Cotizado"] select'); await sql(`update public.biz_deals set contact_id = (select id from public.biz_contacts where name = 'Camilo') where title = 'Cotización colegio'`); await due.reload(); await sleep(1500);
+    await due.select('.bz-col[aria-label="Cotizado"] select', 'perdido'); await sleep(700); await shot(due, 'b15-perdida'); await clickText(due, '.bz-sheet button', 'Precio'); await sleep(600);
+    ok((await sql(`select body from public.biz_notes where body like 'Venta perdida%'`))[0]?.body === 'Venta perdida «Cotización colegio»: Precio', 'al perder una venta se guarda el motivo en la ficha');
+    await due.select('.bz-col[aria-label="Perdido"] select', 'cotizado'); await sleep(500); }
 
   // 7) Publicar
   await nav(due, '#/publicar');
@@ -165,6 +172,9 @@ try {
   await clickText(due, '.bz-sheet-f button', 'Guardar en el calendario'); await sleep(1000);
   ok((await sql(`select status from public.biz_posts`))[0]?.status === 'programada', 'programa la publicación');
   ok((await text(due)).includes('¡Nuevos llaveros'), 'la publicación aparece en el calendario');
+  await clickText(due, '.bz-ev', 'Nuevos llaveros'); await clickText(due, '.bz-sheet-f button', 'Duplicar'); await sleep(300);
+  ok(await due.$eval('.bz-sheet', e => e.innerText.includes('Copia de una publicación') && e.querySelector('textarea').value.includes('llaveros de dragón')), 'se puede duplicar una publicación'); await clickText(due, '.bz-sheet-f button', 'Guardar borrador'); await sleep(700);
+  ok((await sql(`select count(*)::int n from public.biz_posts`))[0].n === 2, 'la copia queda aparte'); await sql(`delete from public.biz_posts where status = 'borrador'`);
   await shot(due, 'b08-calendario');
 
   // 8) Estadísticas y Ajustes
@@ -173,9 +183,16 @@ try {
   ok(t8.includes('Mensajes por canal') && t8.includes('WhatsApp') && t8.includes('Respuesta por asesor') && t8.includes('Embudo: de mensaje a venta'), 'estadísticas: canales, respuesta por asesor y embudo');
   ok(/Ventas que vinieron de anuncios[^\n]*1/.test(t8), 'estadísticas: cuenta la venta que vino de un anuncio');
   await shot(due, 'b09-estadisticas');
+  await sql(`insert into public.records (shop_id, kind, id, data) values ('${shop.id}', 'orders', 'viejo', jsonb_build_object('number', 900, 'total', 44500, 'payment', 'pagado', 'createdAt', (now() - interval '40 days')::text))`);
+  await clickText(due, 'button', '90 días'); await sleep(700); await clickText(due, 'button', '30 días'); await sleep(1000);
+  ok((await text(due)).includes('▲ 100 % frente a los 30 días anteriores'), 'estadísticas compara con el periodo anterior');
+  await due.click('.bz-bars button:last-child'); await sleep(200); ok((await due.$eval('.bz-bars-v', e => e.innerText)).includes('$89.000'), 'tocar una barra dice el valor del día');
+  await shot(due, 'b16-comparar'); await sql(`delete from public.records where id = 'viejo'`);
   await nav(due, '#/ajustes'); await sleep(900);
   const t9 = await text(due);
   ok(t9.includes('Etapas del embudo') && t9.includes('Meta de ventas del mes') && t9.includes('Equipo y niveles') && t9.includes('Plan y facturación'), 'ajustes del dueño completos');
+  await setVal(due, 'input[placeholder="envios"]', '/Envios'); await setVal(due, 'textarea[placeholder^="Hacemos"]', 'Enviamos a todo el país'); await clickText(due, 'button', 'Agregar respuesta'); await sleep(700);
+  ok((await sql(`select shortcut from public.chat_quick`))[0]?.shortcut === 'envios', 'se crea una respuesta rápida desde Ajustes');
   await setVal(due, 'input[placeholder="Ej.: 5.000.000"]', '1000000'); await clickText(due, 'button', 'Guardar meta'); await sleep(800);
   await nav(due, '#/estadisticas'); await sleep(900);
   const tm = await text(due);
@@ -201,6 +218,7 @@ try {
   const fop = await due.$$eval('.bz-finder-list .bz-row', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ')));
   ok(fop.some(r => r.includes('Venta a Laura') && r.includes('Ganado')), 'Ctrl+K encuentra la oportunidad con su etapa: ' + fop.join(' | '));
   await due.keyboard.press('Escape'); await sleep(200);
+  await nav(due, '#/contactos?nuevo=Rosa'); ok(await due.$eval('.bz-sheet input', e => e.value) === 'Rosa', 'el buscador lleva a «Nuevo contacto» con el nombre puesto'); await clickText(due, '.bz-sheet-f button', 'Cancelar'); ok(!(await due.$('.bz-sheet')), 'cancelar el contacto nuevo cierra la ventana');
   // Tareas y Difusiones (de Nexo)
   await nav(due, '#/tareas'); ok(!!(await due.$('.bz-nexo')), 'sección Tareas');
   await setVal(due, '.nx-taskadd.wide input', 'Empacar pedido 1001'); await due.select('.nx-taskadd.wide select[aria-label="Responsable"]', U.ana); await clickText(due, '.nx-taskadd.wide button', 'Agregar'); await sleep(700);
@@ -218,6 +236,11 @@ try {
   ok((await text(due)).includes('Traer 2 clientes'), 'propone traer 2 clientes (Laura ya existe por su celular)');
   await clickText(due, 'button', 'Traer 2 clientes'); await sleep(1500);
   ok((await sql(`select count(*)::int n from public.biz_contacts where source = 'panel'`))[0].n === 2, 'trae los clientes del panel sin repetir');
+  await nav(due, '#/inicio'); await nav(due, '#/ajustes');
+  { const csv = (await import('node:os')).tmpdir() + '/nx-business-prueba.csv'; (await import('node:fs')).writeFileSync(csv, Buffer.from('Nombre;Teléfono;Correo;Etiquetas\n"Peña; Andrés";312 444 5566;;vip\nLaura;300 111 2233;;\n', 'latin1'));
+    await (await due.$('input[type=file][accept^=".csv"]')).uploadFile(csv); await sleep(600);
+    ok((await text(due)).includes('Traer 1 cliente'), 'un CSV de Excel propone solo a quien no está'); await clickText(due, 'button', 'Traer 1 cliente'); await sleep(1200);
+    ok((await sql(`select claimed from public.biz_contacts where name = 'Peña; Andrés'`))[0]?.claimed.phones[0] === '+573124445566', 'el CSV entra con tildes y como «sin confirmar»'); await sql(`delete from public.biz_contacts where name = 'Peña; Andrés'`); }
   ok(!(await overflow(due)).length, 'nada se sale de la pantalla en el computador: ' + (await overflow(due)).join(', '));
   // Tableta (entre celular y computador): ninguna sección se sale y el chat no queda angosto.
   await due.setViewport({ width: 900, height: 1100 });
@@ -237,6 +260,9 @@ try {
   await due.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await due.reload(); await sleep(1500);
   const malasM = [];
   for (const h of ['#/inicio', '#/contactos', '#/ventas', '#/tareas', '#/publicar', '#/difusiones', '#/social', '#/estadisticas', '#/ajustes']) { await nav(due, h); await shot(due, 'd-' + h.slice(2)); const o = await overflow(due); const w = await due.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o.length || w > 1) malasM.push(`${h}: ${o.join(', ')} ${w}`); }
+  await due.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  for (const h of ['#/inicio', '#/ventas', '#/estadisticas', '#/ajustes', '#/contactos']) { await nav(due, h); const o = await overflow(due); if (o.length) malasM.push(`360 ${h}: ${o.join(', ')}`); }
+  await due.setOfflineMode(true); await sleep(300); ok((await text(due)).includes('Sin internet'), 'avisa cuando no hay internet'); await due.setOfflineMode(false); await sleep(800); ok(!(await text(due)).includes('Sin internet'), 'el aviso se quita al volver el internet');
   ok(!malasM.length, 'nada se sale de la pantalla en el celular del dueño: ' + malasM.join(' | '));
 
   // 9) Asesora en el celular
