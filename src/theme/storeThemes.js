@@ -150,6 +150,19 @@ export const STORE_THEMES = [
       ['team', {}], ['testimonials', {}], ['contact', {}], ['footer', {}],
     ],
   },
+  {
+    id: 'vitrina3d', name: 'Vitrina 3D', giro: 'vitrina3d', giroLabel: 'Producto estrella en 3D',
+    desc: 'Para lanzar un producto: se queda en pantalla y se abre por piezas mientras el cliente desliza. Trae modelos de muestra y acepta tu archivo GLB.',
+    includes: ['Recorrido 3D al deslizar', 'Dos escenas distintas', 'Catálogo destacado', 'Preguntas frecuentes'],
+    style: { ...lib('Orgánico'), primary: '#15181b', accent: '#2f5d50', background: '#f4f5f4', surface: '#ffffff', text: '#15181b', muted: '#5b6266', headingFont: 'Outfit', bodyFont: 'Inter' },
+    home: () => [
+      ['header', {}],
+      ['recorrido-3d', { title: 'Míralo por dentro', text: 'Desliza y se abre pieza por pieza.', button: 'Ver la tienda', link: '#/tienda/coleccion/todo' }],
+      ['featured', { title: 'Catálogo', subtitle: '', collection: 'todas', count: 6, columns: 3 }],
+      ['recorrido-3d', { modelo: 'Lámpara (se imprime y enciende)', lado: 'derecha', title: 'Así se fabrica', text: 'Capa por capa, frente a tus ojos.', items: [{ title: 'Lo que llega en la caja', text: 'Cada parte por separado.' }, { title: 'Y se enciende', text: 'Así se ve en tu casa.' }], button: 'Ver la tienda', link: '#/tienda/coleccion/todo' }],
+      ['faq', {}], ['footer', {}],
+    ],
+  },
 ];
 
 export const GIROS = [['todos', 'Todos'], ...STORE_THEMES.map(t => [t.giro, t.giroLabel])];

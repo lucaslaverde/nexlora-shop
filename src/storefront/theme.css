@@ -218,3 +218,26 @@
 .sf-3d-go:hover img { transform: scale(1.03); }
 .sf-3d-go span { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--sf-btn-bg, #16181d); color: var(--sf-btn-text, #fff); font-weight: 600; padding: 13px 22px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
 @media (max-width: 700px) { .sf-3d { height: 70vh !important; } }
+
+/* Recorrido 3D al deslizar (sections/recorrido.jsx) */
+.sf-r3d { position: relative; height: calc(var(--r3-largo, 5) * var(--r3-alto, 100vh)); color: #15181b; }
+.sf-r3d.oscuro { color: #f6f4f0; }
+.sf-r3d-fijo { position: sticky; top: 0; height: var(--r3-alto, 100vh); overflow: hidden; }
+@supports (height: 100svh) { .sf-r3d-fijo { height: var(--r3-alto, 100svh); } }
+.sf-r3d iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.sf-r3d iframe.on { opacity: 1; }
+.sf-r3d-foto { position: absolute; right: 4%; top: 50%; width: 52%; transform: translateY(-50%); }
+.sf-r3d.der .sf-r3d-foto { right: auto; left: 4%; }
+.sf-r3d-textos > div { position: absolute; left: 6%; top: 50%; width: min(36%, 520px); transform: translateY(-50%); }
+.sf-r3d.der .sf-r3d-textos > div { left: auto; right: 6%; }
+.sf-r3d-textos > div + div { opacity: 0; visibility: hidden; }
+.sf-r3d-textos h2, .sf-r3d-textos h3 { font-family: var(--sf-hfont, inherit); font-size: clamp(32px, 4.6vw, 68px); line-height: 1.04; margin: 0; color: inherit; text-wrap: balance; }
+.sf-r3d-textos p { font-size: 19px; line-height: 1.5; margin: 14px 0 0; max-width: 34ch; color: inherit; }
+.sf-r3d-textos .sf-btn { margin-top: 24px; }
+.sf-r3d-error { position: absolute; left: 6%; top: 24px; background: #fff; color: #8a1c1c; padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+.sf-r3d.angosto .sf-r3d-textos > div { left: 20px; right: 20px; width: auto; top: auto; bottom: 92px; transform: none; }
+.sf-r3d.angosto .sf-r3d-textos h2, .sf-r3d.angosto .sf-r3d-textos h3 { font-size: 34px; }
+.sf-r3d.angosto .sf-r3d-textos p { font-size: 17px; margin-top: 8px; }
+.sf-r3d.angosto .sf-r3d-foto { left: 0; right: 0; width: 100%; top: 36%; }
+.sf-r3d.quieta, .sf-r3d.quieta .sf-r3d-fijo { height: 720px; }
+.sf-r3d.oscuro .sf-r3d-textos .sf-btn { background: #f6f4f0; color: #15181b; }

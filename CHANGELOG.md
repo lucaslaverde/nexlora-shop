@@ -1,5 +1,13 @@
 # Cambios de Nexlora Shop
 
+## 28 de diciembre de 2026 · Recorrido 3D al deslizar (sin publicar)
+
+- Sección «Recorrido 3D al deslizar»: el producto se queda fijo y se abre por piezas mientras el cliente baja. Modelos de muestra: audífonos, perfume (con la marca en el vidrio), lámpara que se imprime y se enciende, y edificio que se abre por pisos. También acepta un archivo GLB propio y separa sus piezas sola.
+- Tema de tienda «Vitrina 3D» con dos recorridos, catálogo y preguntas.
+- Página de venta en `public/demos/recorrido3d/`. Con `?marca=Nombre` el frasco sale con la marca del cliente. El número de WhatsApp va en `pagina.js` (constante `WHATSAPP`); vacío, el botón copia el pedido.
+- El 3D solo se carga al acercarse. Sin 3D queda una foto con los mismos textos; con «reducir movimiento» salta de un estado a otro.
+- Prueba nueva: `pruebas/recorrido3d.mjs`.
+
 ## 22 de diciembre de 2026 · Ruleta más segura
 
 - El servidor elige el premio de todos los juegos (ruleta, raspa, cajas): al azar según el peso, guardado en `game_plays`. La página ya no manda el premio. Si los datos se piden antes de girar, `play_game` entrega premio y código; si se piden después, entrega un tiquete que se cobra con `claim_prize`. Una jugada por persona y juego: el mismo celular **o** el mismo correo recibe el mismo premio. Reemplaza la versión «premio por correo», que nunca se aplicó: con esa fórmula se podía calcular qué correo saca el premio mayor. Migración `supabase/migraciones/2026-12-22-ruleta-en-servidor.sql` (y su deshacer).

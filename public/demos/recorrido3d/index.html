@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Páginas en 3D que se abren al deslizar · Nexlora</title>
+<meta name="description" content="Páginas de producto en 3D: el cliente desliza y ve cada pieza por dentro. Audífonos, perfumes, lámparas y edificios en vivo.">
+<meta name="claude:search" content="Página de venta de webs de producto en 3D. Al deslizar, unos audífonos se desarman, un perfume rocía, una lámpara se imprime y se enciende, y una torre se abre por pisos. El visitante cambia colores, escribe su marca y arma su pedido.">
+<meta name="theme-color" content="#dfe6e3">
+<link rel="icon" href="data:,">
+<link rel="preload" href="letra/InstrumentSans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="pagina.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<a class="saltar" href="#pedir">Ir al pedido</a>
+<div id="escenario" aria-hidden="true"><canvas id="lienzo"></canvas><div id="etiquetas"></div></div>
+
+<header id="cab">
+  <a class="logo" href="#inicio">Nexlora</a>
+  <nav aria-label="Productos de la muestra">
+    <a href="#audifonos" data-ir="0">Audífonos</a><a href="#perfume" data-ir="1">Perfume</a><a href="#lampara" data-ir="2">Lámpara</a><a href="#edificio" data-ir="3">Edificio</a>
+  </nav>
+  <a class="pedir" href="#pedir">Pedir la mía</a>
+</header>
+
+<main id="inicio">
+  <section class="escena" id="audifonos" data-modelo="audifonos" style="--largo:480">
+    <div class="fijo">
+      <div class="paso abre" data-de="-1" data-a="0.13">
+        <h1>Tu producto se abre mientras deslizan</h1>
+        <p>Páginas en 3D donde el cliente ve cada pieza antes de comprar.</p>
+        <a class="boton" href="#pedir">Quiero una para mi marca</a>
+      </div>
+      <div class="paso ancho" data-de="0.36" data-a="0.58"><h2>Ocho piezas a la vista</h2><p>Cada una con su nombre. Tú escoges cuáles contar.</p></div>
+      <div class="paso ancho" data-de="0.61" data-a="0.82"><h2>El cliente lleva el ritmo</h2><p>Si desliza hacia atrás, todo vuelve a su sitio.</p></div>
+    </div>
+  </section>
+
+  <section class="escena" id="perfume" data-modelo="perfume" style="--largo:460">
+    <div class="fijo">
+      <div class="paso" data-de="0" data-a="0.3"><h2>Pon tu marca en el frasco</h2><p>Escríbela y mírala en el vidrio.</p>
+        <label class="campo"><span>Nombre de tu marca</span><input id="marca" maxlength="18" autocomplete="organization" placeholder="Tu marca"></label></div>
+      <div class="paso" data-de="0.36" data-a="0.66"><h2>Se arma en el aire</h2><p>Tapa, atomizador, resorte y bomba se separan del vidrio.</p></div>
+      <div class="paso" data-de="0.8" data-a="1.05"><h2>Y al final, rocía</h2><p>El último gesto muestra cómo se usa.</p></div>
+    </div>
+  </section>
+
+  <section class="escena derecha" id="lampara" data-modelo="lampara" style="--largo:520">
+    <div class="fijo">
+      <div class="paso" data-de="0.02" data-a="0.42"><h2>Se imprime capa por capa</h2><p>El comprador ve cómo se fabrica lo que va a recibir.</p></div>
+      <div class="paso" data-de="0.55" data-a="0.75"><h2>Lo que llega en la caja</h2><p>Pantalla, bombillo y base, cada cosa por separado.</p></div>
+      <div class="paso" data-de="0.85" data-a="1.05"><h2>Y se enciende</h2><p>La página entera baja la luz con ella.</p></div>
+    </div>
+  </section>
+
+  <section class="escena" id="edificio" data-modelo="torre" style="--largo:460">
+    <div class="fijo">
+      <div class="paso" data-de="0.04" data-a="0.44"><h2>También vende edificios</h2><p>Los 26 pisos se separan para encontrar el tuyo.</p></div>
+      <div class="paso" data-de="0.72" data-a="1.05"><h2>Entra al piso 14</h2><p>El mismo recorrido baja hasta la sala.</p><a class="boton" href="../torre3d/index.html">Explorar la torre completa</a></div>
+    </div>
+  </section>
+
+  <section class="escena" id="prueba" data-modelo="prueba" style="--largo:170">
+    <div class="fijo">
+      <div class="paso" data-de="-0.2" data-a="2"><h2>Ahora hazlo tú</h2><p>Arrastra los audífonos para girarlos.</p>
+        <fieldset class="colores"><legend>Color</legend>
+          <label><input type="radio" name="tono" value="#2f5d50" checked><i style="background:#2f5d50"></i>Bosque</label>
+          <label><input type="radio" name="tono" value="#b5432b"><i style="background:#b5432b"></i>Teja</label>
+          <label><input type="radio" name="tono" value="#27426b"><i style="background:#27426b"></i>Marino</label>
+          <label><input type="radio" name="tono" value="#d8d3c8"><i style="background:#d8d3c8"></i>Hueso</label>
+          <label><input type="radio" name="tono" value="#24262a"><i style="background:#24262a"></i>Grafito</label>
+        </fieldset>
+        <label class="campo"><span>Abrir</span><input type="range" id="abrir" min="0" max="100" value="0"></label></div>
+    </div>
+  </section>
+
+  <div class="solido">
+    <section class="usos">
+      <h2>¿Qué se abre en tu negocio?</h2>
+      <dl>
+        <div><dt>Tecnología</dt><dd>Se separan las piezas y se nombra cada una.</dd></div>
+        <div><dt>Perfumes y cosmética</dt><dd>Se levanta la tapa, se ve el líquido y sale el rocío.</dd></div>
+        <div><dt>Muebles y lámparas</dt><dd>Se ve el armado y luego el mueble en uso.</dd></div>
+        <div><dt>Zapatos y maletas</dt><dd>Suela, forro y costuras, capa por capa.</dd></div>
+        <div><dt>Inmobiliarias</dt><dd>El edificio se abre por pisos y se entra al apartamento.</dd></div>
+      </dl>
+    </section>
+
+    <section class="proceso">
+      <h2>Cómo se hace</h2>
+      <ol>
+        <li><h3>Nos muestras el producto</h3><p>Fotos por todos los lados y las medidas. Si ya tienes un archivo 3D, mejor.</p></li>
+        <li><h3>Lo modelamos por piezas</h3><p>Apruebas el modelo antes de que se anime.</p></li>
+        <li><h3>Lo ponemos en tu tienda</h3><p>Queda como una sección más de tu página, con tus textos y tus colores.</p></li>
+      </ol>
+    </section>
+
+    <section class="tienda">
+      <div><h2>Se edita como cualquier sección</h2><p>En Nexlora Shop cambias el modelo, los colores, los textos y el botón de compra desde el editor. No tocas código.</p></div>
+      <img src="editor.jpg" width="1366" height="860" loading="lazy" alt="Editor de Nexlora Shop con la sección Recorrido 3D abierta y sus opciones a la derecha">
+    </section>
+
+    <section class="preguntas">
+      <h2>Antes de pedirla</h2>
+      <details><summary>¿Funciona en el celular?</summary><p>Sí. En pantalla vertical las piezas se apilan de arriba abajo para que quepan todas.</p></details>
+      <details><summary>¿Necesito tener un modelo 3D?</summary><p>No. Se puede modelar con fotos y medidas. Si tienes un archivo GLB con las piezas separadas, la sección lo abre sola.</p></details>
+      <details><summary>¿Y si el equipo del cliente no puede con 3D?</summary><p>Ve una imagen fija del producto con los mismos textos y el mismo botón de compra.</p></details>
+      <details><summary>¿Marea o molesta?</summary><p>Solo se mueve cuando la persona desliza. Si tiene activado «reducir movimiento», pasa directo de un estado al otro.</p></details>
+    </section>
+
+    <section class="pedido" id="pedir">
+      <div class="lado"><h2>Pide la tuya</h2><p>Marca lo que quieres mostrar y el mensaje se escribe solo.</p></div>
+      <form id="forma">
+        <label class="campo"><span>Tu marca</span><input id="f-marca" maxlength="40" autocomplete="organization"></label>
+        <label class="campo"><span>¿Qué vendes?</span><input id="f-que" maxlength="80" placeholder="Ej.: termos, relojes, apartamentos"></label>
+        <fieldset><legend>Quiero que el cliente vea</legend>
+          <label><input type="checkbox" name="ver" value="el producto por dentro, pieza por pieza" checked> El producto por dentro</label>
+          <label><input type="checkbox" name="ver" value="los colores disponibles"> Los colores</label>
+          <label><input type="checkbox" name="ver" value="cómo se usa"> Cómo se usa</label>
+          <label><input type="checkbox" name="ver" value="varios productos seguidos"> Varios productos seguidos</label>
+        </fieldset>
+        <p class="mensaje" id="mensaje"></p>
+        <button class="boton" type="submit" id="enviar">Copiar mi pedido</button>
+        <p class="aviso" id="aviso" role="status"></p>
+      </form>
+    </section>
+    <footer><span>Nexlora</span><span>Los productos de esta página son de muestra.</span><a href="../index.html">Más demos 3D</a></footer>
+  </div>
+</main>
+<script type="module" src="pagina.js"></script>
+</body>
+</html>
