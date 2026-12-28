@@ -52,10 +52,7 @@ function Body({ s, ads, stages, goal, days }) {
       <div className="bz-card bz-kpi"><small><MessageCircle size={14} />Conversaciones nuevas</small><b>{s.chats.newThreads}</b><span>{s.chats.autoReplies} respuestas automáticas</span></div>
       <div className={`bz-card bz-kpi ${s.response.medianMin > 60 ? 'alert' : s.response.medianMin != null ? 'good' : ''}`}><small><Timer size={14} />Primera respuesta</small><b>{D.minutes(s.response.medianMin)}</b><span>mediana{answeredPct != null ? ` · ${answeredPct} % respondidos` : ''}</span></div>
     </div>
-    {goal > 0 && <div className="bz-card" style={{ marginBottom: 16 }}>
-      <h3><span className="t"><Target size={16} />Meta de ventas del mes</span><span className="bz-help">{D.money(monthSales)} de {D.money(goal)}</span></h3>
-      <div className={`bz-meter ${monthSales >= goal ? '' : ''}`}><i style={{ width: `${Math.min(100, (monthSales / goal) * 100)}%` }} /></div>
-    </div>}
+    {goal > 0 && <GoalCard goal={goal} monthSales={monthSales} full={days >= new Date().getDate()} />}
     <div className="bz-grid k2 stack" style={{ marginBottom: 16 }}>
       <div className="bz-card"><h3><span className="t"><ShoppingBag size={16} />Ventas por día</span></h3>
         {s.sales.orders ? <Bars data={s.sales.byDay} value={d => Number(d.total)} label={d => dayShort(d.day)} fmt={D.money} /> : <Empty title="Sin ventas en este periodo" />}</div>
@@ -99,3 +96,19 @@ function Body({ s, ads, stages, goal, days }) {
 // Nombres legibles de los orígenes más comunes; lo demás, con mayúscula inicial.
 const SRC = { instagram: 'Instagram', ig: 'Instagram', facebook: 'Facebook', fb: 'Facebook', whatsapp: 'WhatsApp', wa: 'WhatsApp', tiktok: 'TikTok', google: 'Google', web: 'Tienda web', directo: 'Directo', direct: 'Directo', email: 'Correo', correo: 'Correo', sms: 'SMS', nexsocial: 'NexSocial', messenger: 'Messenger' };
 function srcName(k) { const t = String(k || '').trim(); return SRC[t.toLowerCase()] || (t ? t[0].toUpperCase() + t.slice(1) : 'Sin origen'); }
+
+// Meta del mes: lo vendido, lo que falta y cuánto toca vender por día. Si el periodo elegido no cubre
+// todo el mes (p. ej. «7 días» el día 20), no muestra una cifra incompleta.
+function GoalCard({ goal, monthSales, full }) {
+  const now = new Date(); const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  const missing = Math.max(0, goal - monthSales); const pct = Math.min(100, Math.round((monthSales / goal) * 100));
+  return (
+    <div className="bz-card" style={{ marginBottom: 16 }}>
+      <h3><span className="t"><Target size={16} />Meta de ventas del mes</span>{full && <span className="bz-help">{D.money(monthSales)} de {D.money(goal)} · {pct} %</span>}</h3>
+      {full ? <>
+        <div className="bz-meter"><i style={{ width: `${pct}%` }} /></div>
+        <p className="bz-help" style={{ marginTop: 8 }}>{missing ? `Faltan ${D.money(missing)} en ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'}: unos ${D.money(Math.ceil(missing / daysLeft))} por día.` : '¡Meta cumplida este mes! 🎉'}</p>
+      </> : <p className="bz-help">Elige «30 días» o «90 días» arriba para ver el avance de todo el mes.</p>}
+    </div>
+  );
+}

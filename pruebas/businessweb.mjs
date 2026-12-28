@@ -140,6 +140,15 @@ try {
   await nav(due, '#/ajustes'); await sleep(900);
   const t9 = await text(due);
   ok(t9.includes('Etapas del embudo') && t9.includes('Meta de ventas del mes') && t9.includes('Equipo y niveles') && t9.includes('Plan y facturación'), 'ajustes del dueño completos');
+  await setVal(due, 'input[placeholder="Ej.: 5.000.000"]', '1000000'); await clickText(due, 'button', 'Guardar meta'); await sleep(800);
+  await nav(due, '#/estadisticas'); await sleep(900);
+  const tm = await text(due);
+  ok(tm.includes('$89.000 de $1.000.000') && tm.includes('Faltan $911.000'), 'la meta del mes muestra lo vendido y lo que falta');
+  await clickText(due, 'button', '7 días'); await sleep(900);
+  const t7 = await text(due);
+  ok(new Date().getDate() <= 7 ? t7.includes('Faltan') : t7.includes('para ver el avance de todo el mes'), 'con 7 días no muestra una meta incompleta');
+  await clickText(due, 'button', '30 días'); await sleep(500);
+  await nav(due, '#/ajustes'); await sleep(600);
   await shot(due, 'b10-ajustes');
   await nav(due, '#/social'); await sleep(500);
   ok((await text(due)).includes('Vale 3D'), 'Social muestra los mensajes de Instagram');
