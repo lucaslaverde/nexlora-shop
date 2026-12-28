@@ -11,7 +11,8 @@ export default function Home() {
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
   const first = (me.name || '').split(' ')[0];
-  const waitingList = threads.filter(th => th.status !== 'cerrado' && th.last_in_at && th.unread > 0).sort((a, b) => a.last_in_at > b.last_in_at ? 1 : -1).slice(0, 6);
+  // Igual que el número de arriba: el último mensaje del chat es del cliente (nadie respondió después).
+  const waitingList = threads.filter(th => th.status !== 'cerrado' && th.last_in_at && (!th.last_at || new Date(th.last_at) - new Date(th.last_in_at) < 1000)).sort((a, b) => a.last_in_at > b.last_in_at ? 1 : -1).slice(0, 6);
   const myTasks = tasks.filter(x => !x.done && (x.assignee === me.id || rank >= 3)).sort((a, b) => (a.due_at || '9') > (b.due_at || '9') ? 1 : -1).slice(0, 5);
   const wa = t?.whatsapp; const pct = wa ? Math.min(100, Math.round((wa.used / wa.limit) * 100)) : 0;
 
@@ -31,7 +32,7 @@ export default function Home() {
         <a className={`bz-card bz-kpi ${t?.waiting ? 'alert' : 'good'}`} href="#/bandeja"><small><Clock size={14} />Esperando respuesta</small><b>{t ? t.waiting : '…'}</b><span>{t?.waiting ? 'clientes escribieron y nadie ha respondido' : 'todos tienen respuesta'}</span></a>
         <a className="bz-card bz-kpi" href="#/bandeja"><small><MessageCircle size={14} />Asignados a ti</small><b>{t ? t.mine : '…'}</b><span>chats abiertos a tu nombre</span></a>
         {t?.sales ? <a className="bz-card bz-kpi" href={rank >= 3 ? '#/estadisticas' : '#/inicio'}><small><ShoppingBag size={14} />Ventas de hoy</small><b>{D.moneyShort(t.sales.total)}</b><span>{t.sales.orders} {t.sales.orders === 1 ? 'pedido' : 'pedidos'}</span></a>
-          : <div className="bz-card bz-kpi"><small><CheckSquare size={14} />Tareas para hoy</small><b>{t ? t.tasksDue : '…'}</b><span>vencen en las próximas 24 h</span></div>}
+          : <div className="bz-card bz-kpi"><small><CheckSquare size={14} />Tareas para hoy</small><b>{t ? t.tasksDue : '…'}</b><span>vencen en las próximas 24 h</span></div>}
         <a className="bz-card bz-kpi" href="#/contactos"><small><UserPlus size={14} />Contactos nuevos</small><b>{t ? t.newContacts : '…'}</b><span>hoy · {contacts.length} en total</span></a>
       </div>
 
