@@ -1,5 +1,5 @@
 // Ventas: el embudo en tablero. Se arrastra en el computador; en el celular, «Mover a».
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, KanbanSquare, Trash2, Pencil, Search } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, Empty, Err, toast } from './ui.jsx';
@@ -17,6 +17,12 @@ export default function Pipeline() {
 
   // En el celular se ve una etapa a la vez: la primera que tenga oportunidades abiertas.
   const curStage = cur || stages.find(s => !s.won && !s.lost && shown.some(d => d.stage === s.id))?.id || stages.find(s => shown.some(d => d.stage === s.id))?.id || stages[0]?.id;
+  // En el celular, la etapa elegida queda a la vista dentro de la barra (solo se desplaza la barra, no la página).
+  const tabsRef = useRef(null);
+  useEffect(() => {
+    const bar = tabsRef.current; const on = bar?.querySelector('[aria-selected="true"]');
+    if (bar && on && bar.scrollWidth > bar.clientWidth) { const a = bar.getBoundingClientRect(), b = on.getBoundingClientRect(); bar.scrollBy({ left: b.left - a.left - (a.width - b.width) / 2, behavior: 'smooth' }); }
+  }, [curStage]);
   const move = async (d, stage) => {
     if (d.stage === stage) return;
     const prev = deals; setErr('');
@@ -33,7 +39,7 @@ export default function Pipeline() {
     <div className="bz-scroll">
       <div className="bz-page wide" style={{ paddingBottom: 12 }}>
         <div className="bz-head">
-          <div><h1>Ventas</h1><p>{open.length} abiertas por {D.money(totalOpen)} · ganado este mes {D.money(wonMonth)}{lateN > 0 && <span style={{ color: 'var(--bz-red)' }}> · {lateN} con cierre vencido</span>}</p></div>
+          <div><h1>Ventas</h1><p>{open.length ? `${open.length} ${open.length === 1 ? 'abierta' : 'abiertas'} por ${D.money(totalOpen)}` : 'Sin oportunidades abiertas'} · ganado este mes {D.money(wonMonth)}{lateN > 0 && <span style={{ color: 'var(--bz-red)' }}> · {lateN} con cierre vencido</span>}</p></div>
           <div className="bz-head-act">
             <div className="bz-search" style={{ minWidth: 200 }}><Search size={16} /><input value={qtext} onChange={e => setQ(e.target.value)} placeholder="Buscar" aria-label="Buscar oportunidades" /></div>
             <button className={`bz-chipbtn ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)}>Solo mías</button>
@@ -42,7 +48,7 @@ export default function Pipeline() {
         </div>
         <Err msg={err} onClose={() => setErr('')} />
       </div>
-      {deals.length > 0 && <div className="bz-chips scroll bz-stagetabs" role="tablist" aria-label="Etapas">{stages.map(s => { const n = shown.filter(d => d.stage === s.id).length; return <button key={s.id} role="tab" aria-selected={curStage === s.id} className={`bz-chipbtn ${curStage === s.id ? 'on' : ''}`} onClick={() => setCur(s.id)}>{s.name} · {n}</button>; })}</div>}
+      {deals.length > 0 && <div ref={tabsRef} className="bz-chips scroll bz-stagetabs" role="tablist" aria-label="Etapas">{stages.map(s => { const n = shown.filter(d => d.stage === s.id).length; return <button key={s.id} role="tab" aria-selected={curStage === s.id} className={`bz-chipbtn ${curStage === s.id ? 'on' : ''}`} onClick={() => setCur(s.id)}>{s.name} · {n}</button>; })}</div>}
       {deals.length === 0 ? <div className="bz-page"><div className="bz-card"><Empty icon={KanbanSquare} title="Tu embudo está vacío" action={rank >= 2 && <button className="bz-btn" onClick={() => setForm({})}><Plus size={16} />Crear la primera</button>}>
         Anota cada venta grande que estás persiguiendo (un pedido mayorista, una cotización) y muévela por etapas hasta ganarla.</Empty></div></div>
         : shown.length === 0 ? <div className="bz-page"><div className="bz-card"><Empty icon={Search} title="Nada coincide" action={<button className="bz-btn ghost" onClick={() => { setQ(''); setMine(false); }}>Quitar filtros</button>}>

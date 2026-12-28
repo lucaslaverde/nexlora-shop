@@ -37,3 +37,6 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 33. Inicio: en «Por responder», los chats que llevan más de 1 hora esperando muestran el tiempo en rojo.
 34. Inicio: la tarjeta de Tareas dice cuántas hay pendientes en total, no solo las 5 que muestra.
 35. Ventas: los botones de cada tarjeta ya no se salen de la tarjeta cuando la columna es angosta.
+36. Estadísticas: los orígenes de venta salen con su nombre (Instagram, WhatsApp, Tienda web…) en vez de «instagram», y el texto explica el origen sin jerga.
+37. Ventas en el celular: la etapa elegida se desplaza sola a la vista dentro de la barra de etapas (antes quedaba cortada a la derecha).
+38. Ventas: el resumen dice «Sin oportunidades abiertas» o «1 abierta» en vez de «0 abiertas por $0».

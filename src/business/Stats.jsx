@@ -79,8 +79,8 @@ function Body({ s, ads, stages, goal, days }) {
         {funnel.map(([l, v], i) => <HBar key={l} label={l} value={v} max={maxF} right={`${v}${i > 0 && funnel[0][1] ? ` · ${Math.round((v / funnel[0][1]) * 100)} %` : ''}`} color={['#8b7dff', '#7a6cfd', '#6d5efc', '#16c79a', '#0a9d78'][i]} />)}
         <p className="bz-help" style={{ marginTop: 6 }}>Ventas que vinieron de anuncios (por su enlace con utm): <b>{f.fromAds}</b>. Oportunidades ganadas: {D.money(f.wonValue)}.</p></div>
       <div className="bz-card"><h3><span className="t"><ShoppingBag size={16} />De dónde vienen las ventas</span></h3>
-        {src.length ? src.map(([k, v]) => <HBar key={k} label={k} value={v} max={maxSrc} right={`${v}`} />) : <p className="bz-help">Sin ventas en este periodo.</p>}
-        <p className="bz-help" style={{ marginTop: 6 }}>Pedidos por origen (utm_source del enlace o canal del pedido).</p></div>
+        {src.length ? src.map(([k, v]) => <HBar key={k} label={srcName(k)} value={v} max={maxSrc} right={`${v}`} />) : <p className="bz-help">Sin ventas en este periodo.</p>}
+        <p className="bz-help" style={{ marginTop: 6 }}>Pedidos por origen: el enlace con el que llegó la persona o el canal del pedido.</p></div>
     </div>
     {ads && <div className="bz-card" style={{ marginBottom: 16 }}><h3><span className="t"><Megaphone size={16} />Chats desde anuncios</span>{ads.chats > 0 && <span className="bz-chip violet">{ads.chats} {ads.chats === 1 ? 'chat' : 'chats'} · {ads.buyers} {ads.buyers === 1 ? 'compró' : 'compraron'}</span>}</h3>
       {ads.top.length ? ads.top.map(a => <HBar key={a.headline + a.source} label={metaUrl(a.url) ? <a className="bz-link" href={a.url} target="_blank" rel="noopener noreferrer">{a.headline}</a> : a.headline} value={a.n} max={ads.top[0].n} right={`${a.n}${a.buyers ? ` · ${a.buyers} ${a.buyers === 1 ? 'compra' : 'compras'}` : ''}`} color="#f2a33a" />)
@@ -95,3 +95,7 @@ function Body({ s, ads, stages, goal, days }) {
     </div>
   </>);
 }
+
+// Nombres legibles de los orígenes más comunes; lo demás, con mayúscula inicial.
+const SRC = { instagram: 'Instagram', ig: 'Instagram', facebook: 'Facebook', fb: 'Facebook', whatsapp: 'WhatsApp', wa: 'WhatsApp', tiktok: 'TikTok', google: 'Google', web: 'Tienda web', directo: 'Directo', direct: 'Directo', email: 'Correo', correo: 'Correo', sms: 'SMS', nexsocial: 'NexSocial', messenger: 'Messenger' };
+function srcName(k) { const t = String(k || '').trim(); return SRC[t.toLowerCase()] || (t ? t[0].toUpperCase() + t.slice(1) : 'Sin origen'); }
