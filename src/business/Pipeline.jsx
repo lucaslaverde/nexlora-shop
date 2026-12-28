@@ -33,6 +33,8 @@ export default function Pipeline() {
   const isOpen = d => !stages.find(s => s.id === d.stage)?.won && !stages.find(s => s.id === d.stage)?.lost;
   const late = d => d.close_on && isOpen(d) && new Date(d.close_on + 'T23:59') < new Date();
   const lateN = open.filter(late).length;
+  // Abiertas que nadie ha tocado en más de 7 días: hay que hacerles seguimiento.
+  const idleDays = d => isOpen(d) && d.updated_at ? Math.floor((Date.now() - new Date(d.updated_at)) / 864e5) : 0;
   const remove = async d => { if (!confirm(`¿Borrar la oportunidad «${d.title}»?`)) return; try { await D.delDeal(d.id); setDeals(ds => ds.filter(x => x.id !== d.id)); } catch (e) { setErr(e.message); } };
 
   return (
@@ -74,6 +76,7 @@ export default function Pipeline() {
                           {rank >= 2 && <button className="bz-iconbtn" style={{ width: 28, height: 28 }} onClick={() => setForm({ deal: d })} aria-label="Editar"><Pencil size={14} /></button>}
                           {(rank >= 3 || d.created_by === me.id) && <button className="bz-iconbtn" style={{ width: 28, height: 28 }} onClick={() => remove(d)} aria-label="Borrar"><Trash2 size={14} /></button>}
                         </span></div>
+                      {idleDays(d) >= 7 && <small style={{ color: 'var(--bz-amber)', fontWeight: 600 }}>Sin moverse hace {idleDays(d)} días</small>}
                       {(d.close_on || d.owner) && <small style={late(d) ? { color: 'var(--bz-red)', fontWeight: 600 } : undefined}>{d.close_on ? `${late(d) ? 'Cierre vencido' : 'Cierre'} ${new Date(d.close_on + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}` : ''}{d.close_on && d.owner ? ' · ' : ''}{team.find(m => m.user_id === d.owner)?.name || ''}</small>}
                     </article>
                   );

@@ -115,6 +115,11 @@ try {
   ok((await text(due)).includes('Venta a Laura Gómez'), 'el embudo muestra la oportunidad');
   await due.select('.bz-deal select', 'ganado'); await sleep(1000);
   ok(!!(await sql(`select won_at from public.biz_deals`))[0]?.won_at, 'mover a Ganado anota la venta');
+  await sql(`alter table public.biz_deals disable trigger biz_deal_touch`);
+  await sql(`insert into public.biz_deals (shop_id, title, value, stage, updated_at) select shop_id, 'Cotización colegio', 400000, 'cotizado', now() - interval '10 days' from public.biz_deals limit 1`);
+  await sql(`alter table public.biz_deals enable trigger biz_deal_touch`);
+  await due.reload(); await sleep(1500); await nav(due, '#/ventas');
+  ok((await text(due)).includes('Sin moverse hace 10 días'), 'Ventas avisa de las oportunidades quietas hace más de 7 días');
   await shot(due, 'b06-ventas');
 
   // 7) Publicar

@@ -58,3 +58,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 54. Tableta: en Ajustes → Etapas del embudo, el nombre de cada etapa se lee (antes los cuadros quedaban tan angostos que se veían vacíos); el tipo y los botones bajan a otra fila cuando no caben; con prueba en Chrome.
 55. Estadísticas: la meta del mes ya no muestra una cifra incompleta cuando el periodo elegido es corto (con «7 días» el día 28 contaba solo una semana); pide elegir 30 o 90 días.
 56. Estadísticas: la meta del mes dice el porcentaje, cuánto falta, los días que quedan y cuánto toca vender por día (o «¡Meta cumplida!»); con prueba en Chrome.
+57. Ventas: las oportunidades abiertas que nadie ha tocado en más de 7 días dicen «Sin moverse hace N días» en ámbar, para hacerles seguimiento; con prueba en Chrome.
