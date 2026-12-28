@@ -51,3 +51,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 47. Contactos: si nadie coincide con la búsqueda o los filtros, hay un botón «Quitar filtros».
 48. Publicar (calendario): las de solo NexSocial con la hora vencida se ven en ámbar y dicen «Publicar a mano» al pasar el mouse, igual que en la lista.
 49. Contactos: los filtros de etapa y de etiqueta van en una sola fila desplazable (en el celular ahorraban una fila entera de espacio).
+50. Bandeja en el celular y la tableta: al abrir un chat ahora ocupa todo el ancho (antes quedaba metido en una columna de 330 px con una franja vacía a la derecha, y «Sin asignar» salía cortado); con prueba en Chrome.

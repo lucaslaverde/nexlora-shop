@@ -234,7 +234,7 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 
 /* Bandeja dentro de Business */
 .bz-inbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.bz-inbox .nx-inbox { grid-template-columns: 330px 1fr auto; }
+@media (min-width: 1101px) { .bz-inbox .nx-inbox { grid-template-columns: 330px 1fr auto; } }
 .bz-stagetabs { display: none; }
 .bz-inbox > .nx-inbox { flex: 1; min-height: 0; }
 .bz-contact-cta { margin: 10px 12px 0; display: flex; gap: 10px; align-items: center; background: var(--bz-violet-l); color: #3a2fb0; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; text-decoration: none; }

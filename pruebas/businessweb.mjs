@@ -188,6 +188,8 @@ try {
   ok(!(await text(ana)).includes('Respuesta por asesor'), 'si abre Estadísticas por el enlace, no las ve');
   await nav(ana, '#/bandeja'); await shot(ana, 'm04-bandeja');
   await clickText(ana, '.nx-item', 'Camilo'); await sleep(900); await shot(ana, 'm05-chat');
+  const anchoChat = await ana.evaluate(() => Math.round(document.querySelector('.nx-conv').getBoundingClientRect().width / innerWidth * 100));
+  ok(anchoChat >= 97, `el chat ocupa todo el ancho del celular (${anchoChat} %)`);
   await nav(ana, '#/contactos'); await shot(ana, 'm06-contactos');
   await clickText(ana, '.bz-split-list .bz-row', 'Laura Gómez'); await sleep(1200);
   const tc = await text(ana);
