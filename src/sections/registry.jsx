@@ -10,6 +10,7 @@ import { Stars, FavHeart, FavLink, SmartBadge } from '../storefront/StoreApps.js
 import { MORE_SECTIONS } from './more.jsx';
 import { PRESTIGE_SECTIONS } from './prestige.jsx';
 import { SCENT_SECTIONS } from './scent.jsx';
+import { safeLink } from '../blog.js';
 import { RECORRIDO_SECTIONS } from './recorrido.jsx';
 
 // ---------- Contextos ----------
@@ -72,7 +73,7 @@ export function Btn({ k, linkKey, variant }) {
   const sec = useContext(SecCtx);
   const { editing } = useContext(EditCtx);
   if (sec.off?.has(k) || (!sec.settings[k] && !editing)) return null;
-  return <a className={'sf-btn ' + (variant || '')} href={sec.settings[linkKey] || '#'}><T k={k} placeholder="Botón" /></a>;
+  return <a className={'sf-btn ' + (variant || '')} href={safeLink(sec.settings[linkKey])}><T k={k} placeholder="Botón" /></a>;
 }
 
 export function Img({ src, alt, className, widths, sizes }) {

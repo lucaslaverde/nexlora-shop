@@ -2,6 +2,7 @@
 // El 3D vive en public/demos/recorrido3d (pieza.html) dentro de un iframe del mismo sitio: solo se carga al acercarse
 // y, si el equipo no puede con 3D, queda la imagen con los mismos textos y botón.
 import React, { useContext, useEffect, useRef, useState } from 'react';
+import { safeLink } from '../blog.js';
 import { T, Btn, EditCtx } from './registry.jsx';
 
 export const MODELOS_3D = {
@@ -76,7 +77,7 @@ function Recorrido3D({ s }) {
         {error && editing && <p className="sf-r3d-error">No se ve el 3D: {error}.</p>}
         <div className="sf-r3d-textos" ref={textos}>
           <div><T k="title" as="h2" /><T k="text" as="p" /><Btn k="button" linkKey="link" /></div>
-          {pasos.map((_, i) => <div key={i}><T path={['items', i, 'title']} as="h3" /><T path={['items', i, 'text']} as="p" />{i === pasos.length - 1 && s.button ? <a className="sf-btn" href={s.link || '#/tienda'}>{s.button}</a> : null}</div>)}
+          {pasos.map((_, i) => <div key={i}><T path={['items', i, 'title']} as="h3" /><T path={['items', i, 'text']} as="p" />{i === pasos.length - 1 && s.button ? <a className="sf-btn" href={safeLink(s.link, '#/tienda')}>{s.button}</a> : null}</div>)}
         </div>
       </div>
     </div>

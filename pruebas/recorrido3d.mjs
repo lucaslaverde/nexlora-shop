@@ -12,6 +12,12 @@ const deslizar = (p, q) => p.evaluate(q => { const e = document.querySelector('.
 const pega = p => p.evaluate(() => { const f = document.querySelector('.sf-r3d-fijo').getBoundingClientRect(), c = document.querySelector('.ed-canvas-wrap')?.getBoundingClientRect().top || 0; return Math.abs(f.top - c) < 20; });
 
 await correr({
+  'Enlaces peligrosos': async ({ abrir, check }) => {
+    const { safeLink } = await import('../src/blog.js');
+    check(['javascript:alert(1)', ' JaVaScRiPt:alert(1)', 'java\nscript:alert(1)', '\u0001javascript:alert(1)', 'data:text/html,x', 'vbscript:x'].every(x => safeLink(x) === '#'), 'el botón no acepta código');
+    check(['#/tienda', '#pedir', '/ruta', 'https://a.co/x?y=1', 'tel:+573001234567', 'mailto:a@b.co'].every(x => safeLink(x) === x), 'los enlaces normales siguen igual');
+    const p = await abrir(); await agregar(p); check(await p.evaluate(() => [...document.querySelectorAll('.sf-r3d a.sf-btn')].every(a => a.getAttribute('href') === '#/tienda')), 'los dos botones llevan a la tienda');
+  },
   'En el editor': async ({ abrir, check }) => {
     const p = await abrir(); await agregar(p);
     check(!!await p.$('.ed-canvas .sf-r3d'), 'la sección queda en la página');
