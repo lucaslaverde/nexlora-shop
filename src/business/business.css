@@ -307,3 +307,7 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 /* Código para conectar NexSocial */
 .bz-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #f3f1ff; }
 .bz-code-v { font: 700 22px/1 'Space Grotesk', ui-monospace, monospace; letter-spacing: 3px; color: #2b2470; font-variant-numeric: tabular-nums; }
+.bz-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px dashed var(--bz-line); border-radius: 12px; background: #f7f8fc; }
+.bz-pick > span { font-weight: 600; font-size: 13.5px; }
+.bz-pick select { width: auto; min-width: 120px; padding: 6px 8px; font-size: 14px !important; height: 34px; border: 1px solid var(--bz-line); border-radius: 8px; background: #fff; font: inherit; }
+.bz-pick small { flex-basis: 100%; color: var(--bz-muted); font-size: 12.5px; }

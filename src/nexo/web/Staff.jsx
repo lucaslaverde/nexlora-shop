@@ -257,7 +257,7 @@ export function Team({ me, shops, reloadTeam }) {
 }
 
 // ---------- Difusiones (envío masivo) ----------
-export function Broadcast({ shops }) {
+export function Broadcast({ shops, picker }) {
   const admin = shops.filter(s => D.can(s.role, 3));
   const [f, setF] = useState({ shop: admin[0]?.id || '', channel: 'whatsapp', list: '', text: '', subject: '', tpl: '', lang: 'es', params: '' });
   const [res, setRes] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
@@ -278,6 +278,7 @@ export function Broadcast({ shops }) {
       <div className="nx-card nx-form">
         {admin.length > 1 && <label>Tienda<select value={f.shop} onChange={e => setF({ ...f, shop: e.target.value })}>{admin.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         <label>Canal<select value={f.channel} onChange={e => setF({ ...f, channel: e.target.value })}><option value="whatsapp">WhatsApp (plantilla)</option><option value="sms">SMS</option><option value="email">Correo</option></select></label>
+        {picker && picker({ channel: f.channel, setList: list => setF(x => ({ ...x, list })) })}
         <label>Destinatarios (uno por línea: {f.channel === 'email' ? 'correo' : 'celular'}, nombre)<textarea rows={6} value={f.list} onChange={e => setF({ ...f, list: e.target.value })} placeholder={f.channel === 'email' ? 'ana@correo.com, Ana' : '3001234567, Ana Gómez'} /></label>
         {f.channel === 'whatsapp' ? <>
           <label>Plantilla aprobada<input value={f.tpl} onChange={e => setF({ ...f, tpl: e.target.value })} placeholder="ej. promo_navidad" /></label>

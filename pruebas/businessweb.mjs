@@ -153,6 +153,9 @@ try {
   // Tareas y Difusiones (de Nexo)
   await nav(due, '#/tareas'); ok(!!(await due.$('.bz-nexo')), 'sección Tareas');
   await nav(due, '#/difusiones'); ok((await text(due)).toLowerCase().includes('difusi'), 'sección Difusiones');
+  await due.select('.bz-pick select', 'mayorista'); await clickText(due, '.bz-pick button', 'Usar 1 contacto'); await sleep(300);
+  const lista = await due.$eval('textarea', t => t.value);
+  ok(/^\+?57?3001112233, Laura Gómez$/.test(lista), 'Difusiones: «Desde contactos» llena la lista por etiqueta: ' + lista);
   await shot(due, 'b13-difusiones');
   // Traer clientes del panel
   await nav(due, '#/ajustes'); await clickText(due, 'button', 'Revisar clientes del panel'); await sleep(800);

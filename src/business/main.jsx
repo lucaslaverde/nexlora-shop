@@ -7,7 +7,7 @@ import * as D from './data.js';
 import { getConfig } from '../server/client.js';
 import { Inbox, Tasks, Broadcast } from '../nexo/web/Staff.jsx';
 import Finder from './Finder.jsx';
-import { BizCtx, Avatar, Toaster, Sheet, Err, go } from './ui.jsx';
+import { BizCtx, useBiz, Avatar, Toaster, Sheet, Err, go } from './ui.jsx';
 import Home from './Home.jsx';
 import Contacts from './Contacts.jsx';
 import Pipeline from './Pipeline.jsx';
@@ -209,7 +209,7 @@ function App() {
             : allowed === 'contactos' ? <Contacts id={parts[1]} />
             : allowed === 'ventas' ? <Pipeline />
             : allowed === 'tareas' ? <div className="bz-scroll bz-nexo"><Tasks me={me} shops={[shop]} tasks={tasks} setTasks={setTasks} teamOf={() => team} onOpen={id => go(`/bandeja/${id}`)} /></div>
-            : allowed === 'difusiones' ? <div className="bz-scroll bz-nexo"><Broadcast shops={[shop]} /></div>
+            : allowed === 'difusiones' ? <div className="bz-scroll bz-nexo"><Broadcast shops={[shop]} picker={p => <PickContacts {...p} />} /></div>
             : allowed === 'publicar' ? <Publish q={new URLSearchParams(qs || '')} />
             : allowed === 'social' ? <Social />
             : allowed === 'estadisticas' ? <Stats />
@@ -239,3 +239,21 @@ function ContactCta({ th }) {
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 createRoot(document.getElementById('root')).render(<App />);
+
+// Difusiones: llena los destinatarios con los contactos (todos o por etiqueta). Solo datos de la ficha, nunca los «claimed».
+function PickContacts({ channel, setList }) {
+  const { contacts } = useBiz();
+  const [tag, setTag] = useState('');
+  const tags = [...new Set(contacts.flatMap(c => c.tags || []))].sort();
+  const mail = channel === 'email';
+  const list = contacts.filter(c => (!tag || (c.tags || []).includes(tag)) && (mail ? c.emails?.length : c.phones?.length)).slice(0, 200);
+  return (
+    <div className="bz-pick">
+      <span>Desde contactos</span>
+      <select value={tag} onChange={e => setTag(e.target.value)} aria-label="Etiqueta"><option value="">Todos</option>{tags.map(t => <option key={t} value={t}>{t}</option>)}</select>
+      <button type="button" className="bz-btn ghost sm" disabled={!list.length} onClick={() => setList(list.map(c => `${mail ? c.emails[0] : c.phones[0]}, ${(c.name || '').replace(/[,;\t\n]/g, ' ')}`).join('\n'))}>
+        Usar {list.length} {list.length === 1 ? 'contacto' : 'contactos'}</button>
+      <small>Usa los {mail ? 'correos' : 'celulares'} de la ficha de cada contacto (no los «sin confirmar»). Envía solo a quienes aceptaron recibir mensajes.</small>
+    </div>
+  );
+}

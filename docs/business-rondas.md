@@ -42,3 +42,4 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 38. Ventas: el resumen dice «Sin oportunidades abiertas» o «1 abierta» en vez de «0 abiertas por $0».
 39. Publicar (lista): la fecha va abreviada y puede bajar de línea, así se ven completas la hora y las redes (antes «7:00 p. m…» cortado y sin redes en el celular).
 40. Ajustes → Etapas del embudo: el tipo (Abierta, Ganada, Perdida) se lee completo; antes salía cortado.
+41. Difusiones: «Desde contactos» llena los destinatarios con tus contactos (todos o por etiqueta), usando solo celulares o correos de la ficha, nunca los «sin confirmar»; con prueba en Chrome.
