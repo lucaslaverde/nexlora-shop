@@ -246,14 +246,14 @@ function PickContacts({ channel, setList }) {
   const [tag, setTag] = useState('');
   const tags = [...new Set(contacts.flatMap(c => c.tags || []))].sort();
   const mail = channel === 'email';
-  const list = contacts.filter(c => (!tag || (c.tags || []).includes(tag)) && (mail ? c.emails?.length : c.phones?.length)).slice(0, 200);
+  const list = contacts.filter(c => (!tag || (c.tags || []).includes(tag)) && (mail ? c.emails?.length : c.phones?.length));
   return (
     <div className="bz-pick">
       <span>Desde contactos</span>
       <select value={tag} onChange={e => setTag(e.target.value)} aria-label="Etiqueta"><option value="">Todos</option>{tags.map(t => <option key={t} value={t}>{t}</option>)}</select>
       <button type="button" className="bz-btn ghost sm" disabled={!list.length} onClick={() => setList(list.map(c => `${mail ? c.emails[0] : c.phones[0]}, ${(c.name || '').replace(/[,;\t\n]/g, ' ')}`).join('\n'))}>
         Usar {list.length} {list.length === 1 ? 'contacto' : 'contactos'}</button>
-      <small>Usa los {mail ? 'correos' : 'celulares'} de la ficha de cada contacto (no los «sin confirmar»). Envía solo a quienes aceptaron recibir mensajes.</small>
+      <small>{list.length > 200 ? 'Cada envío sale a 200 personas como máximo: usa etiquetas para hacer grupos. ' : ''}Usa los {mail ? 'correos' : 'celulares'} de la ficha de cada contacto (no los «sin confirmar»). Envía solo a quienes aceptaron recibir mensajes.</small>
     </div>
   );
 }

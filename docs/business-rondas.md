@@ -62,3 +62,23 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 58. Inicio: nueva tarjeta «Ventas por seguir» con hasta 4 oportunidades abiertas con cierre vencido o quietas hace más de 7 días (el asesor ve solo las suyas); abre la ficha del cliente; con prueba en Chrome.
 59. Inicio: sin tareas pendientes, la tarjeta de Tareas es una sola línea en vez de un bloque grande vacío.
 60. Ficha de contacto: botones «Llamar» y «Correo» junto a WhatsApp cuando hay celular o correo (en el celular llaman o abren el correo directo).
+61. Buscar sin tildes: «gomez» encuentra «Gómez» en Contactos, Ventas, la bandeja y al elegir contacto; con prueba en Chrome.
+62. Oportunidades: editar una sin responsable ya no se la asigna sola a quien la edita, y el contacto elegido siempre se ve en la lista; con prueba.
+63. Editar contacto: los errores se ven en la misma ventana (antes quedaban tapados detrás) y se revisan correos y celulares antes de guardar; con prueba.
+64. Publicar: mientras suben las fotos no se puede guardar (antes la publicación podía quedar sin ellas); se ve el avance y avisa si son más de 10.
+65. Publicar: sin redes marcadas el contador ya no muestra «∞»; con prueba.
+66. Ventanas: cerrar con Escape, la X o tocando afuera con algo escrito pide confirmar (contacto, oportunidad y publicación); el Tab no se sale de la ventana; con prueba.
+67. Inicio: la tarjeta de Tareas lleva a Tareas (antes una tarea sin chat abría la bandeja).
+68. Nuevo contacto: avisa si el celular o correo ya existe y lleva a su ficha; con prueba.
+69. Ventas en el computador: las 5 etapas caben completas en 1366 px y quedan alineadas con el título (antes «Perdido» salía cortado); con prueba.
+70. Bandeja en el computador: la hora y el texto de cada chat ya no se cortan, y con la ficha abierta el encabezado del chat se lee en vez de quedar en cinco líneas.
+71. Bandeja: «Míos» muestra lo mismo que cuenta (sin los cerrados) y se puede buscar el celular con espacios.
+72. Tareas: se asignan a cualquiera del equipo, los filtros dicen cuántas hay y los errores se muestran; con prueba.
+73. Solo lectura: ya no ve controles que no puede usar (nombre, etiquetas y tareas nuevas).
+74. Difusiones: quita repetidos y direcciones que no sirven, y dice cuántas deja por fuera (antes recortaba a 200 sin avisar); con prueba.
+75. Oportunidades: el valor se escribe con puntos de miles (850.000); con prueba.
+76. Ficha de contacto: tocar una oportunidad la abre para editarla.
+77. Ventas: cada tarjeta tiene «Escribirle por…», que abre el chat del cliente (o su WhatsApp si no hay chat); con prueba.
+78. Ficha de contacto: «Recordar seguimiento» (mañana, 3 días, 1 semana) crea la tarea unida al chat; con prueba.
+79. Contactos: filtros «Míos» y «Sin responsable», y «Mostrar más» (antes cortaba en 400 sin avisar). Ventas: descarga en CSV para supervisor o más.
+80. Celular: nueva pasada del dueño por todas las secciones; la tabla de niveles cabe completa, el cuadro para responder ocupa una sola línea y borrar una nota pide confirmar.

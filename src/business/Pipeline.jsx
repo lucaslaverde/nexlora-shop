@@ -1,16 +1,20 @@
 // Ventas: el embudo en tablero. Se arrastra en el computador; en el celular, «Mover a».
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, KanbanSquare, Trash2, Pencil, Search } from 'lucide-react';
+import { Plus, KanbanSquare, Trash2, Pencil, Search, Download, MessageCircle } from 'lucide-react';
 import * as D from './data.js';
-import { useBiz, Avatar, Empty, Err, toast } from './ui.jsx';
+import { useBiz, Avatar, Empty, Err, toast, CHANNEL } from './ui.jsx';
 import { DealForm } from './Contacts.jsx';
 
 export default function Pipeline() {
-  const { deals, setDeals, stages, contacts, rank, team, me } = useBiz();
+  const { deals, setDeals, stages, contacts, rank, team, me, threads, links, shop } = useBiz();
   const [form, setForm] = useState(null); const [drag, setDrag] = useState(null); const [over, setOver] = useState(''); const [err, setErr] = useState('');
   const [mine, setMine] = useState(false); const [qtext, setQ] = useState(''); const [cur, setCur] = useState('');
   const byId = useMemo(() => Object.fromEntries(contacts.map(c => [c.id, c])), [contacts]);
-  const shown = deals.filter(d => (!mine || d.owner === me.id) && (!qtext.trim() || `${d.title} ${byId[d.contact_id]?.name || ''}`.toLowerCase().includes(qtext.trim().toLowerCase())));
+  const shown = deals.filter(d => (!mine || d.owner === me.id) && (!qtext.trim() || D.norm(`${d.title} ${byId[d.contact_id]?.name || ''}`).includes(D.norm(qtext.trim()))));
+  // Para escribirle al cliente: su chat más reciente en la bandeja o, si no hay, su WhatsApp.
+  const chatOf = useMemo(() => { const m = {}; [...threads].sort((a, b) => a.last_at > b.last_at ? 1 : -1).forEach(t => { if (links[t.id]) m[links[t.id]] = t; }); return m; }, [threads, links]);
+  const exportCsv = () => D.downloadCsv(`ventas-${shop.slug}.csv`, [['Oportunidad', 'Contacto', 'Etapa', 'Valor', 'Responsable', 'Cierre esperado', 'Ganada', 'Creada', 'Último cambio'],
+    ...shown.map(d => [d.title, byId[d.contact_id]?.name, stages.find(s => s.id === d.stage)?.name || d.stage, Math.round(d.value), team.find(m => m.user_id === d.owner)?.name, d.close_on, d.won_at?.slice(0, 10), d.created_at?.slice(0, 10), d.updated_at?.slice(0, 10)])]);
   const open = shown.filter(d => !stages.find(s => s.id === d.stage)?.won && !stages.find(s => s.id === d.stage)?.lost);
   const totalOpen = open.reduce((n, d) => n + Number(d.value || 0), 0);
   const wonMonth = shown.filter(d => d.won_at && new Date(d.won_at) >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)).reduce((n, d) => n + Number(d.value || 0), 0);
@@ -44,7 +48,8 @@ export default function Pipeline() {
           <div><h1>Ventas</h1><p>{open.length ? `${open.length} ${open.length === 1 ? 'abierta' : 'abiertas'} por ${D.money(totalOpen)}` : 'Sin oportunidades abiertas'} · ganado este mes {D.money(wonMonth)}{lateN > 0 && <span style={{ color: 'var(--bz-red)' }}> · {lateN} con cierre vencido</span>}</p></div>
           <div className="bz-head-act">
             <div className="bz-search" style={{ minWidth: 200 }}><Search size={16} /><input value={qtext} onChange={e => setQ(e.target.value)} placeholder="Buscar" aria-label="Buscar oportunidades" /></div>
-            <button className={`bz-chipbtn ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)}>Solo mías</button>
+            <button className={`bz-chipbtn ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)} aria-pressed={mine}>Solo mías</button>
+            {rank >= 3 && deals.length > 0 && <button className="bz-iconbtn" onClick={exportCsv} title="Descargar CSV" aria-label="Descargar ventas en CSV"><Download size={17} /></button>}
             {rank >= 2 && <button className="bz-btn" onClick={() => setForm({})}><Plus size={16} />Oportunidad</button>}
           </div>
         </div>
@@ -70,6 +75,8 @@ export default function Pipeline() {
                     <article key={d.id} className={`bz-deal ${drag === d.id ? 'dragging' : ''}`} draggable={rank >= 2} onDragStart={() => setDrag(d.id)} onDragEnd={() => { setDrag(null); setOver(''); }}>
                       <b>{d.title}</b>
                       {c && <a className="bz-link" href={`#/contactos/${c.id}`} style={{ fontWeight: 600, color: 'var(--bz-muted)' }}><Avatar name={c.name} size={20} />{c.name}</a>}
+                      {c && (chatOf[c.id] ? <a className="bz-link bz-deal-chat" href={`#/bandeja/${chatOf[c.id].id}`}><MessageCircle size={13} />Escribirle por {CHANNEL[chatOf[c.id].channel]?.label || 'chat'}</a>
+                        : c.phones?.[0] ? <a className="bz-link bz-deal-chat" href={D.waLink(c.phones[0])} target="_blank" rel="noopener noreferrer"><MessageCircle size={13} />Escribirle por WhatsApp</a> : null)}
                       <div className="bz-deal-f"><strong>{D.money(d.value)}</strong>
                         <span style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                           {rank >= 2 && <select value={d.stage} onChange={e => move(d, e.target.value)} aria-label="Mover a">{stages.map(x => <option key={x.id} value={x.id}>{x.id === d.stage ? 'Mover a…' : x.name}</option>)}</select>}

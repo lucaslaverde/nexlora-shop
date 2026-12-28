@@ -4,7 +4,7 @@ import { Search, X, MessageCircle, Users, KanbanSquare, ArrowRight } from 'lucid
 import * as D from './data.js';
 import { useBiz, Avatar, CHANNEL, go } from './ui.jsx';
 
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const norm = D.norm;
 
 export default function Finder({ onClose, pages }) {
   const { contacts, threads, deals, stages } = useBiz();

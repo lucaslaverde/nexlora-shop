@@ -109,6 +109,28 @@ try {
   await clickText(due, '.bz-sheet-f button', 'Crear contacto'); await sleep(1000);
   ok((await sql(`select phones from public.biz_contacts where name = 'Pedro Pérez'`))[0]?.phones?.[0] === '+573105550000', 'crea un contacto a mano con el celular normalizado');
   await shot(due, 'b05-contactos');
+  // Rondas 61-79: tildes, repetidos, errores a la vista, seguimiento
+  await setVal(due, 'input[aria-label="Buscar contactos"]', 'gomez'); await sleep(300);
+  ok(await due.$$eval('.bz-split-list .bz-row', r => r.length) === 1, 'buscar «gomez» sin tilde encuentra a Laura Gómez');
+  await setVal(due, 'input[aria-label="Buscar contactos"]', ''); await sleep(200);
+  await clickText(due, 'button', 'Nuevo'); await setVal(due, '.bz-sheet input[inputmode="tel"]', '+57 300 1112233'); await sleep(300);
+  ok((await text(due)).includes('Ya existe Laura Gómez'), 'al crear un contacto avisa si el celular ya existe');
+  let avisos = 0; due.on('dialog', d => { if (d.message().includes('sin guardar')) avisos++; });
+  await due.keyboard.press('Escape'); await sleep(300);
+  ok(avisos === 1 && !(await due.$('.bz-sheet')), 'cerrar con algo escrito pide confirmar');
+  await clickText(due, '.bz-split-detail button', 'Editar'); await setVal(due, '.bz-sheet .bz-field:nth-of-type(3) input', 'esto no es correo'); await clickText(due, '.bz-sheet-f button', 'Guardar');
+  ok(await due.$eval('.bz-sheet', e => e.innerText.includes('no parece un correo')), 'el error de «Editar contacto» se ve en la misma ventana');
+  for (let i = 0; i < 12; i++) await due.keyboard.press('Tab');
+  ok(await due.evaluate(() => document.querySelector('.bz-sheet').contains(document.activeElement)), 'el Tab se queda dentro de la ventana abierta');
+  await clickText(due, '.bz-sheet-f button', 'Cancelar');
+  await clickText(due, '.bz-split-list .bz-row', 'Laura Gómez'); await sleep(900);
+  await clickText(due, 'button', 'En 3 días'); await sleep(600);
+  { const [tk] = await sql(`select title, thread_id, extract(day from due_at - now())::int d from public.chat_tasks`);
+    ok(tk?.title === 'Escribirle a Laura Gómez' && tk.thread_id && tk.d >= 1 && tk.d <= 3 && (await text(due)).includes('Escribirle a Laura Gómez'), 'la ficha crea un recordatorio unido al chat'); }
+  await clickText(due, 'a.bz-row', 'Venta a Laura'); await sleep(300);
+  ok(await due.$eval('.bz-sheet input[inputmode="numeric"]', e => e.value) === '850.000', 'desde la ficha se edita la oportunidad y el valor lleva puntos');
+  await clickText(due, '.bz-sheet-f button', 'Cancelar');
+  await nav(due, '#/inicio'); ok(/1 pendientes?/.test(await text(due)), 'Inicio cuenta el recordatorio');
 
   // 6) Ventas: mover a Ganado
   await nav(due, '#/ventas');
@@ -120,6 +142,11 @@ try {
   await sql(`alter table public.biz_deals enable trigger biz_deal_touch`);
   await due.reload(); await sleep(1500); await nav(due, '#/ventas');
   ok((await text(due)).includes('Sin moverse hace 10 días'), 'Ventas avisa de las oportunidades quietas hace más de 7 días');
+  ok(await due.evaluate(() => { const b = document.querySelector('.bz-board'); const h = document.querySelector('.bz-page h1').getBoundingClientRect().left; const c = b.querySelector('.bz-col').getBoundingClientRect().left; return b.scrollWidth <= b.clientWidth + 1 && Math.abs(h - c) < 3; }), 'en el computador caben todas las etapas, alineadas con el título');
+  ok(await due.$eval('.bz-deal-chat', e => e.getAttribute('href').startsWith('#/bandeja/')), 'la tarjeta lleva al chat del cliente');
+  { const edit = await due.$$('.bz-deal button[aria-label="Editar"]'); await edit[0].click(); await sleep(300); await clickText(due, '.bz-sheet-f button', 'Guardar'); await sleep(700);
+    ok((await sql(`select owner from public.biz_deals where title = 'Cotización colegio'`))[0].owner === null, 'editar una oportunidad sin responsable no la asigna a quien la edita');
+    await sql(`alter table public.biz_deals disable trigger biz_deal_touch`); await sql(`update public.biz_deals set updated_at = now() - interval '10 days' where title = 'Cotización colegio'`); await sql(`alter table public.biz_deals enable trigger biz_deal_touch`); await due.reload(); await sleep(1500); }
   await nav(due, '#/inicio'); await sleep(600);
   { const ti = await text(due); ok(ti.includes('Ventas por seguir') && ti.includes('Cotización colegio'), 'Inicio muestra las ventas por seguir'); }
   await nav(due, '#/ventas');
@@ -134,6 +161,7 @@ try {
   await setVal(due, '.bz-sheet input[type="datetime-local"]', `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T19:00`);
   await shot(due, 'b07-editor');
   ok((await text(due)).includes('no se publica sola todavía'), 'con solo NexSocial avisa que no sale sola');
+  await clickText(due, '.bz-net', 'NexSocial'); ok(!(await text(due)).includes('∞'), 'sin redes elegidas el contador no muestra «∞»'); await clickText(due, '.bz-net', 'NexSocial');
   await clickText(due, '.bz-sheet-f button', 'Guardar en el calendario'); await sleep(1000);
   ok((await sql(`select status from public.biz_posts`))[0]?.status === 'programada', 'programa la publicación');
   ok((await text(due)).includes('¡Nuevos llaveros'), 'la publicación aparece en el calendario');
@@ -175,10 +203,15 @@ try {
   await due.keyboard.press('Escape'); await sleep(200);
   // Tareas y Difusiones (de Nexo)
   await nav(due, '#/tareas'); ok(!!(await due.$('.bz-nexo')), 'sección Tareas');
+  await setVal(due, '.nx-taskadd.wide input', 'Empacar pedido 1001'); await due.select('.nx-taskadd.wide select[aria-label="Responsable"]', U.ana); await clickText(due, '.nx-taskadd.wide button', 'Agregar'); await sleep(700);
+  ok((await sql(`select assignee from public.chat_tasks where title = 'Empacar pedido 1001'`))[0]?.assignee === U.ana, 'el dueño asigna una tarea a Ana');
+  await shot(due, 'b14-tareas');
   await nav(due, '#/difusiones'); ok((await text(due)).toLowerCase().includes('difusi'), 'sección Difusiones');
   await due.select('.bz-pick select', 'mayorista'); await clickText(due, '.bz-pick button', 'Usar 1 contacto'); await sleep(300);
   const lista = await due.$eval('textarea', t => t.value);
   ok(/^\+?57?3001112233, Laura Gómez$/.test(lista), 'Difusiones: «Desde contactos» llena la lista por etiqueta: ' + lista);
+  await setVal(due, '.nx-form textarea', '3001112233, Laura\n+57 300 111 2233, Laura otra vez\nno-sirve\n3209998877, Camilo'); await sleep(200);
+  { const td = await text(due); ok(td.includes('Enviar a 2') && td.includes('1 sin un celular válido') && td.includes('1 repetido'), 'Difusiones quita repetidos y direcciones que no sirven'); }
   await shot(due, 'b13-difusiones');
   // Traer clientes del panel
   await nav(due, '#/ajustes'); await clickText(due, 'button', 'Revisar clientes del panel'); await sleep(800);
@@ -200,6 +233,11 @@ try {
   await shot(due, 't01-bandeja-tableta');
   await due.setViewport({ width: 1366, height: 860 });
   ok(!due.errs.length, 'sin errores en la consola del dueño' + (due.errs.length ? ': ' + due.errs.slice(0, 3).join(' | ') : ''));
+  // El dueño en el celular: también pasa por todas las secciones.
+  await due.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await due.reload(); await sleep(1500);
+  const malasM = [];
+  for (const h of ['#/inicio', '#/contactos', '#/ventas', '#/tareas', '#/publicar', '#/difusiones', '#/social', '#/estadisticas', '#/ajustes']) { await nav(due, h); await shot(due, 'd-' + h.slice(2)); const o = await overflow(due); const w = await due.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o.length || w > 1) malasM.push(`${h}: ${o.join(', ')} ${w}`); }
+  ok(!malasM.length, 'nada se sale de la pantalla en el celular del dueño: ' + malasM.join(' | '));
 
   // 9) Asesora en el celular
   const ana = await person(true);

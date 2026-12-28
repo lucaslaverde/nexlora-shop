@@ -4,6 +4,8 @@ import { functionsUrl } from '../api.js';
 
 const must = ({ data, error }) => { if (error) throw new Error(errText(error)); return data; };
 export const client = () => sb();
+// Texto para buscar: sin tildes ni mayúsculas («gomez» encuentra «Gómez»).
+export const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export async function session() { const c = await sb(); return (await c.auth.getSession()).data.session; }
 export async function call(name, args = {}) { const c = await sb(); return must(await c.rpc(name, args)); }
 

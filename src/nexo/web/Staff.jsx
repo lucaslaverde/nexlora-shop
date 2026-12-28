@@ -25,10 +25,10 @@ export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, 
   const [qtext, setQtext] = useState('');
   const shopById = useMemo(() => Object.fromEntries(shops.map(s => [s.id, s])), [shops]);
   const list = useMemo(() => {
-    const t = qtext.trim().toLowerCase();
+    const t = D.norm(qtext.trim()); const digits = /^[\d\s+()-]+$/.test(t) ? t.replace(/\D/g, '') : '';
     return threads.filter(th => (shopF === 'todas' || th.shop_id === shopF) && (chanF === 'todos' || th.channel === chanF)
-      && (filter === 'todos' ? th.status !== 'cerrado' : filter === 'noleidos' ? th.unread > 0 : filter === 'mios' ? th.assignee === me.id : filter === 'sinasignar' ? !th.assignee && th.status !== 'cerrado' : th.status === 'cerrado')
-      && (!t || `${th.name} ${th.address} ${th.last_preview} ${(th.tags || []).join(' ')} ${th.contact?.email || ''} ${th.contact?.phone || ''}`.toLowerCase().includes(t)))
+      && (filter === 'todos' ? th.status !== 'cerrado' : filter === 'noleidos' ? th.unread > 0 : filter === 'mios' ? th.assignee === me.id && th.status !== 'cerrado' : filter === 'sinasignar' ? !th.assignee && th.status !== 'cerrado' : th.status === 'cerrado')
+      && (!t || D.norm(`${th.name} ${th.address} ${th.last_preview} ${(th.tags || []).join(' ')} ${th.contact?.email || ''} ${th.contact?.phone || ''}`).includes(t) || (digits.length >= 3 && `${th.address} ${th.contact?.phone || ''}`.replace(/[^\d ]/g, '').includes(digits))))
       .sort((a, b) => (b.pinned - a.pinned) || (b.last_at > a.last_at ? 1 : -1));
   }, [threads, filter, shopF, chanF, qtext, me.id]);
   const open = threads.find(t => t.id === openId);
@@ -60,14 +60,14 @@ export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, 
           ))}
         </div>
       </section>
-      {open ? <Conversation key={open.id} me={me} th={open} shop={shopById[open.shop_id]} setThreads={setThreads} quick={quick.filter(q => q.shop_id === open.shop_id)} team={teamOf(open.shop_id)} tasks={tasks.filter(t => t.thread_id === open.id)} setTasks={setTasks} onBack={() => setOpenId(null)} sideExtra={sideExtra} />
+      {open ? <Conversation key={open.id} me={me} th={open} shop={shopById[open.shop_id]} setThreads={setThreads} quick={quick.filter(q => q.shop_id === open.shop_id)} team={teamOf(open.shop_id)} tasks={tasks.filter(t => t.thread_id === open.id)} setTasks={setTasks} onBack={() => setOpenId(null)} sideExtra={sideExtra} multi={shops.length > 1} />
         : <section className="nx-blank"><div><span className="nx-logo-big">N</span><h2>Nexo Web</h2><p>Elige una conversación. Aquí llegan el chat de tu tienda, WhatsApp, Messenger, Instagram, SMS y correo, todo junto.</p></div></section>}
     </div>
   );
 }
 
 // ---------- Conversación del equipo ----------
-function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, onBack, sideExtra }) {
+function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, onBack, sideExtra, multi }) {
   const [msgs, setMsgs] = useState([]);
   const [more, setMore] = useState(false);
   const [reply, setReply] = useState(null);
@@ -115,7 +115,7 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
     <>
       <section className="nx-conv">
         <ChatHeader onBack={onBack} title={who} avatar={<Avatar name={who} size={38} account={th.contact?.account} />} onInfo={() => setSide(s => !s)}
-          subtitle={<><i className="nx-dot" style={{ background: CH[th.channel]?.color }} />{CH[th.channel]?.label}{th.channel !== 'web' && th.address ? ` · ${th.channel === 'whatsapp' || th.channel === 'sms' ? '+' + th.address : th.address}` : ''} · {shop?.name} <span className="nx-chip">{shop?.code}</span>{WINDOW_CH.includes(th.channel) && windowOpen && <span className="nx-chip ok"><Clock size={10} /> {Math.floor(hoursLeft)} h para responder</span>}</>}>
+          subtitle={<><i className="nx-dot" style={{ background: CH[th.channel]?.color }} />{CH[th.channel]?.label}{th.channel !== 'web' && th.address ? ` · ${th.channel === 'whatsapp' || th.channel === 'sms' ? '+' + th.address : th.address}` : ''}{multi && <> · {shop?.name} <span className="nx-chip">{shop?.code}</span></>}{WINDOW_CH.includes(th.channel) && windowOpen && <span className="nx-chip ok"><Clock size={10} /> {Math.floor(hoursLeft)} h para responder</span>}</>}>
           <select value={th.status} onChange={e => patch({ status: e.target.value })} aria-label="Estado" className="nx-mini" disabled={!D.can(shop?.role, 2)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <select value={th.assignee || ''} onChange={e => patch({ assignee: e.target.value || null })} aria-label="Asignar a" className="nx-mini" disabled={!D.can(shop?.role, 2)}><option value="">Sin asignar</option>{team.filter(u => u.role !== 'lector').map(u => <option key={u.user_id} value={u.user_id}>{u.user_id === me.id ? 'Yo' : u.name}</option>)}</select>
           <button className="nx-icon" onClick={() => patch({ pinned: !th.pinned })} aria-label={th.pinned ? 'Desfijar' : 'Fijar arriba'}>{th.pinned ? <PinOff size={18} /> : <Pin size={18} />}</button>
@@ -123,7 +123,7 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
         <MessageList msgs={msgs} staff who={who} isMine={m => m.dir !== 'in'} onReply={setReply} more={more} onMore={loadMore} />
         {!D.can(shop?.role, 2) ? <div className="nx-readonly">Tu nivel es <b>Solo lectura</b>: puedes ver este chat, pero no responder.</div> :
         <Composer allowNote quick={quick} onSend={send} onFile={windowOpen ? sendFile : null} disabled={!windowOpen && false} banner={banner} reply={reply} onCancelReply={() => setReply(null)}
-          placeholder={windowOpen ? `Responder por ${CH[th.channel]?.label}…` : 'Ventana cerrada: usa una plantilla o deja una nota'} />}
+          placeholder={windowOpen ? window.innerWidth < 480 ? 'Responder…' : `Responder por ${CH[th.channel]?.label}…` : 'Ventana cerrada: usa una plantilla o deja una nota'} />}
       </section>
       {side && <Side th={th} shop={shop} patch={patch} tasks={tasks} setTasks={setTasks} me={me} team={team} onClose={() => setSide(false)} extra={sideExtra} />}
     </>
@@ -132,15 +132,18 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
 
 // ---------- Ficha del cliente + tareas del chat ----------
 function Side({ th, shop, patch, tasks, setTasks, me, team, onClose, extra }) {
+  const canEdit = D.can(shop?.role, 2); const [err, setErr] = useState('');
   const [tag, setTag] = useState('');
   const [task, setTask] = useState({ title: '', due: '' });
   const [name, setName] = useState(th.name);
   useEffect(() => setName(th.name), [th.id, th.name]);
   const addTag = () => { const t = tag.trim().toLowerCase().slice(0, 24); if (t && !(th.tags || []).includes(t)) patch({ tags: [...(th.tags || []), t].slice(0, 12) }); setTag(''); };
   const addTask = async () => {
-    if (!task.title.trim()) return;
-    const t = await D.addTask({ shop_id: th.shop_id, thread_id: th.id, title: task.title.trim(), due_at: task.due ? new Date(task.due).toISOString() : null, assignee: th.assignee || me.id });
-    setTasks(ts => [t, ...ts.filter(x => x.id !== t.id)]); setTask({ title: '', due: '' });
+    if (!task.title.trim()) return; setErr('');
+    try {
+      const t = await D.addTask({ shop_id: th.shop_id, thread_id: th.id, title: task.title.trim().slice(0, 200), due_at: task.due ? new Date(task.due).toISOString() : null, assignee: th.assignee || me.id });
+      setTasks(ts => [t, ...ts.filter(x => x.id !== t.id)]); setTask({ title: '', due: '' });
+    } catch (e) { setErr(e.message); }
   };
   const c = th.contact || {};
   return (
@@ -148,7 +151,7 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose, extra }) {
       <div className="nx-side-h"><b>Datos del cliente</b><button className="nx-icon" onClick={onClose} aria-label="Cerrar"><X size={18} /></button></div>
       {extra?.(th)}
       <div className="nx-side-card center"><Avatar name={th.name || th.address} size={64} account={c.account} />
-        <input className="nx-name" value={name} onChange={e => setName(e.target.value)} onBlur={() => name !== th.name && patch({ name: name.slice(0, 80) })} aria-label="Nombre del cliente" />
+        <input className="nx-name" value={name} onChange={e => setName(e.target.value)} onBlur={() => name !== th.name && patch({ name: name.slice(0, 80) })} aria-label="Nombre del cliente" disabled={!canEdit} />
         {c.account ? <span className="nx-chip ok" title="El correo es el de su cuenta de Nexo. Nombre y teléfono los escribió el cliente."><ShieldCheck size={11} /> Correo verificado</span> : th.channel === 'web' ? <span className="nx-chip warn">Datos sin verificar («dice ser»)</span> : null}
       </div>
       <div className="nx-side-card">
@@ -160,10 +163,11 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose, extra }) {
         {shop?.role === 'dueño' && <a className="nx-link" href={`./#/clientes`} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} /> Abrir el CRM en el panel</a>}
       </div>
       <div className="nx-side-card"><b className="nx-side-t"><Tag size={14} /> Etiquetas</b>
-        <div className="nx-tags">{(th.tags || []).map(t => <span key={t} className="nx-chip">{t}<button onClick={() => patch({ tags: th.tags.filter(x => x !== t) })} aria-label={`Quitar ${t}`}><X size={10} /></button></span>)}</div>
-        <div className="nx-inline"><input value={tag} onChange={e => setTag(e.target.value)} onKeyDown={e => e.key === 'Enter' && addTag()} placeholder="vip, mayorista, reclamo…" /><button className="nx-ghost" onClick={addTag}>Agregar</button></div>
+        <div className="nx-tags">{(th.tags || []).map(t => <span key={t} className="nx-chip">{t}{canEdit && <button onClick={() => patch({ tags: th.tags.filter(x => x !== t) })} aria-label={`Quitar ${t}`}><X size={10} /></button>}</span>)}</div>
+        {canEdit && <div className="nx-inline"><input value={tag} onChange={e => setTag(e.target.value)} onKeyDown={e => e.key === 'Enter' && addTag()} placeholder="vip, mayorista, reclamo…" /><button className="nx-ghost" onClick={addTag}>Agregar</button></div>}
       </div>
       <div className="nx-side-card"><b className="nx-side-t"><CheckCircle2 size={14} /> Tareas de este chat</b>
+        {err && <div className="nx-alert" role="alert">{err}</div>}
         {tasks.map(t => <TaskRow key={t.id} t={t} setTasks={setTasks} team={team} me={me} role={shop?.role} />)}
         {D.can(shop?.role, 2) && <div className="nx-taskadd"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="Ej. Llamar para confirmar el pago" onKeyDown={e => e.key === 'Enter' && addTask()} /><input type="datetime-local" value={task.due} onChange={e => setTask({ ...task, due: e.target.value })} aria-label="Fecha límite" /><button className="nx-btn" onClick={addTask}><Plus size={14} /> Tarea</button></div>}
       </div>
@@ -174,8 +178,8 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose, extra }) {
 function TaskRow({ t, setTasks, team, onOpen, shopCode, me, role }) {
   const canEdit = D.can(role, 2); const canDel = D.can(role, 3) || (canEdit && t.created_by === me?.id);
   const late = !t.done && t.due_at && new Date(t.due_at) < new Date();
-  const toggle = async () => { const p = { done: !t.done, done_at: !t.done ? new Date().toISOString() : null }; setTasks(ts => ts.map(x => x.id === t.id ? { ...x, ...p } : x)); await D.setTask(t.id, p); };
-  const del = async () => { if (!confirm('¿Borrar esta tarea?')) return; setTasks(ts => ts.filter(x => x.id !== t.id)); await D.delTask(t.id); };
+  const toggle = async () => { const p = { done: !t.done, done_at: !t.done ? new Date().toISOString() : null }; setTasks(ts => ts.map(x => x.id === t.id ? { ...x, ...p } : x)); try { await D.setTask(t.id, p); } catch (e) { setTasks(ts => ts.map(x => x.id === t.id ? t : x)); alert('No se pudo guardar la tarea: ' + e.message); } };
+  const del = async () => { if (!confirm('¿Borrar esta tarea?')) return; try { await D.delTask(t.id); setTasks(ts => ts.filter(x => x.id !== t.id)); } catch (e) { alert('No se pudo borrar la tarea: ' + e.message); } };
   const who = team?.find(u => u.user_id === t.assignee)?.name;
   return (
     <div className={`nx-task ${t.done ? 'done' : ''} ${late ? 'late' : ''}`}>
@@ -190,15 +194,23 @@ function TaskRow({ t, setTasks, team, onOpen, shopCode, me, role }) {
 // ---------- Tareas (todas) ----------
 export function Tasks({ me, shops, tasks, setTasks, teamOf, onOpen }) {
   const [f, setF] = useState('mias');
-  const [n, setN] = useState({ title: '', due: '', shop: shops[0]?.id || '' });
+  const [n, setN] = useState({ title: '', due: '', shop: shops[0]?.id || '', who: me.id }); const [err, setErr] = useState('');
+  const canAdd = D.can(shops.find(s => s.id === n.shop)?.role, 2); const mates = teamOf(n.shop).filter(u => u.role !== 'lector' && u.user_id !== me.id);
   const code = Object.fromEntries(shops.map(s => [s.id, s.code]));
-  const list = tasks.filter(t => f === 'hechas' ? t.done : !t.done && (f === 'todas' || (f === 'mias' ? t.assignee === me.id || (!t.assignee && t.created_by === me.id) : t.due_at && new Date(t.due_at) < new Date())));
-  const add = async () => { if (!n.title.trim() || !n.shop) return; const t = await D.addTask({ shop_id: n.shop, title: n.title.trim(), due_at: n.due ? new Date(n.due).toISOString() : null, assignee: me.id }); setTasks(ts => [t, ...ts]); setN({ ...n, title: '', due: '' }); };
+  const by = k => tasks.filter(t => k === 'hechas' ? t.done : !t.done && (k === 'todas' || (k === 'mias' ? t.assignee === me.id || (!t.assignee && t.created_by === me.id) : t.due_at && new Date(t.due_at) < new Date())));
+  const list = by(f);
+  const add = async () => {
+    if (!n.title.trim() || !n.shop) return; setErr('');
+    const who = mates.some(u => u.user_id === n.who) ? n.who : me.id;
+    try { const t = await D.addTask({ shop_id: n.shop, title: n.title.trim().slice(0, 200), due_at: n.due ? new Date(n.due).toISOString() : null, assignee: who }); setTasks(ts => [t, ...ts.filter(x => x.id !== t.id)]); setN({ ...n, title: '', due: '' }); if (who !== me.id && f === 'mias') setF('todas'); }
+    catch (e) { setErr(e.message); }
+  };
   return (
     <div className="nx-page">
       <h1>Tareas</h1><p className="nx-sub">Recordatorios del equipo, con fecha y responsable. Las que vienen de un chat te llevan a la conversación.</p>
-      <div className="nx-filters">{[['mias', 'Mías'], ['todas', 'Todas'], ['atrasadas', 'Atrasadas'], ['hechas', 'Hechas']].map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}</div>
-      <div className="nx-taskadd wide"><input value={n.title} onChange={e => setN({ ...n, title: e.target.value })} placeholder="Nueva tarea" onKeyDown={e => e.key === 'Enter' && add()} /><input type="datetime-local" value={n.due} onChange={e => setN({ ...n, due: e.target.value })} aria-label="Fecha" />{shops.length > 1 && <select value={n.shop} onChange={e => setN({ ...n, shop: e.target.value })} aria-label="Tienda">{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}<button className="nx-btn" onClick={add}><Plus size={14} /> Agregar</button></div>
+      <div className="nx-filters">{[['mias', 'Mías'], ['todas', 'Todas'], ['atrasadas', 'Atrasadas'], ['hechas', 'Hechas']].map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}{k !== 'hechas' && by(k).length > 0 ? ` ${by(k).length}` : ''}</button>)}</div>
+      {err && <div className="nx-alert" role="alert">{err}</div>}
+      {canAdd && <div className="nx-taskadd wide"><input value={n.title} onChange={e => setN({ ...n, title: e.target.value })} placeholder="Nueva tarea" onKeyDown={e => e.key === 'Enter' && add()} /><input type="datetime-local" value={n.due} onChange={e => setN({ ...n, due: e.target.value })} aria-label="Fecha" />{mates.length > 0 && <select value={mates.some(u => u.user_id === n.who) ? n.who : me.id} onChange={e => setN({ ...n, who: e.target.value })} aria-label="Responsable"><option value={me.id}>Para mí</option>{mates.map(u => <option key={u.user_id} value={u.user_id}>{u.name || u.email}</option>)}</select>}{shops.length > 1 && <select value={n.shop} onChange={e => setN({ ...n, shop: e.target.value })} aria-label="Tienda">{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}<button className="nx-btn" onClick={add}><Plus size={14} /> Agregar</button></div>}
       <div className="nx-card">{list.length ? list.map(t => <TaskRow key={t.id} t={t} setTasks={setTasks} team={teamOf(t.shop_id)} me={me} role={shops.find(s => s.id === t.shop_id)?.role} onOpen={onOpen} shopCode={shops.length > 1 ? code[t.shop_id] : ''} />) : <div className="nx-empty">Nada por aquí. 🎉</div>}</div>
     </div>
   );
@@ -262,7 +274,12 @@ export function Broadcast({ shops, picker }) {
   const [f, setF] = useState({ shop: admin[0]?.id || '', channel: 'whatsapp', list: '', text: '', subject: '', tpl: '', lang: 'es', params: '' });
   const [res, setRes] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   if (!admin.length) return <div className="nx-page"><h1>Difusiones</h1><p className="nx-sub">Las difusiones las hacen el dueño, los administradores y los supervisores.</p></div>;
-  const to = f.list.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const [address, ...n] = l.split(/[,;\t]/); return { address: address.trim(), name: n.join(' ').trim() }; }).slice(0, 200);
+  // Una vez por persona, solo direcciones que sirven para el canal, y máximo 200 por envío.
+  const mail = f.channel === 'email'; const lines = f.list.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const [address, ...n] = l.split(/[,;\t]/); return { address: address.trim(), name: n.join(' ').trim() }; });
+  const good = lines.filter(x => mail ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.address) : !x.address.includes('@') && x.address.replace(/\D/g, '').length >= 7);
+  const key = x => mail ? x.address.toLowerCase() : x.address.replace(/\D/g, '').slice(-10);
+  const uniq = [...new Map([...good].reverse().map(x => [key(x), x])).values()].reverse(); const to = uniq.slice(0, 200);
+  const notes = [lines.length - good.length > 0 && `${lines.length - good.length} sin ${mail ? 'un correo' : 'un celular'} válido`, good.length - uniq.length > 0 && `${good.length - uniq.length} ${good.length - uniq.length === 1 ? 'repetido' : 'repetidos'}`, uniq.length > 200 && `${uniq.length - 200} por encima del máximo de 200`].filter(Boolean);
   const go = async () => {
     setErr(''); setRes(null);
     if (!confirm(`¿Enviar a ${to.length} persona(s)? Esto no se puede deshacer.`)) return;
@@ -280,6 +297,7 @@ export function Broadcast({ shops, picker }) {
         <label>Canal<select value={f.channel} onChange={e => setF({ ...f, channel: e.target.value })}><option value="whatsapp">WhatsApp (plantilla)</option><option value="sms">SMS</option><option value="email">Correo</option></select></label>
         {picker && picker({ channel: f.channel, setList: list => setF(x => ({ ...x, list })) })}
         <label>Destinatarios (uno por línea: {f.channel === 'email' ? 'correo' : 'celular'}, nombre)<textarea rows={6} value={f.list} onChange={e => setF({ ...f, list: e.target.value })} placeholder={f.channel === 'email' ? 'ana@correo.com, Ana' : '3001234567, Ana Gómez'} /></label>
+        {notes.length > 0 && <p className="nx-sub" role="status" style={{ margin: 0 }}>Se enviará a {to.length}. No se incluyen: {notes.join(' · ')}.</p>}
         {f.channel === 'whatsapp' ? <>
           <label>Plantilla aprobada<input value={f.tpl} onChange={e => setF({ ...f, tpl: e.target.value })} placeholder="ej. promo_navidad" /></label>
           <div className="nx-inline"><label>Idioma<input value={f.lang} onChange={e => setF({ ...f, lang: e.target.value })} style={{ width: 80 }} /></label><label style={{ flex: 1 }}>Variables (separadas por |, usa {'{{nombre}}'})<input value={f.params} onChange={e => setF({ ...f, params: e.target.value })} placeholder="{{nombre}} | 20%" /></label></div>

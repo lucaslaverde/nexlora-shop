@@ -13,19 +13,28 @@ export function Avatar({ name, size = 40 }) {
   return <span className="bz-avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, background: COLORS[h % COLORS.length] }}>{ini}</span>;
 }
 
-export function Sheet({ title, onClose, children, footer, wide }) {
+// «dirty»: si hay algo escrito, cerrar con Escape, la X o tocando afuera pide confirmar.
+export function Sheet({ title, onClose, children, footer, wide, dirty }) {
   const box = useRef(null);
+  const close = () => { if (!dirty || confirm('¿Cerrar sin guardar? Se pierde lo que escribiste.')) onClose(); };
+  const closeRef = useRef(close); closeRef.current = close;
   useEffect(() => {
     const prev = document.activeElement;
-    const onKey = e => { if (e.key === 'Escape') onClose(); };
+    const onKey = e => {
+      if (e.key === 'Escape') return closeRef.current();
+      if (e.key !== 'Tab' || !box.current) return; // el Tab da la vuelta dentro de la hoja
+      const f = [...box.current.querySelectorAll('a[href], button, input, textarea, select')].filter(x => !x.disabled && x.getClientRects().length);
+      const a = document.activeElement; if (!f.length) return;
+      if (!box.current.contains(a) || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+    };
     addEventListener('keydown', onKey);
     box.current?.querySelector('input, textarea, select, button:not([data-close])')?.focus({ preventScroll: true });
     return () => { removeEventListener('keydown', onKey); prev?.focus?.({ preventScroll: true }); };
   }, []);
   return (
-    <div className="bz-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="bz-overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div className={`bz-sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={box}>
-        <div className="bz-sheet-h"><h2>{title}</h2><button className="bz-iconbtn" data-close onClick={onClose} aria-label="Cerrar"><X size={18} /></button></div>
+        <div className="bz-sheet-h"><h2>{title}</h2><button className="bz-iconbtn" data-close onClick={close} aria-label="Cerrar"><X size={18} /></button></div>
         <div className="bz-sheet-b">{children}</div>
         {footer && <div className="bz-sheet-f">{footer}</div>}
       </div>

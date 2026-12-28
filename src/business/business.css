@@ -174,7 +174,7 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 .bz-time-i p { margin: 3px 0 0; font-size: 13.5px; color: #353b5c; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Embudo */
-.bz-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 12px; overflow-x: auto; padding: 0 28px 24px; align-items: start; scroll-snap-type: x proximity; }
+.bz-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(196px, 1fr); gap: 12px; overflow-x: auto; padding: 0 28px 24px; scroll-padding: 0 28px; align-items: start; scroll-snap-type: x proximity; }
 .bz-col { background: #eceff7; border-radius: 16px; padding: 10px; min-height: 160px; scroll-snap-align: start; transition: background-color .15s; }
 .bz-col.drop { background: #e2e0ff; }
 .bz-col-h { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 10px; font-size: 13px; font-weight: 750; }
@@ -235,6 +235,14 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 /* Bandeja dentro de Business */
 .bz-inbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 @media (min-width: 1101px) { .bz-inbox .nx-inbox { grid-template-columns: 330px 1fr auto; } }
+/* Con la ficha abierta el chat queda angosto: los controles bajan a su propia fila. */
+@media (min-width: 1101px) and (max-width: 1560px) {
+  .bz-inbox .nx-inbox:has(.nx-side) .nx-chathead { flex-wrap: wrap; row-gap: 6px; }
+  .bz-inbox .nx-inbox:has(.nx-side) .nx-chathead-a { order: 3; width: 100%; padding-left: 48px; }
+}
+.bz-deal-chat { font-size: 12.5px; }
+.bz-thumb.loading { background: linear-gradient(90deg, #eef0f7, #dfe3f0, #eef0f7) 0 0 / 200% 100%; animation: bzload 1.1s linear infinite; }
+@keyframes bzload { from { background-position: 200% 0; } to { background-position: 0 0; } }
 .bz-stagetabs { display: none; }
 .bz-inbox > .nx-inbox { flex: 1; min-height: 0; }
 .bz-contact-cta { margin: 10px 12px 0; display: flex; gap: 10px; align-items: center; background: var(--bz-violet-l); color: #3a2fb0; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; text-decoration: none; }

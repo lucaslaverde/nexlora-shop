@@ -17,7 +17,7 @@ export async function contact(id) { const c = await sb(); return must(await c.fr
 export async function addContact(row) { const c = await sb(); return must(await c.from('biz_contacts').insert(row).select(CT).single()); }
 export async function saveContact(id, patch) { const c = await sb(); return must(await c.from('biz_contacts').update(patch).eq('id', id).select(CT).single()); }
 // Trae los clientes del CRM del panel (solo el dueño puede leerlo). No repite a nadie que ya esté por celular o correo.
-const tail = p => String(p || '').replace(/\D/g, '').slice(-10);
+export const tail = p => String(p || '').replace(/\D/g, '').slice(-10);
 export async function panelCustomers(shop) {
   const c = await sb();
   const row = must(await c.from('shop_admin').select('data').eq('shop_id', shop).maybeSingle());

@@ -95,7 +95,7 @@ a { color: var(--violet); }
 .nx-items { overflow-y: auto; flex: 1; }
 .nx-item { width: 100%; border: 0; background: none; display: flex; gap: 11px; padding: 11px 13px; text-align: left; border-bottom: 1px solid #f0f2f7; align-items: center; }
 .nx-item:hover { background: #f7f8fc; } .nx-item.on { background: #eef0ff; }
-.nx-item-b { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.nx-item-b { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .nx-item-r1 { display: flex; justify-content: space-between; gap: 8px; } .nx-item-r1 b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
 .nx-item-r1 small { color: var(--muted); font-size: 11.5px; flex: none; } .nx-item-r1 small.new { color: var(--mint-d); font-weight: 700; }
 .nx-item-r2 { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
@@ -220,4 +220,5 @@ a { color: var(--violet); }
 .nx-levels table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .nx-levels th, .nx-levels td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; }
 .nx-levels td:first-child, .nx-levels th:first-child { text-align: left; }
+@media (max-width: 760px) { .nx-levels table { font-size: 12.5px; } .nx-levels th { font-size: 10.5px; } .nx-levels th, .nx-levels td { padding: 7px 3px; } }
 .nx-member .nx-mini { margin-left: auto; }

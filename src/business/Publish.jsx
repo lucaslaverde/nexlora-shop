@@ -121,14 +121,19 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
   const [nets, setNets] = useState(() => post?.networks || (connected.filter(n => n !== 'nexsocial').length ? connected.filter(n => n !== 'nexsocial') : ['nexsocial']));
   const [when, setWhen] = useState(() => localInput(post?.scheduled_at ? new Date(post.scheduled_at) : at || new Date(Date.now() + 3600e3)));
   const [media, setMedia] = useState(post?.media || []);
+  const [up, setUp] = useState(0); const [f0] = useState(() => JSON.stringify([body, nets, when, media.length]));
   const [urls, setUrls] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   useEffect(() => { media.forEach(m => { if (m.path && !urls[m.path]) D.signed(m.path).then(u => setUrls(x => ({ ...x, [m.path]: u }))).catch(() => {}); }); }, [media]);
-  const max = Math.min(...nets.map(n => NETWORKS[n].max));
-  const needsPhoto = nets.some(n => NETWORKS[n].needsPhoto) && !media.length;
+  const max = nets.length ? Math.min(...nets.map(n => NETWORKS[n]?.max || 2200)) : 2200;
+  const needsPhoto = nets.some(n => NETWORKS[n]?.needsPhoto) && !media.length;
   const addPhotos = async files => {
     setErr('');
-    for (const f of [...files].slice(0, 10 - media.length)) {
+    const all = [...files]; const list = all.slice(0, 10 - media.length);
+    if (all.length > list.length) setErr('Máximo 10 fotos por publicación: se tomaron las primeras.');
+    setUp(n => n + list.length); // mientras suben no se puede guardar: saldría sin esas fotos
+    for (const f of list) {
       try { const m = await D.uploadPostMedia(shop.id, f); setMedia(ms => [...ms, m]); } catch (e) { setErr(e.message); }
+      setUp(n => n - 1);
     }
   };
   const save = async status => {
@@ -170,11 +175,11 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
   const first = media[0] && urls[media[0].path];
 
   return (
-    <Sheet wide title={locked ? (post.status === 'publicada' ? 'Publicación' : 'Publicando…') : post ? 'Editar publicación' : 'Nueva publicación'} onClose={onClose}
+    <Sheet wide dirty={canEdit && !busy && JSON.stringify([body, nets, when, media.length]) !== f0} title={locked ? (post.status === 'publicada' ? 'Publicación' : 'Publicando…') : post ? 'Editar publicación' : 'Nueva publicación'} onClose={onClose}
       footer={canEdit ? <>{post && <button className="bz-btn danger" onClick={remove} style={{ marginRight: 'auto' }}><Trash2 size={15} />Borrar</button>}
-        <button className="bz-btn ghost" onClick={() => save('borrador')} disabled={busy}>Guardar borrador</button>
-        {metaNets.length > 0 && <button className="bz-btn ghost" onClick={now} disabled={busy}><Send size={15} />Publicar ahora</button>}
-        <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy}><Clock size={15} />{busy ? 'Guardando…' : onlyManual ? 'Guardar en el calendario' : 'Programar'}</button></> : <button className="bz-btn ghost" onClick={onClose}>Cerrar</button>}>
+        <button className="bz-btn ghost" onClick={() => save('borrador')} disabled={busy || up > 0}>Guardar borrador</button>
+        {metaNets.length > 0 && <button className="bz-btn ghost" onClick={now} disabled={busy || up > 0}><Send size={15} />Publicar ahora</button>}
+        <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy || up > 0}><Clock size={15} />{up > 0 ? 'Subiendo fotos…' : busy ? 'Guardando…' : onlyManual ? 'Guardar en el calendario' : 'Programar'}</button></> : <button className="bz-btn ghost" onClick={onClose}>Cerrar</button>}>
       <div className="bz-grid k2 stack" style={{ alignItems: 'start' }}>
         <div className="bz-form">
           {post?.status === 'fallida' && <Note>No se pudo publicar: {Object.entries(post.results || {}).filter(([, v]) => v?.error).map(([k, v]) => `${NETWORKS[k]?.label || 'Error'}: ${v?.error || 'error'}`).join(' · ') || 'error de la red'}. Revisa y vuelve a programar.</Note>}
@@ -194,7 +199,8 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
           <div className="bz-field">Fotos
             <div className="bz-thumbs">
               {media.map((m, i) => <div key={m.path} className="bz-thumb">{urls[m.path] && <img src={urls[m.path]} alt="" />}{canEdit && <button onClick={() => setMedia(media.filter((_, j) => j !== i))} aria-label="Quitar foto"><X size={12} /></button>}</div>)}
-              {canEdit && media.length < 10 && <label className="bz-thumb" style={{ display: 'grid', placeItems: 'center', cursor: 'pointer', border: '1.5px dashed #c9cde0', background: '#fafbfe' }} aria-label="Agregar fotos"><ImageIcon size={20} style={{ color: 'var(--bz-faint)' }} /><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { addPhotos(e.target.files); e.target.value = ''; }} /></label>}
+              {Array.from({ length: up }, (_, i) => <div key={'up' + i} className="bz-thumb loading" role="status" aria-label="Subiendo foto" />)}
+              {canEdit && media.length + up < 10 && <label className="bz-thumb" style={{ display: 'grid', placeItems: 'center', cursor: 'pointer', border: '1.5px dashed #c9cde0', background: '#fafbfe' }} aria-label="Agregar fotos"><ImageIcon size={20} style={{ color: 'var(--bz-faint)' }} /><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { addPhotos(e.target.files); e.target.value = ''; }} /></label>}
             </div>
             {needsPhoto && <span className="bz-help" style={{ color: 'var(--bz-amber)' }}>Instagram necesita al menos una foto.</span>}
           </div>
