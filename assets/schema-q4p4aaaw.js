@@ -3126,4 +3126,9 @@ begin\r
 end $$;\r
 revoke execute on function public.biz_ads(uuid, int) from public, anon;\r
 grant execute on function public.biz_ads(uuid, int) to authenticated;\r
+\r
+-- ---------- Business: días con hora de Colombia (migración 2026-12-28-business-hora-colombia) ----------\r
+alter function public.biz_today(uuid) set timezone to 'America/Bogota';\r
+alter function public.biz_stats(uuid, int) set timezone to 'America/Bogota';\r
+alter function public.biz_ads(uuid, int) set timezone to 'America/Bogota';\r
 `;export{e as default};
