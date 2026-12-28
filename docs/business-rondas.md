@@ -45,3 +45,5 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 41. Difusiones: «Desde contactos» llena los destinatarios con tus contactos (todos o por etiqueta), usando solo celulares o correos de la ficha, nunca los «sin confirmar»; con prueba en Chrome.
 42. Inicio: «Por responder» muestra los mismos chats que cuenta «Esperando respuesta» (los que nadie ha respondido); antes usaba «no leídos» y no cuadraba (3 vs 2).
 43. Inicio: «24 h» ya no se parte en dos líneas en el celular.
+44. Publicar: con solo NexSocial marcado, el editor avisa que no sale sola y el botón dice «Guardar en el calendario» (antes «Programar», y se quedaba «Programada» para siempre).
+45. Publicar (lista): las de solo NexSocial cuya hora ya pasó dicen «Publicar a mano» en ámbar, en vez de «Programada».

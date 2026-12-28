@@ -125,7 +125,8 @@ try {
   const tomorrow = new Date(Date.now() + 864e5); const pad = n => String(n).padStart(2, '0');
   await setVal(due, '.bz-sheet input[type="datetime-local"]', `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T19:00`);
   await shot(due, 'b07-editor');
-  await clickText(due, '.bz-sheet-f button', 'Programar'); await sleep(1000);
+  ok((await text(due)).includes('no se publica sola todavía'), 'con solo NexSocial avisa que no sale sola');
+  await clickText(due, '.bz-sheet-f button', 'Guardar en el calendario'); await sleep(1000);
   ok((await sql(`select status from public.biz_posts`))[0]?.status === 'programada', 'programa la publicación');
   ok((await text(due)).includes('¡Nuevos llaveros'), 'la publicación aparece en el calendario');
   await shot(due, 'b08-calendario');

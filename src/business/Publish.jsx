@@ -9,6 +9,8 @@ export const NETWORKS = {
   instagram: { label: 'Instagram', max: 2200, color: '#d1477a', needsPhoto: true },
   facebook: { label: 'Facebook', max: 63206, color: '#3b6ff5' },
 };
+// Programada solo para NexSocial y ya pasó la hora: no salió sola, le toca a la tienda.
+const manualDue = p => p.status === 'programada' && p.networks?.length && p.networks.every(n => n === 'nexsocial') && p.scheduled_at && new Date(p.scheduled_at) < new Date();
 const ST = { borrador: 'Borrador', programada: 'Programada', publicando: 'Publicando', publicada: 'Publicada', fallida: 'No salió' };
 const pad = n => String(n).padStart(2, '0');
 const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -104,7 +106,8 @@ function PostRow({ p, onOpen }) {
     <button className="bz-row" onClick={onOpen}>
       <span className="bz-time-ic" style={{ width: 40, height: 40, borderRadius: 12, background: p.status === 'fallida' ? '#fde8e8' : p.status === 'publicada' ? 'var(--bz-green-l)' : 'var(--bz-violet-l)', color: p.status === 'fallida' ? '#a51d22' : p.status === 'publicada' ? '#08765a' : '#4b3ed6' }}>{p.media?.length ? <ImageIcon size={17} /> : <CalendarDays size={17} />}</span>
       <span className="bz-row-b"><b>{p.body || 'Solo foto'}</b><small style={{ whiteSpace: 'normal' }}>{p.scheduled_at ? new Date(p.scheduled_at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Sin fecha'} · {p.networks.map(n => NETWORKS[n]?.label).join(', ')}</small></span>
-      <span className={`bz-chip ${p.status === 'publicada' ? 'mint' : p.status === 'fallida' ? 'red' : p.status === 'borrador' ? '' : 'violet'}`}>{ST[p.status]}</span>
+      {manualDue(p) ? <span className="bz-chip amber">Publicar a mano</span>
+        : <span className={`bz-chip ${p.status === 'publicada' ? 'mint' : p.status === 'fallida' ? 'red' : p.status === 'borrador' ? '' : 'violet'}`}>{ST[p.status]}</span>}
     </button>
   );
 }
@@ -140,10 +143,12 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
     if (!nets.length) return setErr('Elige al menos una red.');
     setBusy(true);
     const row = { body: body.slice(0, 5000), networks: nets, media, scheduled_at: isNaN(d) ? null : d.toISOString(), status };
-    try { const p = post ? await D.savePost(post.id, row) : await D.addPost({ ...row, shop_id: shop.id }); toast(status === 'programada' ? 'Publicación programada' : 'Borrador guardado'); onSaved(p); }
+    try { const p = post ? await D.savePost(post.id, row) : await D.addPost({ ...row, shop_id: shop.id }); toast(status !== 'programada' ? 'Borrador guardado' : onlyManual ? 'Guardada en el calendario' : 'Publicación programada'); onSaved(p); }
     catch (e) { setErr(e.message); setBusy(false); }
   };
   const metaNets = nets.filter(n => n !== 'nexsocial' && connected.includes(n));
+  // Solo Instagram y Facebook salen solas a su hora; NexSocial todavía no deja publicar desde aquí.
+  const onlyManual = nets.length > 0 && nets.every(n => n === 'nexsocial');
   const now = async () => {
     setErr('');
     if (!metaNets.length) return setErr('Conecta Instagram o Facebook para publicar ahora.');
@@ -169,7 +174,7 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
       footer={canEdit ? <>{post && <button className="bz-btn danger" onClick={remove} style={{ marginRight: 'auto' }}><Trash2 size={15} />Borrar</button>}
         <button className="bz-btn ghost" onClick={() => save('borrador')} disabled={busy}>Guardar borrador</button>
         {metaNets.length > 0 && <button className="bz-btn ghost" onClick={now} disabled={busy}><Send size={15} />Publicar ahora</button>}
-        <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy}><Clock size={15} />{busy ? 'Guardando…' : 'Programar'}</button></> : <button className="bz-btn ghost" onClick={onClose}>Cerrar</button>}>
+        <button className="bz-btn mint" onClick={() => save('programada')} disabled={busy}><Clock size={15} />{busy ? 'Guardando…' : onlyManual ? 'Guardar en el calendario' : 'Programar'}</button></> : <button className="bz-btn ghost" onClick={onClose}>Cerrar</button>}>
       <div className="bz-grid k2 stack" style={{ alignItems: 'start' }}>
         <div className="bz-form">
           {post?.status === 'fallida' && <Note>No se pudo publicar: {Object.entries(post.results || {}).filter(([, v]) => v?.error).map(([k, v]) => `${NETWORKS[k]?.label || 'Error'}: ${v?.error || 'error'}`).join(' · ') || 'error de la red'}. Revisa y vuelve a programar.</Note>}
@@ -181,6 +186,7 @@ function Editor({ post, at, bestHour, connected, onClose, onSaved, onDeleted }) 
                 <span style={{ flex: 1 }}>{n.label}<small>{connected.includes(k) ? 'Conectada' : k === 'nexsocial' ? 'Publicar en NexSocial llega pronto' : 'Sin conectar: conéctala antes de la hora o no saldrá'}</small></span></label>;
             })}</div>
           </div>
+          {canEdit && onlyManual && <Note kind="info">Con solo NexSocial no se publica sola todavía: queda en el calendario como recordatorio para que la publiques tú. Marca Instagram o Facebook para que salga sola a su hora.</Note>}
           <label className="bz-field">Texto
             <textarea rows={6} value={body} onChange={e => setBody(e.target.value)} disabled={!canEdit} placeholder="¿Qué quieres contarles hoy? Un producto nuevo, una promoción, cómo se hace…" />
             <span className="bz-help" style={{ textAlign: 'right', color: body.length > max ? 'var(--bz-red)' : undefined }}>{body.length.toLocaleString('es-CO')} / {max.toLocaleString('es-CO')}</span>
