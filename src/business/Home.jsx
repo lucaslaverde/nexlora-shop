@@ -1,11 +1,11 @@
 // Inicio: lo que necesita atención hoy, en una mirada.
 import React, { useEffect, useState } from 'react';
-import { MessageCircle, Clock, CheckSquare, UserPlus, CalendarDays, ArrowRight, ShoppingBag, Zap, Smartphone, X, Plus } from 'lucide-react';
+import { MessageCircle, Clock, CheckSquare, UserPlus, CalendarDays, ArrowRight, ShoppingBag, Zap, Smartphone, X, Plus, KanbanSquare } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, Note, Empty, ago, CHANNEL, useInstall } from './ui.jsx';
 
 export default function Home() {
-  const { me, shop, rank, threads, tasks, contacts, links } = useBiz();
+  const { me, shop, rank, threads, tasks, contacts, links, deals, stages } = useBiz();
   const [t, setT] = useState(null); const [err, setErr] = useState('');
   useEffect(() => { let on = true; const load = () => D.today(shop.id).then(r => on && setT(r)).catch(e => on && setErr(e.message)); load(); const id = setInterval(load, 60000); return () => { on = false; clearInterval(id); }; }, [shop.id]);
   const hour = new Date().getHours();
@@ -54,7 +54,7 @@ export default function Home() {
               const late = x.due_at && new Date(x.due_at) < new Date();
               return <a key={x.id} className="bz-row" href={x.thread_id ? `#/bandeja/${x.thread_id}` : '#/bandeja'}><CheckSquare size={18} style={{ color: late ? 'var(--bz-red)' : 'var(--bz-faint)' }} />
                 <span className="bz-row-b"><b>{x.title}</b><small>{x.due_at ? (late ? 'Venció ' : 'Vence ') + new Date(x.due_at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Sin fecha'}</small></span></a>;
-            })}</div> : <Empty icon={CheckSquare} title="Sin tareas pendientes">Crea tareas desde la ficha de un chat en la bandeja.</Empty>}
+            })}</div> : <p className="bz-help" style={{ padding: '2px 16px 16px', margin: 0 }}>Sin tareas pendientes. Créalas desde la ficha de un chat en la bandeja.</p>}
           </div>
         </div>
 
@@ -72,10 +72,32 @@ export default function Home() {
                 <span className="bz-row-b"><b>{p.body || 'Solo foto'}</b><small>{p.status === 'fallida' ? 'No se pudo publicar · ' : ''}{new Date(p.at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small></span></a>))}</div>
               : <Empty icon={CalendarDays} title="Nada programado">{rank >= 3 ? 'Programa tus publicaciones de la semana en un solo rato.' : 'Aquí verás lo que el equipo va a publicar.'}</Empty>}
           </div>
+          <FollowUps deals={deals} stages={stages} contacts={contacts} me={me} rank={rank} />
           <RecentContacts contacts={contacts} links={links} />
         </div>
       </div>
     </div></div>
+  );
+}
+
+// Ventas por seguir: oportunidades abiertas con el cierre vencido o quietas hace más de 7 días.
+function FollowUps({ deals, stages, contacts, me, rank }) {
+  const done = id => { const s = stages.find(x => x.id === id); return s?.won || s?.lost; };
+  const now = Date.now();
+  const list = deals.filter(d => !done(d.stage) && (rank >= 3 || d.owner === me.id || d.created_by === me.id)).map(d => {
+    const late = d.close_on && new Date(d.close_on + 'T23:59') < now;
+    const idle = d.updated_at ? Math.floor((now - new Date(d.updated_at)) / 864e5) : 0;
+    return { d, late, idle, why: late ? 'Cierre vencido' : idle >= 7 ? `Sin moverse hace ${idle} días` : '' };
+  }).filter(x => x.why).sort((a, b) => (b.late - a.late) || (b.idle - a.idle)).slice(0, 4);
+  if (!list.length) return null;
+  const who = id => contacts.find(c => c.id === id)?.name;
+  return (
+    <div className="bz-card flush">
+      <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><KanbanSquare size={16} />Ventas por seguir</span><a className="bz-link" href="#/ventas">Ventas <ArrowRight size={14} /></a></h3></div>
+      <div className="bz-rows">{list.map(({ d, late, why }) => (
+        <a key={d.id} className="bz-row" href={d.contact_id && who(d.contact_id) ? `#/contactos/${d.contact_id}` : '#/ventas'}><KanbanSquare size={18} style={{ color: late ? 'var(--bz-red)' : 'var(--bz-amber)' }} />
+          <span className="bz-row-b"><b>{d.title}</b><small>{why} · {D.money(d.value)}{who(d.contact_id) ? ` · ${who(d.contact_id)}` : ''}</small></span></a>))}</div>
+    </div>
   );
 }
 

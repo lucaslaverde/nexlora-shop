@@ -120,6 +120,9 @@ try {
   await sql(`alter table public.biz_deals enable trigger biz_deal_touch`);
   await due.reload(); await sleep(1500); await nav(due, '#/ventas');
   ok((await text(due)).includes('Sin moverse hace 10 días'), 'Ventas avisa de las oportunidades quietas hace más de 7 días');
+  await nav(due, '#/inicio'); await sleep(600);
+  { const ti = await text(due); ok(ti.includes('Ventas por seguir') && ti.includes('Cotización colegio'), 'Inicio muestra las ventas por seguir'); }
+  await nav(due, '#/ventas');
   await shot(due, 'b06-ventas');
 
   // 7) Publicar
