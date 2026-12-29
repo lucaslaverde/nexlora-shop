@@ -31,6 +31,11 @@ await as(DUE, () => q(`insert into public.chat_tasks (shop_id, thread_id, title)
 await q(`select public.nexo_inbound($1, 'messenger', '999', 'Meta', 'hola', 'm.1', '{}')`, [shop]);
 ok(true, 'v2 con datos: visitante, cliente con cuenta, nota, tarea y Messenger' + (mine ? '' : ''));
 
+// Lo que se instaló después (Business y NexSocial) va encima: se deshace primero, de lo más nuevo a lo más viejo.
+for (const f of ['2026-12-28-whatsapp-usuario', '2026-12-28-nexsocial-estado', '2026-12-28-business-hora-colombia', '2026-12-26-business-anuncios', '2026-12-26-business-publicar', '2026-12-23-nexsocial-conexion', '2026-12-23-business']) {
+  const e = await db.exec(rd(`migraciones/${f}-deshacer.sql`)).then(() => '', x => x.message);
+  ok(!e, `deshacer ${f}${e ? ': ' + e : ''}`);
+}
 // Primero se deshacen los niveles del equipo (van encima de v2)
 await q(`insert into public.shop_members (shop_id, user_id, role) values ($1, $2, 'lector')`, [shop, CLI]);
 await db.exec(rd('migraciones/2026-12-23-nexo-niveles-deshacer.sql'));
