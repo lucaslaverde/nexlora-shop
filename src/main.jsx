@@ -27,6 +27,14 @@ import './storefront/theme.css';
 captureAuthHash(); // vuelta del correo de la cuenta del comprador (antes de pintar)
 startLiquid();
 
+// Enlaces del catálogo (Google/Meta/TikTok): ?producto=<slug> abre esa ficha. Los rastreadores ignoran
+// lo que va después de «#», por eso el catálogo manda también el slug en la dirección.
+// Solo si no hay ruta: así, al recargar en el carrito, no te devuelve a la ficha.
+try {
+  const prod = new URLSearchParams(location.search).get('producto');
+  if (prod && /^[\w-]{1,120}$/.test(prod) && location.hash.length < 2) location.hash = '#/tienda/producto/' + prod;
+} catch { /* */ }
+
 // Sin internet: en producción la app queda guardada en el navegador (public/sw.js).
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

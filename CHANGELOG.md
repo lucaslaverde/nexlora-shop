@@ -1,9 +1,23 @@
 # Cambios de Nexlora Shop
 
+## 29 de diciembre de 2026 · Business publica en NexSocial
+
+- El calendario de Business publica en la cuenta de NexSocial que conectó la tienda, ahora o a su hora. Función `business` v4 y migración `2026-12-29-nexsocial-publicar`: cada envío usa un permiso de un solo uso.
+- Si una red falla y otra no, al reprogramar no se repite la que ya salió.
+
+## 29 de diciembre de 2026 · Vende en Google, Instagram y TikTok
+
+- **Marketing → Vende en Google, Instagram y TikTok:** la función pública `feed` entrega el catálogo publicado en XML o CSV, con precio, oferta, foto, stock y enlace a la ficha con su color. Solo lee `get_storefront` con la clave pública.
+- Las fotos salen en JPG (Meta no documenta WebP). Las de `ambar/p/*.webp` tienen su copia en `ambar/jpg/`: si cambias una, cambia las dos.
+- En productos de otra marca no se manda tu SKU como código del fabricante.
+- La plantilla Impresión 3D ya no hereda textos del café ni «Devolución gratis en 30 días».
+- Prueba nueva: `pruebas/feed.mjs`.
+
 ## 29 de diciembre de 2026 · Formularios con imagen al lado
 
 - Cada formulario puede llevar la imagen arriba, a la izquierda o a la derecha (`imagePos`), en ventana, sección o página. En celular y en el panel de la esquina pasa arriba sola. Se elige en Formularios o en el editor (Ventanas emergentes), y ahora la imagen se puede subir desde ahí.
 - Prueba nueva: `pruebas/formimagen.mjs`.
+- 20 funciones de cálculo con ruta de búsqueda fija (`2026-12-29-search-path.sql`). Van al final de `schema.sql`: si vuelves a crear una de ellas, corre otra vez ese bloque.
 
 ## 28 de diciembre de 2026 · WhatsApp con nombre de usuario
 

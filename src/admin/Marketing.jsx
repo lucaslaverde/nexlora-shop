@@ -6,6 +6,7 @@ import { audience, sendCampaign, campaignResults, newCampaign, WA_DAILY_LIMIT, s
 import { segmentMembers } from '../crm/segments.js';
 import { render } from '../crm/engine.js';
 import { Card, PageHead, Btn, Field, Badge, Empty } from '../ui.jsx';
+import SalesChannels from './SalesChannels.jsx';
 
 export default function Marketing() {
   const { state, mutate } = useStore();
@@ -17,6 +18,7 @@ export default function Marketing() {
       <PageHead title="Campañas" subtitle="Escríbele a un segmento por WhatsApp o email y mide quién respondió y quién compró en los 7 días siguientes." actions={<Btn variant="primary" icon={Plus} onClick={create}>Crear campaña</Btn>} />
       <Card><p className="muted sm" style={{ margin: 0 }}>Solo se envía a quien <b>acepta marketing</b>. WhatsApp usa plantillas aprobadas por Meta y respeta el límite de <b>{WA_DAILY_LIMIT} conversaciones por día</b> (hoy van {sentToday(state)}). Los envíos de esta demo quedan en Conversaciones; los reales salen cuando se conecte la API oficial de WhatsApp.</p></Card>
       {state.campaigns.length ? state.campaigns.map(c => <Campaign key={c.id} c={c} open={open === c.id || c.status === 'borrador'} />) : <Card><Empty icon={Megaphone} title="Todavía no hay campañas" text="Crea una desde aquí o desde un segmento (Clientes → Segmentos → Crear campaña)." action={<Btn variant="primary" icon={Plus} onClick={create}>Crear campaña</Btn>} /></Card>}
+      <SalesChannels />
       <div className="grid-2">
         <AdAudiences />
         <Affiliates />

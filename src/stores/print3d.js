@@ -74,7 +74,9 @@ export function print3dState(base) {
   st.settings.storeName = 'Nexlora 3D';
   // Contacto real: lo llena el dueño (nada de números o correos de ejemplo en una tienda que vende).
   st.settings.email = '';
-  st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: '', bankInfo: '' };
+  st.settings.checkout = { ...(st.settings.checkout || {}), whatsapp: '', bankInfo: '', trustText: 'Pago seguro · 5 días hábiles de retracto · Garantía de 6 meses' };
+  st.settings.policies = { devoluciones: '', privacidad: '', envios: '', terminos: '' }; // mandan las páginas legales de abajo
+  st.community = []; // el sello de ejemplo es de la tienda de café
   st.settings.logoImage = 'brand/nexlora-3d-mark.svg';
   st.settings.favicon = 'brand/nexlora-3d-mark.svg';
   st.settings.print3d = structuredClone(DEFAULT_PRINT3D);
@@ -129,9 +131,13 @@ export function print3dState(base) {
   }[t.name] || t.body }));
   st.games = (st.games || []).slice(0, 1).map(g => ({ ...g, name: 'Ruleta 3D', active: true, texts: { ...g.texts, title: 'Gira y gana un descuento 🧩', subtitle: 'Un premio para tu primera impresión.' }, stats: { views: 0, plays: 0, leads: 0, wins: 0, redeemed: 0, revenue: 0 },
     prizes: [{ id: 'p1', label: '10 % OFF', kind: 'porcentaje', value: 10, weight: 50, color: '#ff5a1f' }, { id: 'p2', label: 'Envío gratis', kind: 'envio', value: 0, weight: 35, color: '#0a84ff' }, { id: 'p3', label: '15 % OFF', kind: 'porcentaje', value: 15, weight: 15, color: '#121212' }] }));
-  st.workflows = (st.workflows || []).map(w => ({ ...w, stats: { enrolled: 0, sent: 0, completed: 0 } }));
+  st.workflows = (st.workflows || []).map(w => ({ ...w, stats: { enrolled: 0, sent: 0, completed: 0 }, steps: (w.steps || []).map(x => (/café/i.test(x.subject || '') ? { ...x, subject: '¿Ya elegiste tu pieza?' } : x)) }));
   st.segments = st.segments || [];
-  (st.forms || []).forEach(f => { f.stats = { views: 0, submits: 0, closes: 0 }; });
+  (st.forms || []).forEach(f => {
+    f.stats = { views: 0, submits: 0, closes: 0 };
+    f.title = f.title.replace(' y cafeterías', '');
+    f.fields = f.fields.filter(x => !/café/i.test(x.label)).map(x => (/mensual/i.test(x.label) ? { ...x, options: ['Menos de 20 piezas', '20 a 100 piezas', 'Más de 100 piezas'] } : x));
+  });
   st.menus = [{ id: 'principal', title: 'Menú principal', items: [{ label: 'Hogar', link: '#/tienda/coleccion/hogar' }, { label: 'Lámparas', link: '#/tienda/coleccion/lamparas' }, { label: 'Figuras', link: '#/tienda/coleccion/figuras' }, { label: 'Fidgets', link: '#/tienda/coleccion/fidgets' }, { label: 'Navidad', link: '#/tienda/coleccion/navidad' }, { label: 'Todo', link: '#/tienda/coleccion/todo' }, { label: 'Cotiza tu idea', link: '#/tienda/cotizar' }] }];
   const homeSecs = [
     s('announcement', { text: 'Envío gratis desde $120.000 · Imprimimos tu idea: cotiza en 1 minuto', dynamic: true, freeText: '¡Listo! Tu pedido tiene envío gratis 🚚' }),
