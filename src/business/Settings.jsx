@@ -97,13 +97,18 @@ function ImportCrm() {
 }
 
 function Channels() {
-  const { rank, threads } = useBiz();
+  const { rank, threads, shop, meta } = useBiz();
+  const [ping, setPing] = useState(null);
+  useEffect(() => { let on = true; D.ping(shop.slug).then(p => on && setPing(p)).catch(() => {}); return () => { on = false; }; }, [shop.slug]);
+  // Solo dice «Conectado» si Meta lo confirmó o si ya entran mensajes; con claves guardadas y nada más, lo dice así.
+  const chip = k => used.includes(k) ? ['mint', 'Con mensajes'] : k === 'web' ? ['mint', 'Listo'] : k === 'instagram' && meta?.instagram === true ? ['mint', 'Conectado']
+    : k === 'messenger' && meta?.facebook === true ? ['mint', 'Conectado'] : (k === 'instagram' ? meta?.why?.instagram : k === 'messenger' ? meta?.why?.facebook : ping?.[k]) ? ['amber', 'Falta comprobar'] : !ping ? ['', '…'] : ['', 'Sin conectar'];
   const used = [...new Set(threads.map(t => t.channel))];
   const list = [['whatsapp', 'WhatsApp (API oficial de Meta)'], ['instagram', 'Instagram'], ['messenger', 'Messenger'], ['web', 'Chat de la tienda'], ['sms', 'SMS (Twilio)'], ['email', 'Correo (Brevo)']];
   return (
-    <div className="bz-card"><h3><span className="t"><MessageCircle size={16} />Canales conectados</span></h3>
-      <div style={{ display: 'grid', gap: 7 }}>{list.map(([k, l]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14 }}><span>{l}</span>{used.includes(k) ? <span className="bz-chip mint">Con mensajes</span> : <span className="bz-chip">Sin mensajes aún</span>}</div>)}</div>
-      <p className="bz-help" style={{ marginTop: 10 }}>Las claves de cada canal se guardan cifradas en el servidor y nunca se muestran. {rank >= 5 ? 'Se conectan desde el panel de la tienda.' : 'Solo el dueño las cambia.'}</p>
+    <div className="bz-card"><h3><span className="t"><MessageCircle size={16} />Canales de mensajes</span></h3>
+      <div style={{ display: 'grid', gap: 7 }}>{list.map(([k, l]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14 }}><span>{l}</span><span className={`bz-chip ${chip(k)[0]}`}>{chip(k)[1]}</span></div>)}</div>
+      <p className="bz-help" style={{ marginTop: 10 }}>Las claves de cada canal se guardan cifradas en el servidor y nunca se muestran. {rank >= 5 ? 'Se conectan y se comprueban desde el panel de la tienda.' : 'Solo el dueño las cambia.'}</p>
       {rank >= 5 && <a className="bz-btn ghost sm" href="./#/configuracion/canales" target="_blank" rel="noopener noreferrer" style={{ marginTop: 8 }}>Abrir Configuración → Canales</a>}
     </div>
   );

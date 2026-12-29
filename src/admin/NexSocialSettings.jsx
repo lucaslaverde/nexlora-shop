@@ -15,9 +15,16 @@ export default function NexSocialSettings() {
   useEffect(() => { if (!link) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [link]);
   const left = link ? Math.max(0, Math.round((new Date(link.expires_at).getTime() - now) / 1000)) : 0;
 
+  // ¿NexSocial ya usó el código? Mientras hay uno vivo se pregunta cada 4 s; así se sabe si de verdad quedó.
+  const [linked, setLinked] = useState(null);
+  const look = () => rpc('nexsocial_link_status', { p_shop: server.shop.id }).then(r => setLinked(r?.linked_at || null)).catch(() => {});
+  useEffect(() => { if (owner) look(); }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!link || left <= 0) return; const t = setInterval(look, 4000); return () => clearInterval(t); }, [link, left > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (link && linked && linked > link.since) { setLink(null); setMsg('Listo: NexSocial aceptó el código.'); } }, [linked, link]);
+
   const create = async () => {
     setMsg('');
-    try { setLink(await rpc('nexsocial_link_create', { p_shop: server.shop.id })); }
+    try { const l = await rpc('nexsocial_link_create', { p_shop: server.shop.id }); setLink({ ...l, since: linked || '' }); }
     catch (e) { setMsg('No se pudo: ' + errText(e)); }
   };
 
@@ -26,10 +33,11 @@ export default function NexSocialSettings() {
       <p className="muted sm">Etiqueta tus productos en publicaciones de NexSocial. Quien las vea podrá abrir el producto en tu tienda o escribirte por Nexo. NexSocial no cobra ni guarda pedidos: la venta sigue aquí.</p>
       {!owner ? <p className="muted sm">Conéctate al servidor como dueño de la tienda para generar el código.</p> : <>
         <ol className="muted sm" style={{ lineHeight: 1.7, paddingLeft: 18 }}>
-          <li>Toca «Generar código».</li>
-          <li>En NexSocial ve a <b>Configuración › Tienda de Nexlora Shop</b> y escríbelo.</li>
-          <li>El código sirve una vez y vence en 10 minutos. Generar otro anula el anterior.</li>
+          <li>Abre <a className="link" href="https://nexsocial-sigma.vercel.app/settings?section=shop" target="_blank" rel="noopener">NexSocial › Configuración › Tienda de Nexlora Shop</a> y entra con la cuenta de tu negocio.</li>
+          <li>Aquí toca «Generar código» y escríbelo allá en «Código de conexión».</li>
+          <li>Toca «Conectar» en NexSocial. El código sirve una vez y vence en 10 minutos.</li>
         </ol>
+        <p className="sm" role="status">{linked ? <>NexSocial aceptó tu código el <b>{new Date(linked).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}</b>. Si la desconectas allá, este aviso no cambia: revísalo en NexSocial.</> : 'Sin conectar: NexSocial aún no ha usado ningún código.'}</p>
         {link && left > 0 ? (
           <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="mono" style={{ fontSize: 26, letterSpacing: 4 }}>{link.code.slice(0, 5)}-{link.code.slice(5)}</span>
@@ -37,7 +45,7 @@ export default function NexSocialSettings() {
             <span className="muted sm">Vence en {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
           </div>
         ) : <Btn variant="primary" onClick={create}>{link ? 'Generar otro código' : 'Generar código'}</Btn>}
-        {link && left === 0 && <p className="muted sm">El código venció.</p>}
+        {link && left === 0 && <p className="muted sm">El código venció sin usarse. Genera otro.</p>}
       </>}
       {msg && <p className="sm" role="status">{msg}</p>}
     </Card>

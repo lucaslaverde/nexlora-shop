@@ -121,3 +121,13 @@
 .nx-bar { height: 8px; border-radius: 99px; background: var(--line, #e5e7eb); overflow: hidden; }
 .nx-bar i { display: block; height: 100%; background: #1fa855; border-radius: inherit; transition: width .4s ease; }
 .nx-bar i.warm { background: #e0a100; } .nx-bar i.hot { background: #e5484d; }
+/* Comprobar conexión de un canal */
+.nx-check { display: grid; gap: 10px; margin: 12px 0; }
+.nx-check-l { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; }
+.nx-check-l li { display: flex; gap: 10px; padding: 10px 12px; font-size: 14px; }
+.nx-check-l li + li { border-top: 1px solid var(--line, #e5e7eb); }
+.nx-check-l li > div { min-width: 0; overflow-wrap: anywhere; }
+.nx-check-l svg { flex: none; margin-top: 1px; } .nx-check-l li.ok > svg { color: #1a8a4a; } .nx-check-l li.mal > svg { color: #d23a3f; } .nx-check-l li.aviso > svg, .nx-check-l li.duda > svg { color: #a86b00; }
+.nx-check-l b { font-weight: 600; } .nx-check-l p { margin: 3px 0 0; line-height: 1.5; } .nx-check-l .btn { margin-top: 8px; }
+.nx-perms summary { cursor: pointer; padding: 6px 0; font-weight: 600; } .nx-perms p { margin: 6px 0; overflow-wrap: anywhere; }
+.nx-secret:not(:placeholder-shown) { -webkit-text-security: disc; text-security: disc; }

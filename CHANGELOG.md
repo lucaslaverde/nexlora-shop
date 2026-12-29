@@ -1,5 +1,11 @@
 # Cambios de Nexlora Shop
 
+## 28 de diciembre de 2026 · Conectar canales sin adivinar
+
+- Configuración → Canales: pasos nuevos para Meta y Twilio, «Comprobar conexión» y «Arreglar». Nada dice «Conectado» si Meta o Twilio no lo confirman.
+- Función `business` v3 (`canales.js`): acciones `comprobar` y `arreglar`, solo para el dueño. Migración `2026-12-28-nexsocial-estado.sql`.
+- Detalle en `docs/business-rondas.md` (101 a 107).
+
 ## 28 de diciembre de 2026 · Ámbar Perfumería lista para vender
 
 - `src/stores/perfumes-real.js`: la tienda que se crea en el servidor nace limpia (sin clientes, pedidos, contactos ni textos de ejemplo), con páginas legales, tarifas de envío y solo promesas que hoy se cumplen. La tarjeta de sellos va apagada: en la tienda publicada aún no reconoce al cliente.

@@ -135,6 +135,8 @@ async function bizFn(qs, body) {
   return out;
 }
 export const publishNow = id => bizFn('accion=publicar', { post: id });
+// Cuándo aceptó NexSocial el código de esta tienda (null = nunca o no se sabe).
+export async function nexsocialStatus(shop) { try { return await rpc('nexsocial_link_status', { p_shop: shop }); } catch { return null; } }
 export async function metaStatus(shop) { try { return await bizFn('accion=estado&shop=' + encodeURIComponent(shop)); } catch { return null; } }
 
 // ---------- Inicio y estadísticas ----------

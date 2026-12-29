@@ -1,11 +1,11 @@
 // Configuración → Canales: WhatsApp (botón con tu número u oficial con la API de Meta), SMS (Twilio),
 // correo (Brevo) y respuestas automáticas. Los tokens se guardan solo en el servidor (shop_secrets).
-import React, { useEffect, useState } from 'react';
-import { MessageCircle, MessageSquare, Mail, Bot, Copy, KeyRound, CheckCircle2, AlertTriangle, Plus, Trash2, Globe, Users, Sparkles, MessagesSquare, ExternalLink, Phone, Search } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MessageCircle, MessageSquare, Mail, Bot, Copy, KeyRound, CheckCircle2, AlertTriangle, Plus, Trash2, Globe, Users, Sparkles, MessagesSquare, ExternalLink, Phone, Search, XCircle, HelpCircle, Wrench, ShieldCheck, Smartphone } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { rpc, errText } from '../server/client.js';
 import { Card, Field, Toggle, Btn, Badge } from '../ui.jsx';
-import { webhookUrl, channelStatus, twilioNumbers, NEXO } from './api.js';
+import { webhookUrl, channelStatus, twilioNumbers, channelCheck, channelFix, NEXO } from './api.js';
 import { DEFAULT_AUTO, autoReplies, isOpen } from '../../supabase/functions/_shared/auto.js';
 import { uid } from '../seed.js';
 import './nexo.css';
@@ -26,11 +26,33 @@ function Secret({ shop, name, label, hint, placeholder, status, reload }) {
   return (
     <Field label={<span className="row" style={{ gap: 6 }}><KeyRound size={14} /> {label} {isSet && <span className="badge green">guardado {status[name].hint}</span>}</span>} hint={msg || hint}>
       <div className="row" style={{ gap: 8 }}>
-        <input className="input mono" type="password" autoComplete="off" value={v} onChange={e => setV(e.target.value)} placeholder={isSet ? 'Pega uno nuevo para cambiarlo' : placeholder} />
+        {/* No es type="password": el navegador ofrecía guardar la clave como si fuera la contraseña de la cuenta. Se oculta con CSS. */}
+        <input className="input mono nx-secret" type="text" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={v} onChange={e => setV(e.target.value)} placeholder={isSet ? 'Pega uno nuevo para cambiarlo' : placeholder} />
         <Btn variant="primary" disabled={!v.trim()} onClick={() => save(v.trim())}>Guardar</Btn>
         {isSet && <Btn onClick={() => save('')}>Borrar</Btn>}
       </div>
     </Field>
+  );
+}
+
+// Resultado de comprobar un canal: qué está bien, qué falta y cómo arreglarlo.
+const ICON = { ok: [CheckCircle2, 'Bien'], mal: [XCircle, 'Falta'], aviso: [AlertTriangle, 'Ojo'], duda: [HelpCircle, 'Sin comprobar'] };
+function Check({ canal, ck }) {
+  const c = ck.of(canal); const last = ck.raw[canal];
+  return (
+    <div className="nx-check">
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <Btn icon={ShieldCheck} variant="primary" disabled={!!ck.busy} onClick={() => ck.run(canal)}>{ck.busy === canal ? 'Comprobando…' : 'Comprobar conexión'}</Btn>
+        <span className="muted sm">{c?.state === 'ok' ? (c.items.some(x => x.s === 'aviso') ? 'Conectado, pero mira el aviso.' : 'Todo listo.') : last && !c ? 'Cambiaste algo: vuelve a comprobar.' : 'Revisa cada paso y te dice qué falta. No envía mensajes ni cuesta nada.'}</span>
+      </div>
+      <div role="status">
+        {c?.error && <p className="sm warn-t"><AlertTriangle size={14} /> {c.error}</p>}
+        {c?.items && <ul className="nx-check-l">{c.items.map(x => { const [I, l] = ICON[x.s] || ICON.duda; return (
+          <li key={x.k} className={x.s}><I size={17} aria-label={l} /><div><b>{x.t}</b>{x.fix && <p>{x.fix}</p>}
+            {x.act && <Btn icon={Wrench} disabled={!!ck.busy} onClick={() => ck.fix(canal, x)}>{ck.busy === 'fix' ? 'Arreglando…' : 'Arreglar'}</Btn>}
+            {x.use && <Btn icon={CheckCircle2} disabled={!!ck.busy} onClick={() => ck.use(canal, x.use)}>Usar esta cuenta</Btn>}</div></li>); })}</ul>}
+      </div>
+    </div>
   );
 }
 
@@ -106,7 +128,7 @@ export function FreeMode({ W, ping, set }) {
       {on && <>
         <ol className="muted sm nx-steps">
           <li><b>Número:</b> usa tu WhatsApp Business actual con «coexistencia» (sigue funcionando en tu celular) o una <b>SIM prepago</b> nueva: cuesta unos pocos miles de pesos y Meta confía en ella. Evita números de apps gratis: Meta los bloquea.</li>
-          <li>Conéctalo arriba con los pasos de WhatsApp oficial. Registrar el número en la API no cuesta nada.</li>
+          <li>Conéctalo con los pasos de WhatsApp oficial. Registrar el número en la API no cuesta nada.</li>
           <li>Listo: lo que te escriban entra a Conversaciones y tus respuestas, las automáticas y las de la IA salen gratis hasta el tope del mes.</li>
         </ol>
         <Row title="Pausar al llegar al tope" text="Si se acaba el cupo gratis del mes, Nexo deja de enviar por WhatsApp hasta el día 1 (los mensajes siguen entrando). Así nunca te llega un cobro sorpresa." checked={cap} onChange={v => upd({ freeCap: v })} />
@@ -128,12 +150,43 @@ export default function ChannelSettings() {
   const S = state.settings; const N = S.nexo || {};
   const owner = server.mode === 'owner' && server.shop?.id ? server.shop : null;
   const [status, setStatus] = useState(null); const [ping, setPing] = useState(null);
-  const set = fn => mutate(st => { st.settings.nexo = structuredClone(st.settings.nexo || {}); fn(st.settings.nexo); });
-  const reload = () => owner && rpc('shop_secret_status', { p_shop: owner.id }).then(setStatus).catch(() => {});
+  const edited = useRef(0); const srv = useRef(server); srv.current = server;
+  const set = fn => { edited.current = Date.now(); mutate(st => { st.settings.nexo = structuredClone(st.settings.nexo || {}); fn(st.settings.nexo); }); };
+  const reload = async () => { if (!owner) return null; try { const x = await rpc('shop_secret_status', { p_shop: owner.id }); setStatus(x); return x; } catch { return null; } };
   const check = () => owner && channelStatus(owner).then(setPing).catch(e => setPing({ error: e.message }));
   useEffect(() => { reload(); check(); }, [owner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!N.whatsapp?.verify) set(n => { n.whatsapp = { ...(n.whatsapp || {}), verify: rand(24) }; }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const W = N.whatsapp || {}; const T = N.sms || {}; const E = N.email || {}; const FB = N.messenger || {}; const IG = N.instagram || {};
+  // Comprobaciones: cada resultado vale solo para los datos con que se hizo (si cambias algo, hay que comprobar de nuevo).
+  const [raw, setRaw] = useState({}); const [busy, setBusy] = useState('');
+  const cfg = useRef(N); cfg.current = N;
+  const sig = (canal, st = status) => { const n = cfg.current; const at = k => st?.[k]?.updatedAt || '';
+    return JSON.stringify(canal === 'whatsapp' ? [n.whatsapp?.phoneId, n.whatsapp?.wabaId, at('wa_token'), at('wa_app_secret')] : canal === 'sms' ? [n.sms?.sid, n.sms?.from, at('twilio_token')]
+      : [n.messenger?.pageId, canal === 'instagram' && n.instagram?.igId, at('fb_page_token'), at('wa_app_secret')]); };
+  const run = async canal => {
+    setBusy(canal);
+    try {
+      // Primero espera a que lo escrito quede guardado: el servidor comprueba lo guardado.
+      for (let i = 0; i < 40 && (Date.now() - edited.current < 1500 || srv.current.saving); i++) await new Promise(ok => setTimeout(ok, 250));
+      if (srv.current.error) throw new Error('No se pudieron guardar los datos: ' + srv.current.error);
+      const out = await channelCheck(owner, canal); const st = await reload(); // al comprobar, el token puede cambiar por el de la página
+      setRaw(x => ({ ...x, [canal]: { ...out, sig: sig(canal, st || status) } }));
+    } catch (e) { setRaw(x => ({ ...x, [canal]: { error: e.message, state: 'duda', sig: sig(canal) } })); } finally { setBusy(''); }
+  };
+  const ck = { raw, busy, run, of: canal => (raw[canal]?.sig === sig(canal) ? raw[canal] : null),
+    fix: async (canal, x) => { setBusy('fix'); try { if (x.act === 'unir-sms') await twilioNumbers(owner, 'numbers-link', { sid: x.sid }); else await channelFix(owner, x.act); await run(canal); } catch (e) { setRaw(y => ({ ...y, [canal]: { ...y[canal], error: 'No se pudo arreglar: ' + e.message } })); setBusy(''); } },
+    use: (canal, v) => { cfg.current = { ...cfg.current, instagram: { ...cfg.current.instagram, igId: v.igId } }; set(n => { n.instagram = { ...n.instagram, igId: v.igId }; }); run(canal); } };
+  const has = { whatsapp: !!(W.phoneId || status?.wa_token?.set), facebook: !!(FB.pageId || status?.fb_page_token?.set), instagram: !!IG.igId, sms: !!(T.sid || status?.twilio_token?.set) };
+  // Al abrir, comprueba solo lo que ya tiene datos.
+  const started = useRef(false);
+  useEffect(() => { if (!owner || !status || started.current) return; started.current = true; (async () => { for (const c of ['whatsapp', 'facebook', 'instagram', 'sms']) if (has[c]) await run(c); })(); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const State = ({ canal, name }) => {
+    const c = ck.of(canal); const n = name ? name + ': ' : '';
+    if (busy === canal) return <Badge tone="gray">{n}Comprobando…</Badge>;
+    if (!has[canal]) return <Badge tone="gray">{n}Sin conectar</Badge>;
+    if (!c || c.state === 'duda') return <Badge tone="gray">{n}Sin comprobar</Badge>;
+    return c.state === 'ok' ? <Badge tone="green"><CheckCircle2 size={12} /> {n}Conectado</Badge> : <Badge tone="yellow"><AlertTriangle size={12} /> {n}Falta algo</Badge>;
+  };
   const AI = N.ai || {}; const setAI = fn => set(n => { n.ai = { ...(n.ai || {}) }; fn(n.ai); });
   const AI_CH = [['web', 'Chat de la tienda'], ['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'], ['instagram', 'Instagram']];
   const auto = N.auto || DEFAULT_AUTO;
@@ -160,31 +213,6 @@ export default function ChannelSettings() {
         {owner && <p className="muted sm">Estado del servidor de mensajes: {ping?.error ? <span className="warn-t"><AlertTriangle size={13} /> {ping.error}</span> : ping ? 'listo ✅' : 'revisando…'}</p>}
       </Card>
 
-      <Card title={<span className="row" style={{ gap: 6 }}><MessageCircle size={16} /> WhatsApp oficial (API de Meta) <Ok on={ping?.whatsapp} /></span>}>
-        <p className="muted sm">Con esto le respondes al cliente <b>desde tu número</b> sin abrir el celular: los mensajes entran y salen por {NEXO.name}, con vistos, plantillas y respuestas automáticas 24/7. Es la vía oficial de WhatsApp Business (la usan las empresas; no te bloquean el número).</p>
-        <ol className="muted sm nx-steps">
-          <li>Entra a <a className="link" href="https://business.facebook.com" target="_blank" rel="noopener">business.facebook.com</a> y crea (o usa) tu portafolio comercial. Verifica la empresa cuando te lo pida.</li>
-          <li>En <a className="link" href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a> → <b>Crear app</b> → tipo <b>Empresa</b> → agrega el producto <b>WhatsApp</b>.</li>
-          <li>En WhatsApp → <b>Configuración de la API</b>, agrega tu número y verifícalo con el código por SMS. <b>Ojo:</b> si hoy usas ese número en la app de WhatsApp Business, Meta te ofrece conectarlo sin perder la app («coexistencia»); con WhatsApp normal hay que pasar el número a la API.</li>
-          <li>Copia el <b>Identificador del número de teléfono</b> y pégalo abajo.</li>
-          <li>En Configuración del negocio → <b>Usuarios del sistema</b>, crea uno con permiso <span className="mono">whatsapp_business_messaging</span>, genera un <b>token permanente</b> y pégalo abajo.</li>
-          <li>En la app → Configuración → Básica, copia la <b>Clave secreta de la app</b> y pégala abajo.</li>
-          <li>En WhatsApp → <b>Configuración → Webhook</b>, pega la URL y el token de verificación de abajo, y suscríbete al campo <span className="mono">messages</span>.</li>
-        </ol>
-        <div className="grid-2">
-          <Field label="Identificador del número de teléfono"><input className="input mono" value={W.phoneId || ''} onChange={e => set(n => { n.whatsapp = { ...n.whatsapp, phoneId: e.target.value.replace(/\D/g, '') }; })} placeholder="1234567890123456" /></Field>
-          <Field label="Identificador de la cuenta de WhatsApp Business (opcional)"><input className="input mono" value={W.wabaId || ''} onChange={e => set(n => { n.whatsapp = { ...n.whatsapp, wabaId: e.target.value.replace(/\D/g, '') }; })} /></Field>
-        </div>
-        {owner ? <>
-          <Secret shop={owner} name="wa_token" label="Token permanente" placeholder="EAAG…" hint="Se guarda solo en el servidor: nadie lo puede leer desde el navegador." status={status} reload={() => { reload(); check(); }} />
-          <Secret shop={owner} name="wa_app_secret" label="Clave secreta de la app" placeholder="32 caracteres" hint="Con ella comprobamos que cada mensaje que entra viene de verdad de Meta." status={status} reload={reload} />
-          <Field label="URL del webhook (pégala en Meta)"><CopyBox value={webhookUrl(owner.slug)} label="URL del webhook" /></Field>
-          <Field label="Token de verificación (pégalo en Meta)"><CopyBox value={W.verify || ''} label="Token de verificación" /></Field>
-        </> : <p className="muted sm">Para conectar WhatsApp oficial, primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
-        <FreeMode W={W} ping={ping} set={set} />
-        <p className="muted sm">Reglas de WhatsApp que {NEXO.name} ya respeta: texto libre solo hasta 24 h después del último mensaje del cliente; después, plantillas aprobadas (<a href="#/automatizaciones/plantillas">Plantillas de WhatsApp</a>; en cada una pon el nombre exacto que tiene en Meta). Los mensajes que te llegan son gratis; las plantillas y difusiones tienen costo según Meta.</p>
-      </Card>
-
       <Card title={<span className="row" style={{ gap: 6 }}><Users size={16} /> Nexo Web · tu equipo y tus clientes</span>}>
         <p className="muted sm">Nexo Web es la app tipo WhatsApp Web: tú y tu equipo atienden todos los chats juntos (asignar, notas internas, etiquetas, tareas, difusiones), y tus clientes ven ahí todas sus conversaciones con tu tienda. Funciona en el computador y en el celular (se puede instalar como app) y avisa cada mensaje nuevo.</p>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -195,19 +223,70 @@ export default function ChannelSettings() {
         <p className="muted sm">Para sumar asesores: Nexo Web → <b>Equipo y tienda</b> → crear invitación (enlace o QR de un solo uso, vence en 7 días). En el computador puedes entrar escaneando un QR con tu celular, sin escribir la clave.</p>
       </Card>
 
-      <Card title={<span className="row" style={{ gap: 6 }}><MessagesSquare size={16} /> Messenger e Instagram <Ok on={ping?.messenger} /></span>}>
-        <p className="muted sm">Los mensajes de tu página de Facebook y de tu Instagram profesional entran a la misma bandeja y respondes desde {NEXO.name}. Usa la misma app de Meta que WhatsApp.</p>
+      <Card title={<span className="row" style={{ gap: 6 }}><Smartphone size={16} /> Tu app de Meta · una sola vez para WhatsApp, Messenger e Instagram</span>}>
+        <p className="muted sm">Es gratis y la haces tú, con tu Facebook. Es más cómodo en un computador. Meta cambia a veces el nombre de los botones: busca el más parecido.</p>
         <ol className="muted sm nx-steps">
-          <li>En tu app de Meta agrega los productos <b>Messenger</b> e <b>Instagram</b> (la cuenta de Instagram debe ser profesional y estar unida a tu página).</li>
-          <li>Genera un <b>token de página</b> (permisos <span className="mono">pages_messaging</span> e <span className="mono">instagram_manage_messages</span>) y pégalo abajo.</li>
-          <li>En Webhooks de Messenger e Instagram usa la <b>misma URL y token de verificación</b> de WhatsApp y suscríbete a <span className="mono">messages</span>.</li>
+          <li>Entra a <a className="link" href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <b>Crear app</b>. Si es tu primera vez, acepta registrarte como desarrollador.</li>
+          <li>Elige el caso de uso <b>Conectar con clientes por WhatsApp</b> y crea (o elige) tu <b>portafolio comercial</b>. Si también quieres Messenger e Instagram, agrégalos luego en <b>Casos de uso → Agregar</b>.</li>
+          <li>En <b>Configuración de la app → Básica</b>, toca <b>Mostrar</b> en «Clave secreta de la app» y pégala aquí abajo.</li>
+          <li>En <a className="link" href="https://business.facebook.com/latest/settings" target="_blank" rel="noopener">Configuración del negocio</a> → <b>Usuarios del sistema</b> → <b>Agregar</b>, con rol administrador. Luego <b>Asignar activos</b>: tu app, tu cuenta de WhatsApp, tu página y tu Instagram, con control total.</li>
+          <li>En ese mismo usuario toca <b>Generar token</b>, elige tu app, vencimiento <b>Nunca</b> (si aparece) y marca los permisos de la lista de abajo. <b>El mismo token sirve para WhatsApp y para la página.</b> Meta lo muestra una sola vez: pégalo en cada tarjeta y toca «Guardar».</li>
+          <li>Cuando todo salga bien en «Comprobar conexión», <b>publica la app</b> (Meta pide un enlace a tu política de privacidad). Sin publicarla, Meta puede no pasarte los mensajes de clientes reales.</li>
+        </ol>
+        <details className="sm nx-perms"><summary>Permisos que debes marcar</summary>
+          <p><b>WhatsApp:</b> <span className="mono">whatsapp_business_messaging, whatsapp_business_management</span></p>
+          <p><b>Página y Messenger:</b> <span className="mono">pages_show_list, pages_messaging, pages_manage_metadata, pages_manage_posts, pages_read_engagement</span></p>
+          <p><b>Instagram:</b> <span className="mono">instagram_basic, instagram_manage_messages, instagram_content_publish</span></p>
+          <p className="muted">Si uno no aparece en la lista, agrega primero ese caso de uso a tu app.</p>
+        </details>
+        {owner ? <>
+          <Secret shop={owner} name="wa_app_secret" label="Clave secreta de la app" placeholder="32 letras y números" hint="Con ella comprobamos que cada mensaje que entra viene de verdad de Meta. Solo se guarda en el servidor." status={status} reload={reload} />
+          <Field label="URL del webhook (pégala en Meta)"><CopyBox value={webhookUrl(owner.slug)} label="URL del webhook" /></Field>
+          <Field label="Token de verificación (pégalo en Meta)" hint="Webhook = la dirección a donde Meta avisa cada mensaje nuevo. Es la misma para WhatsApp, Messenger e Instagram."><CopyBox value={W.verify || ''} label="Token de verificación" /></Field>
+        </> : <p className="muted sm">Para conectar Meta, primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
+      </Card>
+
+      <Card title={<span className="row" style={{ gap: 6 }}><MessageCircle size={16} /> WhatsApp oficial (API de Meta) <State canal="whatsapp" /></span>}>
+        <p className="muted sm">Con esto le respondes al cliente <b>desde tu número</b> sin abrir el celular: los mensajes entran y salen por {NEXO.name}, con vistos, plantillas y respuestas automáticas 24/7. Es la vía oficial de WhatsApp Business.</p>
+        <ol className="muted sm nx-steps">
+          <li>Haz primero la tarjeta de arriba, «Tu app de Meta».</li>
+          <li>En tu app → WhatsApp → <b>Configuración de la API</b>, agrega tu número y verifícalo con el código que te llega. <b>Ojo:</b> si ese número ya está en WhatsApp normal, dejará de funcionar ahí. Si está en la app WhatsApp Business, úsalo solo si Meta te ofrece conservarla («coexistencia»); si no, usa otro número.</li>
+          <li>De esa misma pantalla copia los dos identificadores y pégalos abajo. Son números largos, no tu celular.</li>
+          <li>Pega el token del usuario del sistema y toca «Guardar». No uses el «token temporal» de esa pantalla: vence en pocas horas.</li>
+          <li>En WhatsApp → <b>Configuración → Webhook</b>, pega la URL y el token de verificación, toca «Verificar y guardar» y activa el campo <span className="mono">messages</span>.</li>
+          <li>Toca «Comprobar conexión».</li>
         </ol>
         <div className="grid-2">
-          <Field label="Identificador de la página de Facebook"><input className="input mono" value={FB.pageId || ''} onChange={e => set(n => { n.messenger = { ...n.messenger, pageId: e.target.value.replace(/\D/g, '') }; })} placeholder="1234567890" /></Field>
-          <Field label="Identificador de la cuenta de Instagram"><input className="input mono" value={IG.igId || ''} onChange={e => set(n => { n.instagram = { ...n.instagram, igId: e.target.value.replace(/\D/g, '') }; })} placeholder="17841400000000000" /></Field>
+          <Field label="Identificador del número de teléfono"><input className="input mono" inputMode="numeric" value={W.phoneId || ''} onChange={e => set(n => { n.whatsapp = { ...n.whatsapp, phoneId: e.target.value.replace(/\D/g, '') }; })} placeholder="1234567890123456" /></Field>
+          <Field label="Identificador de la cuenta de WhatsApp Business"><input className="input mono" inputMode="numeric" value={W.wabaId || ''} onChange={e => set(n => { n.whatsapp = { ...n.whatsapp, wabaId: e.target.value.replace(/\D/g, '') }; })} placeholder="1234567890123456" /></Field>
         </div>
-        {owner ? <Secret shop={owner} name="fb_page_token" label="Token de la página" placeholder="EAAG…" hint="Se guarda solo en el servidor." status={status} reload={() => { reload(); check(); }} />
-          : <p className="muted sm">Primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
+        {owner && <>
+          <Secret shop={owner} name="wa_token" label="Token de WhatsApp" placeholder="EAAG…" hint="Se guarda solo en el servidor: nadie lo puede leer desde el navegador." status={status} reload={() => { reload(); check(); }} />
+          <Check canal="whatsapp" ck={ck} />
+        </>}
+        <FreeMode W={W} ping={ping} set={set} />
+        <p className="muted sm">Reglas de WhatsApp que {NEXO.name} ya respeta: texto libre solo hasta 24 h después del último mensaje del cliente; después, plantillas aprobadas (<a href="#/automatizaciones/plantillas">Plantillas de WhatsApp</a>; en cada una pon el nombre exacto que tiene en Meta). Los mensajes que te llegan son gratis; las plantillas y difusiones tienen costo según Meta.</p>
+      </Card>
+
+      <Card title={<span className="row" style={{ gap: 6, flexWrap: 'wrap' }}><MessagesSquare size={16} /> Messenger e Instagram <State canal="facebook" name="Facebook" /><State canal="instagram" name="Instagram" /></span>}>
+        <p className="muted sm">Los mensajes de tu página de Facebook y de tu Instagram entran a la misma bandeja, y desde Nexlora Business puedes programar publicaciones en las dos.</p>
+        <ol className="muted sm nx-steps">
+          <li>Haz primero la tarjeta «Tu app de Meta» y agrega ahí los casos de uso de <b>Messenger</b>, <b>Instagram</b> y <b>administrar tu página</b>.</li>
+          <li>Tu Instagram debe ser <b>profesional</b> (gratis, en la configuración de Instagram) y estar <b>unido a tu página</b> de Facebook.</li>
+          <li>El identificador de la página está en tu página → <b>Información → Transparencia de la página</b>. Pégalo abajo.</li>
+          <li>Pega el token del usuario del sistema (el mismo de WhatsApp) y toca «Guardar».</li>
+          <li>En la configuración de Messenger y en la de Instagram de tu app, pega la <b>misma URL y token de verificación</b> en Webhooks y activa <span className="mono">messages</span> en los dos.</li>
+          <li>Toca «Comprobar conexión». El identificador de Instagram lo buscamos nosotros.</li>
+        </ol>
+        <div className="grid-2">
+          <Field label="Identificador de la página de Facebook"><input className="input mono" inputMode="numeric" value={FB.pageId || ''} onChange={e => set(n => { n.messenger = { ...n.messenger, pageId: e.target.value.replace(/\D/g, '') }; })} placeholder="1234567890" /></Field>
+          <Field label="Identificador de Instagram" hint="Déjalo vacío y toca «Comprobar conexión» en Instagram."><input className="input mono" inputMode="numeric" value={IG.igId || ''} onChange={e => set(n => { n.instagram = { ...n.instagram, igId: e.target.value.replace(/\D/g, '') }; })} placeholder="17841400000000000" /></Field>
+        </div>
+        {owner ? <>
+          <Secret shop={owner} name="fb_page_token" label="Token de la página" placeholder="EAAG…" hint="Se guarda solo en el servidor. Si pegas el del usuario del sistema, al comprobar lo cambiamos por el de tu página." status={status} reload={() => { reload(); check(); }} />
+          <h4 className="sm">Facebook y Messenger</h4><Check canal="facebook" ck={ck} />
+          <h4 className="sm">Instagram</h4><Check canal="instagram" ck={ck} />
+        </> : <p className="muted sm">Primero conecta la tienda al servidor (Configuración → Servidor y cuenta).</p>}
       </Card>
 
       <Card title={<span className="row" style={{ gap: 6 }}><Sparkles size={16} /> IA de {NEXO.name} (Claude) <Ok on={ping?.ai} text="Activa" /></span>}>
@@ -258,12 +337,13 @@ export default function ChannelSettings() {
         <div className="nx-sim">{sim.length ? sim.map(r => <div key={r.key} className="bubble tienda"><div className="bubble-tag">{r.kind}</div>{r.text}</div>) : <p className="muted sm">Con ese mensaje no saldría ninguna respuesta automática.</p>}</div>
       </Card>
 
-      <Card title={<span className="row" style={{ gap: 6 }}><MessageSquare size={16} /> SMS (Twilio) <Ok on={ping?.sms} /></span>}>
+      <Card title={<span className="row" style={{ gap: 6 }}><MessageSquare size={16} /> SMS (Twilio) <State canal="sms" /></span>}>
         <p className="muted sm">Para clientes sin WhatsApp o avisos importantes. Twilio cobra por mensaje (revisa su tarifa para Colombia).</p>
         <ol className="muted sm nx-steps">
-          <li>Crea tu cuenta en <a className="link" href="https://www.twilio.com" target="_blank" rel="noopener">twilio.com</a> y compra un número con SMS.</li>
-          <li>Copia el <b>Account SID</b> y el <b>Auth Token</b> de la consola y pégalos abajo.</li>
-          <li>En el número → <b>Messaging → A message comes in</b>, pega la URL de abajo (método POST).</li>
+          <li>Crea tu cuenta en <a className="link" href="https://www.twilio.com" target="_blank" rel="noopener">twilio.com</a>. La de prueba es gratis, pero solo escribe a números que verifiques.</li>
+          <li>En la página de inicio de Twilio, en <b>Account Info</b>, copia el <b>Account SID</b> (empieza por AC) y el <b>Auth Token</b>. Pégalos abajo y toca «Guardar».</li>
+          <li>Elige un número que ya tengas o busca uno en <b>Conseguir número</b>. Comprar cuesta dinero cada mes: te mostramos el precio y pedimos confirmar.</li>
+          <li>Toca «Comprobar conexión».</li>
         </ol>
         <div className="grid-2">
           <Field label="Account SID"><input className="input mono" value={T.sid || ''} onChange={e => set(n => { n.sms = { ...n.sms, sid: e.target.value.trim() }; })} placeholder="AC…" /></Field>
@@ -271,7 +351,8 @@ export default function ChannelSettings() {
         </div>
         {owner && <>
           <Secret shop={owner} name="twilio_token" label="Auth Token" placeholder="32 caracteres" hint="Con él enviamos y comprobamos la firma de cada SMS que entra." status={status} reload={() => { reload(); check(); }} />
-          <Field label="URL para «A message comes in»" hint="Los números que compres desde aquí ya quedan con esta URL."><CopyBox value={webhookUrl(owner.slug, 'sms')} label="URL de SMS" /></Field>
+          <Check canal="sms" ck={ck} />
+          <Field label="URL para «A message comes in»" hint="Solo si prefieres pegarla a mano en Twilio: los números que compres o elijas aquí ya quedan con ella."><CopyBox value={webhookUrl(owner.slug, 'sms')} label="URL de SMS" /></Field>
           {/^AC[0-9a-fA-F]{32}$/.test(T.sid || '') && status?.twilio_token?.set
             ? <NumberShop shop={owner} current={T.from || ''} onUse={phone => set(n => { n.sms = { ...n.sms, from: phone }; })} />
             : <p className="muted sm"><Phone size={13} /> Cuando guardes el Account SID y el Auth Token podrás <b>buscar y comprar números</b> aquí mismo.</p>}

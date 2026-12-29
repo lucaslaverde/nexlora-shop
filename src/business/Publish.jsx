@@ -17,7 +17,7 @@ const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate
 const localInput = d => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 export default function Publish({ q }) {
-  const { shop, rank, threads, settings, meta } = useBiz();
+  const { shop, rank, threads, meta } = useBiz();
   const [posts, setPosts] = useState(null); const [err, setErr] = useState('');
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [edit, setEdit] = useState(null); const [view, setView] = useState(() => matchMedia('(max-width: 760px)').matches ? 'lista' : 'mes');
@@ -34,7 +34,7 @@ export default function Publish({ q }) {
     if (q.get('nueva') && rank >= 3) { setEdit({}); history.replaceState(null, '', '#/publicar'); }
     const v = q.get('ver'); if (v) { const p = posts.find(x => x.id === v); if (p) setEdit({ post: p }); history.replaceState(null, '', '#/publicar'); }
   }, [posts]);
-  const connected = Object.keys(NETWORKS).filter(k => meta?.[k] || settings?.social?.[k]?.connected);
+  const connected = Object.keys(NETWORKS).filter(k => meta?.[k] === true);
   // Mejor hora: cuando más te escriben tus clientes (últimos chats).
   const bestHour = useMemo(() => {
     const h = Array(24).fill(0); threads.forEach(t => { if (t.last_in_at) h[new Date(t.last_in_at).getHours()]++; });

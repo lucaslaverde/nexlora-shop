@@ -102,3 +102,16 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 98. Celular: «Más» muestra cuántas tareas atrasadas hay (antes el aviso quedaba escondido).
 99. Contraste: los textos grises claros (barra de abajo, fechas de gráficos, títulos del buscador) ahora se leen bien.
 100. Celulares pequeños (360 px): pasada por las secciones principales; Equipo y niveles ya no se sale; con prueba.
+
+## Después de las 100: conectar canales y dueño nuevo en el celular (28/12)
+
+101. Canales: «Conectado» salía solo por tener una clave pegada. Ahora «Comprobar conexión» le pregunta a Meta y a Twilio y muestra cada paso (bien, falta, ojo o sin comprobar) con qué hacer. Si cambias un dato o el proveedor no responde, deja de decir conectado.
+102. Canales: tarjeta «Tu app de Meta» con los pasos vigentes de Meta (casos de uso, usuario del sistema, permisos exactos para mensajes y para publicar). El mismo token sirve para WhatsApp y la página: al comprobar se cambia por el de la página.
+103. Canales: «Arreglar» une la cuenta de WhatsApp o la página con la app (sin eso Meta no avisa los mensajes) y apunta el número de Twilio a Nexo. El identificador de Instagram se encuentra solo.
+104. Social, Publicar y Ajustes: «Conectada» solo si Meta lo confirma; si el token vence o falta un permiso, dice qué hacer.
+105. NexSocial: Business y el panel saben cuándo NexSocial aceptó el código (función nexsocial_link_status, migración 2026-12-28-nexsocial-estado con deshacer).
+106. Claves de canales: el navegador ofrecía guardarlas como contraseña de la cuenta; ahora se ocultan sin ser campo de contraseña.
+107. Dueño nuevo a 390 y 360 px (contacto, embudo, publicación, estadísticas, Social): sin bloqueos; Contactos vacío ahora explica cómo agregar a mano.
+
+Pruebas nuevas: `pruebas/businessedge.mjs` (función con Meta y Twilio simulados) y `pruebas/canalesweb.mjs canales|negocio` (Chrome, puertos 4405/54405 y 4415/54415).
+Sin probar con cuentas reales: falta que Lucas conecte Meta y Twilio.

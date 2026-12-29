@@ -1,9 +1,14 @@
 // Nexlora Business · publicar en Instagram y Facebook con la API oficial de Meta (Graph API).
 //   POST /business?accion=vencidas   ← la base la llama cada 5 min (cabecera x-nexo-internal)
 //   POST /business?accion=publicar   ← «Publicar ahora» desde la app (sesión del equipo, supervisor o más)
-//   GET  /business?accion=estado&shop=<id>  ← qué redes están listas (sin mostrar claves)
+//   GET  /business?accion=estado&shop=<id>  ← qué redes pueden publicar, preguntándole a Meta (sin mostrar claves)
+//   POST /business?accion=comprobar  ← { shop, canal } solo el dueño: revisa el canal contra Meta o Twilio
+//   POST /business?accion=arreglar   ← { shop, que } solo el dueño: une su cuenta de WhatsApp o su página con su app
 // Claves solo en shop_secrets (fb_page_token). Ids públicos en shop_admin.data.settings.nexo.{messenger.pageId, instagram.igId}.
 // Nada de vías no oficiales: solo graph.facebook.com.
+
+// @ts-ignore: módulo JS
+import { checkWhatsapp, checkFacebook, checkInstagram, checkSms, publishReady, joinWhatsapp, joinPage, stateOf } from './canales.js';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -30,6 +35,24 @@ async function meta(shop: string): Promise<Meta> {
   const token = (await rest(`shop_secrets?shop_id=eq.${shop}&name=eq.fb_page_token&select=value`))?.[0]?.value ?? '';
   const v = a?.whatsapp?.version;
   return { version: /^v\d{2}\.\d$/.test(v || '') ? v : 'v26.0', token, pageId: String(a?.messenger?.pageId || ''), igId: String(a?.instagram?.igId || '') };
+}
+
+// Todo lo que se necesita para comprobar un canal. Las claves nunca salen de aquí.
+async function channelCfg(shop: string) {
+  const [s, a, sec] = await Promise.all([rest(`shops?id=eq.${shop}&select=slug`), rest(`shop_admin?shop_id=eq.${shop}&select=nexo:data->settings->nexo`),
+    rest(`shop_secrets?shop_id=eq.${shop}&name=in.(wa_token,wa_app_secret,fb_page_token,twilio_token)&select=name,value`)]);
+  const n = a?.[0]?.nexo || {}; const k = Object.fromEntries((sec || []).map((x: any) => [x.name, x.value]));
+  const id = (v: unknown) => String(v || '').replace(/\D/g, ''); const v = n.whatsapp?.version;
+  return { version: /^v\d{2}\.\d$/.test(v || '') ? v : 'v26.0', hook: `${SUPABASE_URL}/functions/v1/nexo?tienda=${s?.[0]?.slug || ''}`,
+    waToken: k.wa_token || '', appSecret: k.wa_app_secret || '', pageToken: k.fb_page_token || '', smsToken: k.twilio_token || '',
+    phoneId: id(n.whatsapp?.phoneId), wabaId: id(n.whatsapp?.wabaId), pageId: id(n.messenger?.pageId), igId: id(n.instagram?.igId), smsSid: String(n.sms?.sid || '').trim(), smsFrom: String(n.sms?.from || '') };
+}
+// El estado se guarda un rato en memoria para no preguntarle a Meta en cada visita.
+const readyCache = new Map<string, { at: number; key: string; out: any }>();
+async function ready(shop: string) {
+  const c = await channelCfg(shop); const key = JSON.stringify([c.pageToken, c.pageId, c.igId, c.appSecret, c.version]); const hit = readyCache.get(shop);
+  if (hit && hit.key === key && Date.now() - hit.at < (hit.out.facebook.ok || hit.out.instagram.ok ? 5 : 1) * 60e3) return hit.out;
+  const out = await publishReady(c); readyCache.set(shop, { at: Date.now(), key, out }); return out;
 }
 
 // Enlace temporal (1 h) para que Meta descargue la foto del bucket privado.
@@ -146,8 +169,25 @@ Deno.serve(async req => {
     if (accion === 'estado') {
       const shop = new URL(req.url).searchParams.get('shop') || '';
       if (!UUID.test(shop) || (await rpc('nx_shop_rank', { p_shop: shop }, jwt)) < 1) return json({ ok: false, error: 'Sin permiso' }, 403);
-      const m = await meta(shop);
-      return json({ ok: true, facebook: !!(m.pageId && m.token), instagram: !!(m.igId && m.token) });
+      const r = await ready(shop);
+      return json({ ok: true, facebook: r.facebook.ok, instagram: r.instagram.ok, why: { facebook: r.facebook.why, instagram: r.instagram.why } });
+    }
+    if ((accion === 'comprobar' || accion === 'arreglar') && req.method === 'POST') {
+      const b = await req.json().catch(() => ({})); const shop = String(b.shop || '');
+      if (!UUID.test(shop) || (await rpc('nx_shop_rank', { p_shop: shop }, jwt)) < 5) return json({ ok: false, error: 'Solo el dueño de la tienda conecta los canales.' }, 403);
+      const c = await channelCfg(shop); readyCache.delete(shop);
+      if (accion === 'arreglar') {
+        if (b.que !== 'unir-whatsapp' && b.que !== 'unir-pagina') return json({ ok: false, error: 'Acción no válida' }, 400);
+        const err = b.que === 'unir-whatsapp' ? await joinWhatsapp(c) : await joinPage(c);
+        return err ? json({ ok: false, error: err }, 400) : json({ ok: true });
+      }
+      const swap = async (r: any) => { // pegaron el token del usuario del sistema: se guarda el de la página, que es el que sirve para enviar y publicar
+        if (r.swap) await rest(`shop_secrets?shop_id=eq.${shop}&name=eq.fb_page_token`, { method: 'PATCH', body: JSON.stringify({ value: r.swap, updated_at: new Date().toISOString() }) });
+        return r.items;
+      };
+      const items = b.canal === 'whatsapp' ? await checkWhatsapp(c) : b.canal === 'sms' ? await checkSms(c)
+        : b.canal === 'facebook' ? await swap(await checkFacebook(c)) : b.canal === 'instagram' ? await swap(await checkInstagram(c)) : null;
+      return items ? json({ ok: true, state: stateOf(items), items, at: new Date().toISOString() }) : json({ ok: false, error: 'Canal no válido' }, 400);
     }
     if (accion === 'publicar' && req.method === 'POST') {
       const { post } = await req.json().catch(() => ({}));

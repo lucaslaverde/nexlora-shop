@@ -36,7 +36,7 @@ export default function Contacts({ id, q }) {
           </div>
         </div>
         <div className="bz-scroll">
-          {!ready && !contacts.length ? <p className="bz-help" style={{ padding: 16 }}>Cargando contactos…</p> : list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'} action={contacts.length > 0 && <button className="bz-btn ghost sm" onClick={() => { setQ(''); setStage(''); setTag(''); setOwn(''); }}>Quitar filtros</button>}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola.'}</Empty>
+          {!ready && !contacts.length ? <p className="bz-help" style={{ padding: 16 }}>Cargando contactos…</p> : list.length === 0 ? <Empty icon={Users} title={contacts.length ? 'Nadie coincide' : 'Aún no hay contactos'} action={contacts.length > 0 && <button className="bz-btn ghost sm" onClick={() => { setQ(''); setStage(''); setTag(''); setOwn(''); }}>Quitar filtros</button>}>{contacts.length ? 'Prueba con otra búsqueda o quita los filtros.' : 'Cada persona que escribe por cualquier canal se vuelve un contacto aquí, sola. También puedes agregarla con «Nuevo».'}</Empty>
             : <div className="bz-rows">{list.slice(0, max).map(c => (
               <a key={c.id} className={`bz-row ${c.id === id ? 'on' : ''}`} href={`#/contactos/${c.id}`}>
                 <Avatar name={c.name} size={38} />

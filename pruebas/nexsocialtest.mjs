@@ -46,6 +46,12 @@ ok((await q('select count(*)::int n from public.nexsocial_links where code_hash 
 const fourth = await create(DUE);
 for (let i = 0; i < 50; i++) await redeem('ZZZZZZZZZZ');
 ok((await redeem(fourth.code))?.slug === 'nexlora-3d', 'los intentos fallidos de otros no bloquean el canje de una tienda');
+const estado = who => as(who, () => q('select public.nexsocial_link_status($1) r', [shop.id])).then(r => r.rows[0].r);
+ok(!!(await estado(DUE)).linked_at, 'el dueño ve cuándo NexSocial aceptó el código');
+ok(/permiso/i.test(await err(() => estado(OTRO))) && /permission|permiso/i.test(await err(() => estado('anon'))), 'ni un extraño ni alguien sin sesión ven el estado');
+await q('delete from public.nexsocial_links'); await create(DUE); ok((await estado(DUE)).linked_at === null, 'con un código sin usar sigue sin conectar');
+const mig = f => readFileSync(ROOT + '/supabase/migraciones/2026-12-28-nexsocial-estado' + f + '.sql', 'utf8');
+await db.exec(mig('-deshacer')); ok(!(await q(`select to_regprocedure('public.nexsocial_link_status(uuid)') t`)).rows[0].t, 'el deshacer del estado lo quita'); await db.exec(mig('')); await db.exec(mig('')); ok((await estado(DUE)).linked_at === null, 'la migración del estado se puede correr dos veces');
 const undo = readFileSync(ROOT + '/supabase/migraciones/2026-12-23-nexsocial-conexion-deshacer.sql', 'utf8');
 await db.exec(undo);
 ok(!(await q(`select to_regclass('public.nexsocial_links') t`)).rows[0].t, 'el archivo de deshacer quita todo');

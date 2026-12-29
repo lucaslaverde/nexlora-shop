@@ -5,6 +5,9 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
+import { BUENO, responder } from './metafalsa.mjs';
+import { checkWhatsapp, checkFacebook, checkInstagram, checkSms, publishReady, joinWhatsapp, joinPage, stateOf } from '../supabase/functions/business/canales.js';
+
 const ROOT = process.argv[2]; const PORT = +(process.argv[3] || 54321);
 const db = new PGlite();
 await db.exec(`
@@ -96,6 +99,16 @@ const send = (res, status, data, extra = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': 'content-range', ...extra });
   res.end(data === undefined ? '' : JSON.stringify(data));
 };
+// Meta y Twilio falsos + los datos de canales de una tienda (como channelCfg de la función «business»).
+const meta = BUENO(); const realFetch = globalThis.fetch;
+globalThis.fetch = async (u, init) => (/graph\.facebook\.com|api\.twilio\.com/.test(String(u)) ? responder(meta, u, init) : realFetch(u, init));
+async function channelCfg(v, by) {
+  const s = (await sq(`select s.id, s.slug, a.data->'settings'->'nexo' nexo from public.shops s left join public.shop_admin a on a.shop_id = s.id where s.${by}::text = $1`, [v])).rows[0] || {};
+  const k = Object.fromEntries((await sq('select name, value from public.shop_secrets where shop_id::text = $1', [s.id || ''])).rows.map(x => [x.name, x.value])); const n = s.nexo || {};
+  const hook = `http://localhost:${PORT}/functions/v1/nexo?tienda=${s.slug}`; meta.hook = hook;
+  return { version: 'v26.0', hook, waToken: k.wa_token || '', appSecret: k.wa_app_secret || '', pageToken: k.fb_page_token || '', smsToken: k.twilio_token || '', phoneId: n.whatsapp?.phoneId || '', wabaId: n.whatsapp?.wabaId || '',
+    pageId: n.messenger?.pageId || '', igId: n.instagram?.igId || '', smsSid: n.sms?.sid || '', smsFrom: n.sms?.from || '' };
+}
 export const stats = { rpc: {}, rest: 0 };
 createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204);
@@ -142,8 +155,23 @@ createServer(async (req, res) => {
         const m = await serial(() => db.query(`select public.nexo_srv_out($1, $2, 'out', $3, '', 'ok', $4, $5, $6) r`, [r.rows[0].id, body.thread, body.text, JSON.stringify({ by: body.by || 'Yo' }), sub, body.replyTo || null]));
         return send(res, 200, { ok: true, message: m.rows[0].r, thread: body.thread });
       }
-      if (body.action === 'ping') return send(res, 200, { ok: true });
+      const cfg = await channelCfg(url.searchParams.get('tienda'), 'slug');
+      if (body.action === 'ping') return send(res, 200, { ok: true, whatsapp: !!(cfg.phoneId && cfg.waToken), messenger: !!((cfg.pageId || cfg.igId) && cfg.pageToken), sms: !!(cfg.smsSid && cfg.smsToken) });
+      if (body.action === 'numbers-mine') return send(res, 200, { ok: true, numbers: [{ sid: 'PN' + 'a'.repeat(32), phone: meta.tw.number, name: 'Mi número', sms: true, linked: !!meta.tw.url }] });
+      if (body.action === 'numbers-link') { meta.tw.url = cfg.hook + '&canal=sms'; return send(res, 200, { ok: true, number: { sid: body.sid, phone: meta.tw.number, linked: true } }); }
       return send(res, 400, { ok: false, error: 'acción' });
+    }
+    // Función «business»: la comprobación de canales es la real (canales.js); Meta y Twilio son de mentira.
+    if (url.pathname === '/prueba/meta') { Object.assign(meta, body, { tw: { ...meta.tw, ...(body.tw || {}) } }); return send(res, 200, { ok: true }); }
+    if (url.pathname === '/functions/v1/business') {
+      const accion = url.searchParams.get('accion'); const shop = body.shop || url.searchParams.get('shop');
+      const rank = await rpcCall('nx_shop_rank', { p_shop: shop }, sub).catch(() => 0); const c = await channelCfg(shop, 'id');
+      if (accion === 'estado') { if (rank < 1) return send(res, 403, { ok: false }); const r = await publishReady(c); return send(res, 200, { ok: true, facebook: r.facebook.ok, instagram: r.instagram.ok, why: { facebook: r.facebook.why, instagram: r.instagram.why } }); }
+      if (rank < 5) return send(res, 403, { ok: false, error: 'Solo el dueño de la tienda conecta los canales.' });
+      if (accion === 'arreglar') { const e = body.que === 'unir-whatsapp' ? await joinWhatsapp(c) : await joinPage(c); return send(res, e ? 400 : 200, e ? { ok: false, error: e } : { ok: true }); }
+      let r = await { whatsapp: checkWhatsapp, facebook: checkFacebook, instagram: checkInstagram, sms: checkSms }[body.canal](c);
+      if (r.swap) await sq(`update public.shop_secrets set value = $2, updated_at = now() where shop_id = $1 and name = 'fb_page_token'`, [shop, r.swap]);
+      r = r.items || r; return send(res, 200, { ok: true, state: stateOf(r), items: r });
     }
     // ---- rpc ----
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);

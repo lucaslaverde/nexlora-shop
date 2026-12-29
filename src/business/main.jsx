@@ -87,7 +87,8 @@ function App() {
   const [links, setLinks] = useState({});
   const [deals, setDeals] = useState([]);
   const [settings, setSettings] = useState(null);
-  const [meta, setMeta] = useState(null); // qué redes de Meta están listas para publicar
+  const [meta, setMeta] = useState(null); // qué redes de Meta están listas para publicar (Meta lo confirma)
+  const loadMeta = id => D.metaStatus(id).then(m => { if (shopRef.current === id) setMeta(m); });
   const [err, setErr] = useState('');
   const [ready, setReady] = useState(false); // ya llegaron los datos de la tienda abierta
   const [failed, setFailed] = useState(false); const [online, setOnline] = useState(navigator.onLine);
@@ -133,7 +134,7 @@ function App() {
     if (!shop) return;
     setThreads([]); setContacts([]); setDeals([]); setSettings(null); setMeta(null); setTasks([]); setQuick([]); setLinks({}); setReady(false); setFailed(false);
     load(shop.id);
-    D.metaStatus(shop.id).then(m => { if (shopRef.current === shop.id) setMeta(m); });
+    loadMeta(shop.id);
   }, [shop?.id]);
 
   // Tiempo real: chats (de Nexo) y contactos/oportunidades (de Business), solo de la tienda abierta.
@@ -169,7 +170,7 @@ function App() {
   useEffect(() => { setMore(false); }, [hash]);
 
   const ctx = useMemo(() => ({ me, shop, shops, rank, threads, setThreads, tasks, setTasks, quick, setQuick, ready, team, contacts, setContacts, links, deals, setDeals, settings, setSettings, meta,
-    reload: () => shop && loadShop(shop.id), stages: settings?.stages || D.DEFAULT_STAGES }),
+    reload: () => shop && loadShop(shop.id), reloadMeta: () => shop && loadMeta(shop.id), stages: settings?.stages || D.DEFAULT_STAGES }),
   [me, shop, shops, rank, threads, tasks, quick, team, contacts, links, deals, settings, meta, ready]);
 
   if (sess === undefined) return <div className="nx-center"><img src="brand/business-icon.svg" alt="Cargando" width="56" height="56" className="nx-logo pulse" style={{ background: 'none', boxShadow: 'none' }} /></div>;

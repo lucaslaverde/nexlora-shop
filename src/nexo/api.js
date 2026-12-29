@@ -80,6 +80,17 @@ export async function channelStatus(shop) {
   if (!r.ok) throw new Error(r.status === 404 ? 'La función «nexo» aún no está desplegada.' : 'El servidor respondió ' + r.status);
   return r.json();
 }
+// Comprobar un canal de verdad contra Meta o Twilio (solo el dueño) y arreglos de un clic. Función «business».
+async function bizAction(accion, body) {
+  const c = await sb(); const { data: { session } } = await c.auth.getSession();
+  let r; try { r = await fetch(`${getConfig()?.url || ''}/functions/v1/business?accion=${accion}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session?.access_token, apikey: getConfig().key }, body: JSON.stringify(body) }); }
+  catch { throw new Error('No se pudo hablar con el servidor. Revisa tu conexión e intenta de nuevo.'); }
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.ok) throw new Error(out.error || 'El servidor respondió ' + r.status + '. Intenta de nuevo.');
+  return out;
+}
+export const channelCheck = (shop, canal) => bizAction('comprobar', { shop: shop.id, canal });
+export const channelFix = (shop, que) => bizAction('arreglar', { shop: shop.id, que });
 // Números reales de Twilio (solo el dueño): action = numbers-search | numbers-mine | numbers-buy | numbers-link.
 export async function twilioNumbers(shop, action, args = {}) {
   const c = await sb(); const { data: { session } } = await c.auth.getSession();

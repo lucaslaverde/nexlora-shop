@@ -3131,3 +3131,13 @@ grant execute on function public.biz_ads(uuid, int) to authenticated;
 alter function public.biz_today(uuid) set timezone to 'America/Bogota';
 alter function public.biz_stats(uuid, int) set timezone to 'America/Bogota';
 alter function public.biz_ads(uuid, int) set timezone to 'America/Bogota';
+
+-- ---------- NexSocial: ¿ya usó el código? (migración 2026-12-28-nexsocial-estado) ----------
+create or replace function public.nexsocial_link_status(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.nx_shop_rank(p_shop) < 1 then raise exception 'Sin permiso'; end if;
+  return jsonb_build_object('linked_at', (select max(used_at) from public.nexsocial_links where shop_id = p_shop));
+end $$;
+revoke execute on function public.nexsocial_link_status(uuid) from public, anon;
+grant execute on function public.nexsocial_link_status(uuid) to authenticated;
