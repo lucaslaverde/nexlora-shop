@@ -1,5 +1,9 @@
 # Cambios de Nexlora Shop
 
+## 28 de diciembre de 2026 · WhatsApp con nombre de usuario
+
+- Los clientes que ocultan su celular en WhatsApp ya entran a Nexo y se les puede responder. `chat_threads.wa_user` guarda el identificador de Meta; función `nexo` v7 y migración `2026-12-28-whatsapp-usuario.sql`.
+
 ## 28 de diciembre de 2026 · Seguridad
 
 - Los enlaces de secciones, menús, pie, créditos y chat pasan por `safeLink`: `javascript:` y `data:` ya no funcionan. Usarlo en todo enlace nuevo que escriba alguien.

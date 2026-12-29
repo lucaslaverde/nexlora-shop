@@ -115,3 +115,5 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 
 Pruebas nuevas: `pruebas/businessedge.mjs` (función con Meta y Twilio simulados) y `pruebas/canalesweb.mjs canales|negocio` (Chrome, puertos 4405/54405 y 4415/54415).
 Sin probar con cuentas reales: falta que Lucas conecte Meta y Twilio.
+
+108. WhatsApp con nombre de usuario: Meta puede ocultar el celular y mandar solo su identificador (BSUID). Antes ese mensaje se perdía. Ahora entra, se le responde, el chat se une solo cuando aparece el celular y un cambio de número deja una nota interna. Migración 2026-12-28-whatsapp-usuario (con deshacer), función `nexo` v7. Probado con mensajes simulados.

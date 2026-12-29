@@ -90,7 +90,7 @@ ok((await q(`select status from public.chat_messages where ext_id = 'wamid.out'`
 // Avisos ntfy: uno por conversación cada 10 minutos
 const avisos = (await q('select body from net.salida')).rows.map(r => r.body).filter(b => b && b.topic); // solo ntfy (v2 también despierta la función)
 ok(avisos.length === 2 && avisos.every(a => a.topic === 'nexlora-x'), `avisa al dueño una vez por chat nuevo (${avisos.length})`);
-ok(avisos.some(a => /WhatsApp/.test(a.title) && /^Pedro:/.test(a.message)), 'el aviso dice canal y nombre de pila');
+ok(avisos.some(a => /WhatsApp/.test(a.title) && !/Pedro/.test(a.title + a.message)), 'el aviso dice el canal, sin el nombre ni el texto del cliente');
 
 // Secretos
 const e4 = await as(A, () => err(() => q(`select public.set_shop_secret($1, 'wa_app_secret', 'no-es-hex')`, [shop])));
