@@ -18,7 +18,9 @@ export function minutesToCutoff(state, now = Date.now()) {
 // Día en que sale el pedido. En impresión 3D se imprime bajo pedido: depende de la cola del taller.
 export function shipDay(state, now = Date.now(), hours = 0) {
   const start = minutesToCutoff(state, now) > 0 ? new Date(now) : addShipDays(now, 1);
-  return state.settings.print3d ? addShipDays(start, workshopDays(state, hours)) : start;
+  if (state.settings.print3d) return addShipDays(start, workshopDays(state, hours));
+  // Tiendas por encargo: días hábiles para tener el producto antes de despachar (Configuración → Envíos).
+  return addShipDays(start, Math.max(0, Number(state.settings.shipping?.prepDays) || 0));
 }
 export function deliveryRange(state, zoneDays, now = Date.now(), hours = 0) {
   const d = (zoneDays || '1-3').match(/\d+/g)?.map(Number) || [1, 3];

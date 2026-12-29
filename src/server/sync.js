@@ -268,6 +268,11 @@ export function ingest(st, { orders, inbox, stock }) {
       if (o) applyPayment(st, o, it);
     } else if (it.type === 'contacto' && it.quote) {
       submitQuote(st, { untrusted: true, name: String(it.name || '').slice(0, 80), phone: String(it.phone || '').slice(0, 20), email: String(it.email || '').slice(0, 120), city: String(it.city || '').slice(0, 60) }, it.quote);
+    } else if (it.type === 'contacto' && it.formId === 'aroma-quiz') {
+      // «Encuentra tu aroma»: no es un formulario del panel. Solo se aceptan sus propias etiquetas.
+      const d = it.data && typeof it.data === 'object' ? it.data : {}; const email = String(d.correo || '').trim().slice(0, 120);
+      const tags = String(d.gustos || '').split(',').map(t => t.trim()).filter(t => /^(aroma-quiz|(aroma|uso|intensidad|para):[a-z0-9-]{1,30})$/.test(t)).slice(0, 12);
+      if (/^\S+@\S+\.\S+$/.test(email)) ensureContact(st, { name: String(d.nombre || email.split('@')[0]).slice(0, 80), email, tags, marketing: true, source: 'Encuesta de aromas', fields: { aromas: tags.join(', ') }, untrusted: true });
     } else if (it.type === 'contacto' && it.formId) {
       const f = (st.forms || []).find(x => x.id === it.formId);
       if (f && it.data && typeof it.data === 'object') submitForm(st, f.id, it.data, { page: String(it.page || '').slice(0, 120), untrusted: true });

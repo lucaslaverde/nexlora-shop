@@ -96,7 +96,7 @@ export function think(st, cv, text) {
     } else {
       const deal = moveDeal(st, { pipelineId: 'chat', stageId: 'esperando-pago', contactId: cv.contactId, title: `Pedido por chat · ${lines().map(l => `${l.qty} × ${l.p.title}`).join(', ')}`, value: pr.total });
       createTask(st, { kind: 'validar-pago', title: '💳 Validar pago y crear pedido', contactId: cv.contactId, dealId: deal.id, draft, due: new Date(Date.now() + 4 * 36e5).toISOString() });
-      say(`Te dejo los datos para la transferencia de ${money(pr.total, S)}: ${S.checkout?.bankInfo || 'Bancolombia ahorros · a nombre de ' + S.storeName}. Envía el comprobante por aquí y en cuanto un asesor lo valide creamos tu pedido ✅`);
+      say(`Te dejo los datos para la transferencia de ${money(pr.total, S)}: ${S.checkout?.bankInfo || 'un asesor te los envía por aquí en un momento'}. Envía el comprobante por aquí y en cuanto un asesor lo valide creamos tu pedido ✅`);
       addTag(st, cv.contactId, 'pago-por-validar');
     }
     cv.session = { cart: [], data: {}, step: 'idle' };
@@ -158,7 +158,7 @@ export function think(st, cv, text) {
     if (!pl) { say('¿A qué ciudad o municipio te lo enviamos? Así te digo el valor exacto.'); ses.asked = 'envio'; return out; }
     ses.data.department = pl.department; if (pl.city) ses.data.city = pl.city;
     const q = shippingQuote(st, pl.department, 0);
-    say(`El envío a ${pl.city || pl.department} cuesta ${money(q.base, S)} y llega en ${q.days}.${S.shipping?.freeFrom ? ` Es gratis desde ${money(S.shipping.freeFrom, S)}.` : ''}${codAvailability(st, pl.department, 0).ok ? ' Allí puedes pagar contra entrega.' : ''}`);
+    say(`El envío a ${pl.city || pl.department} cuesta ${money(q.base, S)} y llega en ${q.days}${Number(S.shipping?.prepDays) > 0 ? ` después de despacharlo (es por encargo: tenerlo tarda hasta ${S.shipping.prepDays} días hábiles)` : ''}.${S.shipping?.freeFrom ? ` Es gratis desde ${money(S.shipping.freeFrom, S)}.` : ''}${codAvailability(st, pl.department, 0).ok ? ' Allí puedes pagar contra entrega.' : ''}`);
     if (!wantsBuy && !products.length) return out;
   }
   if (ses.asked === 'envio' && findPlace(text)) { ses.asked = null; return think(st, cv, 'envio a ' + text); }

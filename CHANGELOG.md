@@ -1,5 +1,12 @@
 # Cambios de Nexlora Shop
 
+## 28 de diciembre de 2026 · Ámbar Perfumería lista para vender
+
+- `src/stores/perfumes-real.js`: la tienda que se crea en el servidor nace limpia (sin clientes, pedidos, contactos ni textos de ejemplo), con páginas legales, tarifas de envío y solo promesas que hoy se cumplen. La tarjeta de sellos va apagada: en la tienda publicada aún no reconoce al cliente.
+- Envíos → «Días hábiles para tenerlo (por encargo)»: la ficha, el checkout y el chat cuentan esos días antes del despacho.
+- Arreglado: los correos del test «Encuentra tu aroma» se perdían en las tiendas del servidor. El chat ya no inventa una cuenta de Bancolombia si falta la tuya.
+- Enlace para compartir: `/ambar/`. Prueba nueva: `pruebas/ambar-real.mjs`.
+
 ## 28 de diciembre de 2026 · Recorrido 3D al deslizar
 
 - Sección «Recorrido 3D al deslizar»: el producto se queda fijo y se abre por piezas mientras el cliente baja. Modelos de muestra: audífonos, perfume (con la marca en el vidrio), lámpara que se imprime y se enciende, y edificio que se abre por pisos. También acepta un archivo GLB propio y separa sus piezas sola.

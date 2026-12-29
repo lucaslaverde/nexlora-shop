@@ -99,7 +99,7 @@ function Setup() {
       if (slug.length < 2) throw new Error('Escribe un nombre para la tienda.');
       let st;
       if (f.start === 'demo') { st = initialState(); st.settings.storeName = f.name; }
-      else if (['popkids', 'nova', 'print3d', 'market', 'perfumes'].includes(f.start)) { st = (await loadTemplate(f.start)).make(initialState()); st.settings.storeName = f.name; }
+      else if (['popkids', 'nova', 'print3d', 'market', 'perfumes'].includes(f.start)) { const t = await loadTemplate(f.start); st = (t.real || t.make)(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });

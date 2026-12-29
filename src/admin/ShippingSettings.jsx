@@ -87,6 +87,7 @@ export function ShippingTab() {
             <div className="input-affix"><span>$</span><input className="input" type="number" min="0" value={sh.handling ?? ''} placeholder="0" onChange={e => setSh(x => { x.handling = e.target.value === '' ? 0 : +e.target.value; reprice(x); })} aria-label="Manejo por envío" /></div>
           </Field>
           <Field label="Hora de corte (los pedidos antes de esta hora salen hoy)"><select className="input" value={sh.cutoffHour ?? 14} onChange={e => setSh(x => { x.cutoffHour = +e.target.value; })}>{HOURS.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select></Field>
+          <Field label="Días hábiles para tenerlo (por encargo)"><input className="input" type="number" min="0" max="60" value={sh.prepDays ?? ''} placeholder="0: lo tienes en bodega" onChange={e => setSh(x => { x.prepDays = Math.min(60, Math.max(0, Math.round(+e.target.value || 0))); })} /></Field>
           <Field label="Recoger en tienda">
             <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
               <Toggle checked={!!sh.pickup?.enabled} onChange={v => setSh(x => { x.pickup = { name: 'Recoger en tienda', ...(x.pickup || {}), enabled: v }; })} />
