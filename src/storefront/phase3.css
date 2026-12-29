@@ -136,6 +136,21 @@
 .sf-form-page { padding: 8px 0 40px; }
 .sf-form-sec { padding: 48px 0; }
 .sf-form-img { width: calc(100% + 48px); margin: -26px -24px 4px; height: 160px; object-fit: cover; }
+.sf-form-box.side { display: block; padding: 0; container-type: inline-size; overflow: hidden; }
+.sf-form-box.side.inline, .sf-form-box.side.page { max-width: 900px; }
+.sf-form-box.side.modal { width: 100%; max-width: none; box-shadow: none; border-radius: 0; }
+.sf-form-modal:has(.side) { width: min(820px, 100%); }
+.sf-form-layer.flyout .sf-form-modal:has(.side) { width: min(380px, 100%); }
+.sf-form-modal:has(.side) .sf-form-x { background: rgba(255,255,255,.9); color: #111; }
+.sf-form-side { display: block; width: 100%; height: 160px; object-fit: cover; }
+.sf-form-col { display: grid; gap: 12px; align-content: center; padding: 22px 24px 20px; min-width: 0; }
+.sf-form-box.done .sf-form-col { justify-items: center; text-align: center; }
+@container (min-width: 600px) {
+  .sf-form-split { display: grid; grid-template-columns: 1fr 1fr; }
+  .sf-form-side { height: 0; min-height: 100%; }
+  .sf-form-col { padding: 36px 32px 28px; min-height: 400px; }
+  .derecha .sf-form-side { order: 2; }
+}
 .sf-form-title { font-family: var(--sf-hfont, inherit); font-size: 24px; line-height: 1.2; margin: 0; padding-right: 24px; }
 .sf-form-text { margin: 0; color: var(--sf-muted, #666); font-size: 15px; }
 .sf-form-fields { display: grid; gap: 10px; }

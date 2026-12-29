@@ -28,6 +28,8 @@ export const FORM_TYPES = {
   page: 'Página con enlace propio',
 };
 
+export const IMAGE_POS = { arriba: 'Arriba', izquierda: 'A la izquierda', derecha: 'A la derecha' };
+
 export const newField = kind => ({ id: uid('ff'), kind, label: FIELD_KINDS[kind].label, required: kind === 'phone', ...(FIELD_KINDS[kind].options ? { options: [...FIELD_KINDS[kind].options] } : {}) });
 
 export function blankForm() {
@@ -35,7 +37,7 @@ export function blankForm() {
     id: uid('fm'), name: 'Nuevo formulario', type: 'popup', active: false,
     title: 'Recibe 10 % en tu primera compra', text: 'Déjanos tus datos y te enviamos el código por WhatsApp.', button: 'Quiero mi descuento',
     success: '¡Listo, {{nombre}}! Tu código es {{codigo}}. También te lo enviamos por WhatsApp.',
-    image: '', color: '',
+    image: '', imagePos: 'arriba', color: '',
     fields: [newField('name'), newField('phone'), newField('email'), newField('consent_wa')],
     trigger: { delay: 6, exitIntent: true, scroll: 0, pages: 'todas', audience: 'nuevos', every: 7 },
     offer: { on: true, pct: 10, days: 7 }, tags: ['formulario'],

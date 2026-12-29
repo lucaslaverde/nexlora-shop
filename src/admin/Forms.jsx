@@ -4,10 +4,11 @@ import React, { useState } from 'react';
 import { Plus, ChevronUp, ChevronDown, Trash2, Copy, Download, FileText, Eye, Link as LinkIcon, GripVertical } from 'lucide-react';
 import { useStore, money, fmtDate } from '../store.jsx';
 import { uid } from '../seed.js';
-import { FIELD_KINDS, FORM_TYPES, blankForm, newField, formMetrics } from '../crm/forms.js';
+import { FIELD_KINDS, FORM_TYPES, IMAGE_POS, blankForm, newField, formMetrics } from '../crm/forms.js';
 import { cleanDoc } from '../crm/fields.js';
 import { Card, PageHead, Badge, Btn, Field, Toggle, Tabs, Empty, TagPicker } from '../ui.jsx';
 import { FormBody } from '../storefront/FormView.jsx';
+import { FieldInput } from '../editor/Editor.jsx';
 import { themeVars } from '../sections/registry.jsx';
 
 const pct = n => (Math.round(n * 10) / 10).toLocaleString('es-CO') + ' %';
@@ -107,7 +108,8 @@ function FormEditor({ id }) {
               <Field label="Texto del botón"><input className="input" value={f.button} onChange={e => set('button', e.target.value)} /></Field>
               <Field label="Color del botón (opcional)"><div className="row" style={{ flexWrap: 'nowrap' }}><input type="color" value={f.color || '#111111'} onChange={e => set('color', e.target.value)} aria-label="Color" /><input className="input" value={f.color || ''} onChange={e => set('color', e.target.value)} placeholder="El de la tienda" /></div></Field>
             </div>
-            <Field label="Imagen de encabezado (opcional)"><input className="input" value={f.image || ''} onChange={e => set('image', e.target.value)} placeholder="https://…" /></Field>
+            <div className="field"><span>Imagen (opcional)</span><FieldInput f={{ type: 'image' }} value={f.image || ''} onChange={v => set('image', v)} /></div>
+            {f.image && <Field label="Dónde va la imagen"><div className="seg-pick">{Object.entries(IMAGE_POS).map(([k, v]) => <button type="button" key={k} className={(f.imagePos || 'arriba') === k ? 'on' : ''} onClick={() => set('imagePos', k)}>{v}</button>)}</div><small className="muted">{f.type === 'flyout' ? 'El panel de la esquina es angosto: ahí la imagen siempre va arriba.' : 'En el celular la imagen siempre va arriba.'}</small></Field>}
             <Field label="Mensaje al enviar">{<input className="input" value={f.success} onChange={e => set('success', e.target.value)} />}<small className="muted">Variables: {'{{nombre}}'} y {'{{codigo}}'}</small></Field>
           </Card>}
           {tab === 'campos' && <Card>

@@ -1,5 +1,10 @@
 # Cambios de Nexlora Shop
 
+## 29 de diciembre de 2026 · Formularios con imagen al lado
+
+- Cada formulario puede llevar la imagen arriba, a la izquierda o a la derecha (`imagePos`), en ventana, sección o página. En celular y en el panel de la esquina pasa arriba sola. Se elige en Formularios o en el editor (Ventanas emergentes), y ahora la imagen se puede subir desde ahí.
+- Prueba nueva: `pruebas/formimagen.mjs`.
+
 ## 28 de diciembre de 2026 · WhatsApp con nombre de usuario
 
 - Los clientes que ocultan su celular en WhatsApp ya entran a Nexo y se les puede responder. `chat_threads.wa_user` guarda el identificador de Meta; función `nexo` v7 y migración `2026-12-28-whatsapp-usuario.sql`.

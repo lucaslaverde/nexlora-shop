@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Plus, Eye, ExternalLink, X } from 'lucide-react';
 import { useStore } from '../store.jsx';
 import { Toggle } from '../ui.jsx';
-import { blankForm } from '../crm/forms.js';
+import { blankForm, IMAGE_POS } from '../crm/forms.js';
 import { FormBody } from '../storefront/FormView.jsx';
 import { themeVars, themeAttrs } from '../sections/registry.jsx';
 import { FieldInput } from './Editor.jsx';
@@ -49,6 +49,7 @@ export default function PopupsPanel({ q = '', preview, setPreview }) {
             <label className="field"><span>Texto del botón</span><input className="input" value={f.button} onChange={e => edit(f.id, x => { x.button = e.target.value; })} /></label>
             <label className="field"><span>Mensaje al enviar</span><textarea className="input" rows={2} value={f.success} onChange={e => edit(f.id, x => { x.success = e.target.value; })} /><small className="muted">Puedes usar {'{{nombre}}'} y {'{{codigo}}'}.</small></label>
             <div className="field"><span>Imagen</span><FieldInput f={{ type: 'image' }} value={f.image} onChange={v => edit(f.id, x => { x.image = v; })} /></div>
+            {f.image && f.type !== 'flyout' && <label className="field"><span>Dónde va la imagen</span><select className="input" value={f.imagePos || 'arriba'} onChange={e => edit(f.id, x => { x.imagePos = e.target.value; })}>{Object.entries(IMAGE_POS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><small className="muted">En el celular siempre va arriba.</small></label>}
             <div className="field"><span>Color del botón</span><FieldInput f={{ type: 'color' }} value={f.color} onChange={v => edit(f.id, x => { x.color = v; })} /></div>
             <h5>Cuándo aparece</h5>
             <div className="grid-2">

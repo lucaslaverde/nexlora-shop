@@ -46,17 +46,21 @@ export function FormBody({ form, preview = false, onDone, onClose, variant = 'ca
     onDone?.(sub);
   }, [pending, state.formSubmissions]);
   const style = form.color ? { '--sf-accent': form.color } : undefined;
+  // Imagen al lado (izquierda o derecha). Si no cabe (celular, panel de la esquina), el CSS la pasa arriba.
+  const lado = form.image && ['izquierda', 'derecha'].includes(form.imagePos) ? form.imagePos : '';
+  const cls = v => 'sf-form-box ' + v + (lado ? ' side ' + lado : '');
+  const cuerpo = hijos => (lado ? <div className="sf-form-split"><img className="sf-form-side" src={form.image} alt="" /><div className="sf-form-col">{hijos}</div></div> : hijos);
   if (done) return (
-    <div className={'sf-form-box done ' + variant} style={style}>
+    <div className={cls('done ' + variant)} style={style}>{cuerpo(<>
       <div className="sf-form-ok">✓</div>
       <p className="sf-form-success">{done.text}</p>
       {done.code && <div className="sf-form-code"><span>Tu código</span><b>{done.code}</b><button type="button" className="sf-btn-ghost" onClick={() => navigator.clipboard?.writeText(done.code)}>Copiar</button></div>}
       {onClose && <button type="button" className="sf-btn" onClick={onClose}>Seguir comprando</button>}
-    </div>
+    </>)}</div>
   );
   return (
-    <form className={'sf-form-box ' + variant} style={style} onSubmit={send} noValidate>
-      {form.image && <img className="sf-form-img" src={form.image} alt="" />}
+    <form className={cls(variant)} style={style} onSubmit={send} noValidate>{cuerpo(<>
+      {form.image && !lado && <img className="sf-form-img" src={form.image} alt="" />}
       <h3 className="sf-form-title">{form.title}</h3>
       {form.text && <p className="sf-form-text">{form.text}</p>}
       <div className="sf-form-fields">
@@ -65,7 +69,7 @@ export function FormBody({ form, preview = false, onDone, onClose, variant = 'ca
       </div>
       <button className="sf-btn sf-form-btn" type="submit">{form.button || 'Enviar'}</button>
       <p className="sf-form-legal">Usamos tus datos solo para tu compra y lo que aceptes. Puedes pedir que los borremos cuando quieras.</p>
-    </form>
+    </>)}</form>
   );
 }
 
