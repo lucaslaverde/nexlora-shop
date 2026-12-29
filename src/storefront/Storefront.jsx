@@ -10,7 +10,7 @@ import { itemHours } from '../commerce/print3d.js';
 import { initTracking, track } from './tracking.js';
 import PqrPage from './Pqr.jsx';
 import { BlogIndex, BlogPost } from './Blog.jsx';
-import { publishedPosts } from '../blog.js';
+import { publishedPosts, safeLink } from '../blog.js';
 import CookieBar from './CookieBar.jsx';
 import { priceCart, productTier, shippingQuote, resolveLine, lineKey, hasVariants, firstAvailable, totalStock } from '../commerce/pricing.js';
 import { ensureContact, createOrder, log } from '../crm/engine.js';
@@ -412,7 +412,7 @@ export function ProductPage({ slug: rawSlug, add, template: tplOverride, product
     limited: () => <LimitedEdition p={p0} />,
     description: () => <p className="sf-lead sf-rich" style={{ marginTop: 16 }}>{p.description}</p>,
     specs: () => p.specs?.length > 0 && <dl className="sf-specs">{p.specs.map(([k, val]) => <React.Fragment key={k}><dt>{k}</dt><dd>{val}</dd></React.Fragment>)}</dl>,
-    credit: () => p.credit?.author && <p className="sf-credit">Diseño: <a href={p.credit.url} target="_blank" rel="noopener noreferrer">{p.credit.author}</a> en {p.credit.source || 'MakerWorld'} · licencia {p.credit.license}. Impreso por {S.storeName}.</p>,
+    credit: () => p.credit?.author && <p className="sf-credit">Diseño: <a href={safeLink(p.credit.url)} target="_blank" rel="noopener noreferrer">{p.credit.author}</a> en {p.credit.source || 'MakerWorld'} · licencia {p.credit.license}. Impreso por {S.storeName}.</p>,
     buy: b => <>
       <div className="sf-row sf-buy" style={{ alignItems: 'center', marginBottom: 16 }}>
         {p.stock > 0 && <div className="sf-qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Menos">−</button><span aria-live="polite">{Math.min(qty, max)}</span><button onClick={() => setQty(Math.min(max, qty + 1))} disabled={qty >= max} aria-label="Más">+</button></div>}

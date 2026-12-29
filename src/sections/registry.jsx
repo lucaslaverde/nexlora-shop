@@ -111,8 +111,8 @@ function Header({ s }) {
           <a href="#/tienda" className="pz-logo">{logoImg ? <img src={logoImg} alt={state.settings.storeName} style={{ '--pz-logo-w': (s.logoWidth || 125) + 'px' }} /> : <T k="logo" />}</a>
           <nav className="pz-nav">{menu.map((m, i) => (
             <div key={i} className={'pz-nav-it' + (m.children?.length ? ' has' : '')}>
-              <a href={m.link}>{m.label}</a>
-              {m.children?.length > 0 && <div className="pz-drop">{m.children.map((c, j) => <a key={j} href={c.link}>{c.label}</a>)}</div>}
+              <a href={safeLink(m.link, '#/tienda')}>{m.label}</a>
+              {m.children?.length > 0 && <div className="pz-drop">{m.children.map((c, j) => <a key={j} href={safeLink(c.link, '#/tienda')}>{c.label}</a>)}</div>}
             </div>
           ))}</nav>
           <div className="pz-icons-r">
@@ -125,7 +125,7 @@ function Header({ s }) {
         {open && <div className="pz-drawer" role="dialog" aria-label="Menú" onClick={e => e.target === e.currentTarget && setOpen(false)}>
           <div className="pz-drawer-in">
             <button className="pz-x" onClick={() => setOpen(false)} aria-label="Cerrar menú">×</button>
-            {menu.map((m, i) => m.children?.length ? <details key={i}><summary>{m.label}</summary>{[{ label: 'Ver todo', link: m.link }, ...m.children].map((c, j) => <a key={j} href={c.link} onClick={() => setOpen(false)}>{c.label}</a>)}</details> : <a key={i} className="pz-drawer-top" href={m.link} onClick={() => setOpen(false)}>{m.label}</a>)}
+            {menu.map((m, i) => m.children?.length ? <details key={i}><summary>{m.label}</summary>{[{ label: 'Ver todo', link: m.link }, ...m.children].map((c, j) => <a key={j} href={safeLink(c.link, '#/tienda')} onClick={() => setOpen(false)}>{c.label}</a>)}</details> : <a key={i} className="pz-drawer-top" href={safeLink(m.link, '#/tienda')} onClick={() => setOpen(false)}>{m.label}</a>)}
             <a className="pz-drawer-top" href="#/tienda/cuenta" onClick={() => setOpen(false)}>Mi cuenta</a>
           </div>
         </div>}
@@ -137,7 +137,7 @@ function Header({ s }) {
       <div className="sf-wrap sf-header-in">
         <button className="sf-burger" onClick={() => setOpen(!open)} aria-label="Menú">☰</button>
         <a href="#/tienda" className="sf-logo">{(s.logoImage || state.settings.logoImage) && <img className="sf-logo-img" src={s.logoImage || state.settings.logoImage} alt="" />}<T k="logo" /></a>
-        <nav className={'sf-nav' + (open ? ' open' : '')}>{menu.map((m, i) => <a key={i} href={m.link}>{m.label}</a>)}</nav>
+        <nav className={'sf-nav' + (open ? ' open' : '')}>{menu.map((m, i) => <a key={i} href={safeLink(m.link, '#/tienda')}>{m.label}</a>)}</nav>
         <FavLink />
         <a className="sf-acct-btn" href="#/tienda/cuenta" aria-label="Mi cuenta y pedidos" title="Mis pedidos"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></a>
         <button className="sf-cart-btn" onClick={shop.open} aria-label={`Carrito, ${shop.count} productos`}><span className="sf-cart-word">Carrito</span><svg className="sf-cart-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" /></svg> <b>{shop.count}</b></button>
@@ -232,7 +232,7 @@ function Featured({ s }) {
         {list.map(p => <ProductCard key={p.id} p={p} />)}
         {!list.length && <p className="sf-muted">No hay productos activos en esta colección.</p>}
       </div>
-      {s.button && <div className="sf-feat-more"><a className="sf-btn" href={s.link || (s.collection && s.collection !== 'todas' ? '#/tienda/coleccion/' + s.collection : '#/tienda/coleccion/todo')}>{s.button}</a></div>}
+      {s.button && <div className="sf-feat-more"><a className="sf-btn" href={safeLink(s.link, s.collection && s.collection !== 'todas' ? '#/tienda/coleccion/' + s.collection : '#/tienda/coleccion/todo')}>{s.button}</a></div>}
     </div>
   );
 }
@@ -339,7 +339,7 @@ function CollectionTiles({ s }) {
       <T k="title" as="h2" className="sf-h2" />
       <div className="sf-tiles" style={{ '--cols': Math.min(4, s.items?.length || 3) }}>
         {(s.items || []).map((it, i) => (
-          <a key={i} className="sf-tile" href={it.link || '#/tienda'}>
+          <a key={i} className="sf-tile" href={safeLink(it.link, '#/tienda')}>
             <Img src={it.image} alt={it.title} />
             <span className="sf-tile-label">{it.title}<i>→</i></span>
           </a>
@@ -470,7 +470,7 @@ function Cta() {
 const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 function footerLink(state, item) {
   const eq = item.indexOf('=');
-  if (eq > 0) return [item.slice(0, eq).trim(), item.slice(eq + 1).trim()];
+  if (eq > 0) return [item.slice(0, eq).trim(), safeLink(item.slice(eq + 1), '')];
   const k = plain(item);
   const pg = state.pages.find(p => p.slug && (plain(p.title) === k || p.slug === k || plain(p.title).startsWith(k)));
   if (pg) return [item, pg.slug === 'cotizar' ? '#/tienda/cotizar' : '#/tienda/p/' + pg.slug];
@@ -501,7 +501,7 @@ function Footer({ s }) {
         {s.help && <div><h4>{s.helpTitle || '¿Necesitas ayuda?'}</h4><p className="pz-foot-links pz-pre">{s.help}</p></div>}
       </div>
       <div className="sf-wrap pz-foot-bot">
-        {s.instagram && <a href={s.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg></a>}
+        {s.instagram && <a href={safeLink(s.instagram)} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg></a>}
         <p className="sf-legal-bar">© {new Date().getFullYear()} {state.settings.storeName} · <a href="#/tienda/pqr">Peticiones, quejas y reclamos</a> · <a href="#/tienda/pqr?tipo=retracto">Retracto</a> · SIC: <a href="https://www.sic.gov.co" target="_blank" rel="noopener noreferrer">www.sic.gov.co</a></p>
       </div>
     </footer>
@@ -610,7 +610,7 @@ function StoreCard({ s }) {
           <T k="hours" as="p" className="sf-store-hours" />
           <div className="sf-row">
             {s.phone && <a className="sf-btn light" href={`https://wa.me/${String(s.phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">Escribir por WhatsApp</a>}
-            {s.map && <a className="sf-btn ghost" href={s.map} target="_blank" rel="noreferrer">Cómo llegar</a>}
+            {s.map && <a className="sf-btn ghost" href={safeLink(s.map)} target="_blank" rel="noreferrer">Cómo llegar</a>}
           </div>
         </div>
       </div>

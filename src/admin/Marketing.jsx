@@ -90,7 +90,7 @@ function AdAudiences() {
   const people = (seg ? segmentMembers(state, seg) : state.customers).filter(c => c.marketing || c.whatsappOk);
   const phone = p => { const d = String(p || '').replace(/\D/g, ''); return d ? (d.length === 10 ? '57' + d : d) : ''; };
   const download = () => {
-    const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const esc = v => '"' + String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""') + '"'; // una fórmula se guarda como texto
     const rows = [['email', 'phone', 'fn', 'ln', 'ct', 'country'], ...people.map(c => { const [fn, ...ln] = String(c.name || '').split(' '); return [String(c.email || '').toLowerCase(), phone(c.phone), fn, ln.join(' '), c.city || '', 'CO']; })];
     const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = 'publico-' + (seg?.name || 'clientes').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv'; a.click(); URL.revokeObjectURL(url);

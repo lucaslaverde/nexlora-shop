@@ -48,9 +48,22 @@ const sold = (st, pid) => st.orders.filter(o => o.payment === 'pagado' || o.codS
 // Lo que ve cualquier persona: nunca costos, clientes completos, códigos ni conversaciones.
 const totalOf = p => (p.variants?.length ? p.variants.reduce((a, v) => a + (v.stock || 0), 0) : p.stock || 0);
 
+// Producto sin nada de su compra: costo, proveedor, precio de referencia y marcas de dropshipping.
+function sinProveedor(st, { cost, costEstimated, refPrice, refSource, supplierId, dropship, ...p }) {
+  if (!dropship) return p;
+  const prov = (st.suppliers || []).find(s => s.id === supplierId)?.name || '';
+  // La etiqueta solo se deja si una colección automática depende de ella.
+  const enUso = (st.collections || []).some(c => (c.rules || []).some(r => r.value === 'dropshipping'));
+  return { ...p, vendor: p.vendor && prov.startsWith(p.vendor) ? '' : p.vendor, sku: /^DS-/.test(p.sku || '') ? '' : p.sku, tags: enUso ? p.tags : (p.tags || []).filter(t => t !== 'dropshipping') };
+}
 export function publicDoc(st) {
   // `notify` (tema privado de avisos) y la rentabilidad nunca salen al público.
-  const { profit, notify, nexo, ...rest } = st.settings; // nexo: canales y claves de mensajería (privado)
+  // Tampoco el equipo, el remitente de correos ni las reglas y pedidos de dropshipping.
+  const { profit, notify, nexo, staff, mail, dropship, ...rest } = st.settings; // nexo: canales y claves de mensajería (privado)
+  // Del envío y la contra entrega sale lo que paga el cliente, no lo que le cuesta a la tienda.
+  if (rest.shipping) { const { handling, restCarrierCost, zones, ...sh } = rest.shipping; rest.shipping = { ...sh, zones: (zones || []).map(({ carrierCost, ...z }) => z) }; }
+  if (rest.cod) { const { feeToStore, ...cod } = rest.cod; rest.cod = cod; }
+  if (rest.billing) rest.billing = { regime: rest.billing.regime };
   // De Nexo solo sale si la IA del servidor contesta el chat web (así el asistente del navegador no responde doble).
   const aiWeb = !!nexo?.ai?.on && (!nexo.ai.channels?.length || nexo.ai.channels.includes('web'));
   // El botón de descuento sale ya resuelto (con su código), solo si el descuento sigue vivo.
@@ -61,7 +74,7 @@ export function publicDoc(st) {
   return {
     settings, theme: st.theme, productTemplates: st.productTemplates || [], metafieldDefs: st.metafieldDefs, menus: st.menus, collections: st.collections, blog: publicPosts(st), files: st.files || [],
     pages: st.pages.filter(p => p.published).map(p => ({ ...p, sections: p.published.sections, versions: [], scheduled: undefined, draftAb: undefined })),
-    products: st.products.filter(shown).map(({ cost, supplierId, ...p }) => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
+    products: st.products.filter(shown).map(p => sinProveedor(st, p)).map(p => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
     // Escalonados y promociones automáticas son públicos (la tienda los muestra); los códigos no.
     discounts: [...st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
       ...st.discounts.filter(d => d.auto && d.type !== 'escalonado').map(({ code, contactId, ...d }) => d)],
