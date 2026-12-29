@@ -105,6 +105,12 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
     try { const params = tpl.params.split('|').map(s => s.trim()).filter(Boolean); const r = await D.send(shop.slug, { thread: th.id, template: { name: tpl.name.trim(), lang: tpl.lang || 'es', params }, by: myName }); setMsgs(m => [...m, r.message]); setTpl(null); }
     catch (e) { setErr(e.message); }
   };
+  // Reaccionar solo donde el cliente lo ve: chat de la tienda con cuenta de Nexo. En WhatsApp e Instagram no le llegaría.
+  const canReact = th.channel === 'web' && !!th.contact?.account && D.can(shop?.role, 2);
+  const react = async (m, emoji) => {
+    const set = v => setMsgs(ms => ms.map(x => x.id === m.id ? { ...x, reaction: v } : x));
+    set(emoji); try { await D.react(m.id, emoji); } catch (e) { set(m.reaction || ''); setErr(e.message); }
+  };
   const loadMore = async () => { const older = await D.messages(th.id, msgs[0]?.id); setMsgs(m => [...older, ...m]); setMore(older.length >= 80); };
   const who = threadName(th, 'Cliente');
   const banner = <>
@@ -121,7 +127,7 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
           <select value={th.assignee || ''} onChange={e => patch({ assignee: e.target.value || null })} aria-label="Asignar a" className="nx-mini" disabled={!D.can(shop?.role, 2)}><option value="">Sin asignar</option>{team.filter(u => u.role !== 'lector').map(u => <option key={u.user_id} value={u.user_id}>{u.user_id === me.id ? 'Yo' : u.name}</option>)}</select>
           <button className="nx-icon" onClick={() => patch({ pinned: !th.pinned })} aria-label={th.pinned ? 'Desfijar' : 'Fijar arriba'}>{th.pinned ? <PinOff size={18} /> : <Pin size={18} />}</button>
         </ChatHeader>
-        <MessageList msgs={msgs} staff who={who} isMine={m => m.dir !== 'in'} onReply={setReply} more={more} onMore={loadMore} />
+        <MessageList msgs={msgs} staff who={who} isMine={m => m.dir !== 'in'} onReply={setReply} onReact={canReact ? react : null} more={more} onMore={loadMore} />
         {!D.can(shop?.role, 2) ? <div className="nx-readonly">Tu nivel es <b>Solo lectura</b>: puedes ver este chat, pero no responder.</div> :
         <Composer allowNote quick={quick} onSend={send} onFile={windowOpen ? sendFile : null} disabled={!windowOpen && false} banner={banner} reply={reply} onCancelReply={() => setReply(null)}
           placeholder={windowOpen ? window.innerWidth < 480 ? 'Responder…' : `Responder por ${CH[th.channel]?.label}…` : 'Ventana cerrada: usa una plantilla o deja una nota'} />}

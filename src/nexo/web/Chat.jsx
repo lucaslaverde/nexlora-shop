@@ -49,7 +49,9 @@ function Media({ m, onOpen }) {
   return <a className="nx-media-doc" href={url} target="_blank" rel="noopener noreferrer"><FileText size={22} /><span>{md.name || 'Documento'}</span><Download size={16} /></a>;
 }
 
-export function Bubble({ m, mine, quoted, onReply, onOpenMedia, staff, who }) {
+export const REACTIONS = ['👍', '❤️', '😂', '🙏', '🎉'];
+export function Bubble({ m, mine, quoted, onReply, onReact, onOpenMedia, staff, who }) {
+  const [pick, setPick] = useState(false);
   if (m.dir === 'note') return (
     <div className="nx-note" id={'m' + m.id}><StickyNote size={13} /> <b>Nota interna{m.meta?.by ? ` · ${m.meta.by}` : ''}</b> <span className="nx-note-hint">(el cliente no la ve)</span><div><Linky text={m.body} /></div><small>{timeOf(m.created_at)}</small></div>
   );
@@ -67,6 +69,9 @@ export function Bubble({ m, mine, quoted, onReply, onOpenMedia, staff, who }) {
         <div className="nx-meta">{timeOf(m.created_at)}{mine && (m.dir === 'out' || m.dir === 'bot') && staff && <Ticks status={m.status} />}</div>
         {m.status === 'failed' && m.meta?.error && <div className="nx-err">{m.meta.error}</div>}
         {onReply && <button className="nx-reply-btn" onClick={() => onReply(m)} aria-label="Responder citando"><Reply size={14} /></button>}
+        {onReact && !mine && !m.pending && <button className="nx-reply-btn nx-react-btn" onClick={() => setPick(v => !v)} aria-label="Reaccionar" aria-expanded={pick}><Smile size={14} /></button>}
+        {pick && <div className="nx-reactpick" role="group" aria-label="Elige una reacción" onKeyDown={e => e.key === 'Escape' && setPick(false)}>{REACTIONS.map(x => <button key={x} aria-pressed={m.reaction === x} aria-label={'Reaccionar con ' + x} onClick={() => { setPick(false); onReact(m, m.reaction === x ? '' : x); }}>{x}</button>)}</div>}
+        {m.reaction && <span className="nx-reaction" title={staff ? 'Reacción del equipo' : 'Reacción de la tienda'}>{m.reaction}</span>}
       </div>
     </div>
   );
@@ -140,7 +145,7 @@ export function Composer({ onSend, onFile, quick = [], allowNote, placeholder = 
 }
 
 // Lista de mensajes con separadores por día; baja sola al final cuando llega algo nuevo.
-export function MessageList({ msgs, isMine, staff, onReply, who, onMore, more }) {
+export function MessageList({ msgs, isMine, staff, onReply, onReact, who, onMore, more }) {
   const ref = useRef(); const [lightbox, setLightbox] = useState(null);
   const byId = useMemo(() => Object.fromEntries(msgs.map(m => [m.id, m])), [msgs]);
   const lastId = msgs.at(-1)?.id;
@@ -152,7 +157,7 @@ export function MessageList({ msgs, isMine, staff, onReply, who, onMore, more })
       {msgs.map(m => {
         const d = dayLabel(m.created_at); const sep = d !== day; day = d;
         return <React.Fragment key={m.id}>{sep && <div className="nx-day"><span>{d}</span></div>}
-          <Bubble m={m} mine={isMine(m)} staff={staff} who={who} quoted={m.reply_to ? byId[m.reply_to] : null} onReply={onReply} onOpenMedia={setLightbox} /></React.Fragment>;
+          <Bubble m={m} mine={isMine(m)} staff={staff} who={who} quoted={m.reply_to ? byId[m.reply_to] : null} onReply={onReply} onReact={onReact} onOpenMedia={setLightbox} /></React.Fragment>;
       })}
       {lightbox && <div className="nx-lightbox" onClick={() => setLightbox(null)} role="dialog" aria-label="Foto"><img src={lightbox} alt="" /><button aria-label="Cerrar"><X size={22} /></button></div>}
     </div>

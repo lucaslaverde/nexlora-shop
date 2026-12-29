@@ -48,7 +48,7 @@ function CustomerChat({ t, me, onBack, onRead }) {
     let off = false;
     D.messages(t.id).then(m => !off && setMsgs(m)).catch(e => setErr(e.message));
     D.meRead(t.id).then(onRead).catch(() => {});
-    const onMsg = e => { if (e.detail.thread_id !== t.id || e.detail.dir === 'note') return; setMsgs(ms => ms.some(x => x.id === e.detail.id) ? ms : [...ms.filter(x => !(x.pending && x.body === e.detail.body)), e.detail]); if (e.detail.dir !== 'in') D.meRead(t.id).catch(() => {}); };
+    const onMsg = e => { if (e.detail.thread_id !== t.id || e.detail.dir === 'note') return; setMsgs(ms => ms.some(x => x.id === e.detail.id) ? ms.map(x => x.id === e.detail.id ? { ...x, ...e.detail } : x) : [...ms.filter(x => !(x.pending && x.body === e.detail.body)), e.detail]); if (e.detail.dir !== 'in') D.meRead(t.id).catch(() => {}); };
     addEventListener('nexo:msg', onMsg);
     return () => { off = true; removeEventListener('nexo:msg', onMsg); };
   }, [t.id]);

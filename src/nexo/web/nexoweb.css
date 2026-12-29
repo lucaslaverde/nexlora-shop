@@ -133,6 +133,11 @@ a { color: var(--violet); }
 .nx-reply-btn { position: absolute; top: 4px; right: -34px; border: 0; background: #fff; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); opacity: 0; transition: opacity .15s; box-shadow: 0 1px 3px #0002; }
 .nx-row.out .nx-reply-btn { right: auto; left: -34px; }
 .nx-bubble:hover .nx-reply-btn, .nx-reply-btn:focus { opacity: 1; }
+.nx-react-btn { right: -66px; }
+.nx-reactpick { position: absolute; z-index: 5; bottom: calc(100% - 6px); left: 0; display: flex; background: #fff; border-radius: 22px; padding: 3px; box-shadow: 0 3px 14px #0003; }
+.nx-reactpick button { border: 0; background: none; border-radius: 50%; width: 38px; height: 38px; font-size: 20px; cursor: pointer; } .nx-reactpick button:hover, .nx-reactpick button[aria-pressed=true] { background: #ecebff; }
+.nx-reaction { position: absolute; bottom: -13px; left: 8px; background: #fff; border-radius: 12px; padding: 0 6px; font-size: 14px; line-height: 22px; box-shadow: 0 1px 3px #0003; }
+.nx-row:has(.nx-reaction) { margin-bottom: 13px; }
 .nx-note { align-self: center; max-width: 80%; background: var(--note); border: 1px dashed #e3c35d; border-radius: 10px; padding: 7px 11px; font-size: 13.5px; margin: 4px 0; }
 .nx-note b { font-size: 12px; } .nx-note small { display: block; text-align: right; color: #8a7a3f; font-size: 11px; } .nx-note-hint { color: #8a7a3f; font-size: 11.5px; }
 .nx-media-img { border: 0; padding: 0; background: none; display: block; margin: -2px -5px 4px; border-radius: 9px; overflow: hidden; }
@@ -202,7 +207,7 @@ a { color: var(--violet); }
   .nx-back { display: inline-grid; } .nx-msgs { padding: 10px 3%; } .nx-bubble { max-width: 86%; }
   .nx-chathead { flex-wrap: wrap; row-gap: 6px; } .nx-chathead-a { order: 3; width: 100%; padding-left: 40px; }
   .nx-chathead-a .nx-mini { flex: 1; min-width: 0; max-width: none; font-size: 13px; } .nx-side { width: 100%; }
-  .nx-reply-btn { opacity: .55; } .nx-page { padding: 18px 16px 30px; }
+  .nx-reply-btn { opacity: .55; } .nx-react-btn { right: -34px; top: 35px; } .nx-page { padding: 18px 16px 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .nx-logo.pulse, .nx-recdot { animation: none; } }
 

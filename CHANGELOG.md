@@ -1,5 +1,9 @@
 # Cambios de Nexlora Shop
 
+## 29 de diciembre de 2026 · Reacciones en Nexo
+
+- El equipo puede reaccionar (👍 ❤️ 😂 🙏 🎉) a un mensaje del cliente en el chat de la tienda. Solo aparece si el cliente tiene cuenta de Nexo, porque es quien la ve; en WhatsApp, Instagram, SMS y correo no se muestra.
+
 ## 29 de diciembre de 2026 · Business publica en NexSocial
 
 - El calendario de Business publica en la cuenta de NexSocial que conectó la tienda, ahora o a su hora. Función `business` v4 y migración `2026-12-29-nexsocial-publicar`: cada envío usa un permiso de un solo uso.

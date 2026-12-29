@@ -125,11 +125,19 @@ try {
   ok((await sql(`select count(*)::int n from public.chat_tasks where thread_id = '${th.id}'`))[0].n === 1, 'la tarea queda ligada al chat');
   await shot(ana, '04-asesora-chat');
 
+  // 5b) Ana reacciona al mensaje de Carla (tiene cuenta, así que lo ve)
+  await ana.$eval('.nx-row.in .nx-react-btn', b => b.click()); await sleep(200);
+  await shot(ana, '04b-reaccion-elegir');
+  await ana.$eval('.nx-reactpick button[aria-label$="❤️"]', b => b.click()); await sleep(800);
+  ok((await sql(`select reaction from public.chat_messages where thread_id = '${th.id}' and dir = 'in' order by id limit 1`))[0].reaction === '❤️' && !!await ana.$('.nx-row.in .nx-reaction'), 'Ana reacciona con ❤️ y queda guardado');
+  ok(!await ana.$('.nx-row.out .nx-react-btn'), 'no se puede reaccionar a los mensajes propios');
+
   // 6) Carla ve la respuesta, nunca la nota
   await go(carla); await sleep(600);
   await clickText(carla, '.nx-item', 'Nexlora 3D'); await sleep(900);
   const ct = await text(carla);
   ok(ct.includes('blanco y en madera') && !ct.includes('envío gratis'), 'Carla ve la respuesta y NO la nota interna');
+  ok(await carla.$eval('.nx-reaction', e => e.textContent).catch(() => '') === '❤️' && !await carla.$('.nx-react-btn'), 'Carla ve la reacción de la tienda');
   await shot(carla, '05-clienta-respuesta');
 
   // 6b) Un enlace para «reclamar» un chat ajeno no se acepta
