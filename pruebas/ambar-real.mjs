@@ -29,7 +29,7 @@ try {
   await foto(c, 'r-envios');
   await ir('#/tienda/coleccion/arabes'); ok(await espera(c, /Khamrah/), 'colección Árabes');
   const href = await c.evaluate(() => [...document.querySelectorAll('a[href*="/producto/"]')].find(a => /khamrah/.test(a.href)).hash);
-  await ir(href); ok(await espera(c, /lo recibes entre/), 'la ficha da fecha de entrega'); await foto(c, 'r-ficha');
+  await ir(href); ok(await espera(c, /lo recibes entre/), 'la ficha da fecha de entrega'); ok(!/¡Quedan/.test(inicio + await text(c)), 'sin «¡Quedan N!»: se vende por encargo'); await foto(c, 'r-ficha');
   const eta = await c.evaluate(() => [...document.querySelectorAll('.sf-eta-line small')].map(x => x.textContent)); ok(eta[0] !== eta[1], 'el despacho no sale «hoy» si es por encargo: ' + eta.join(' → '));
   await click(c, '.sf-btn', 'Agregar al carrito'); await sleep(600); await ir('#/tienda/checkout'); await espera(c, /Confirmar pedido/);
   await setVal(c, 'input[placeholder^="Nombre completo"]', 'Ana Prueba'); await setVal(c, 'input[placeholder="Correo"]', 'ana@prueba.co'); await setVal(c, 'input[placeholder^="Celular"]', '3104445566');

@@ -109,7 +109,7 @@ export function print3dState(base) {
     { id: 'mascotas', title: 'Mascotas', description: 'Juguetes y placas para perros y gatos.', image: cover('juguete-espiral-gatos') },
     { id: 'a-medida', title: 'A medida', description: 'Lo que imagines, impreso para ti.', image: I('engranes', 800, 1000) },
   ];
-  st.theme = { ...(st.theme || {}), name: 'Nexlora 3D', primary: '#ff5a1f', accent: '#0a84ff', background: '#f6f5f3', surface: '#ffffff', text: '#121212', muted: '#6b6b70', headingFont: 'Inter', bodyFont: 'Inter', radius: 20, buttonStyle: 'relleno', width: 1240, glass: true };
+  st.theme = { ...(st.theme || {}), name: 'Nexlora 3D', lowStock: false, primary: '#ff5a1f', accent: '#0a84ff', background: '#f6f5f3', surface: '#ffffff', text: '#121212', muted: '#6b6b70', headingFont: 'Inter', bodyFont: 'Inter', radius: 20, buttonStyle: 'relleno', width: 1240, glass: true };
   st.discounts = [
     { id: 'p3-combo', code: '', title: 'Arma tu combo', type: 'escalonado', automatic: true, active: true, collections: ['hogar', 'figuras', 'fidgets', 'escritorio', 'regalos', 'joyeria', 'navidad', 'juegos', 'mascotas'], tiers: [{ qty: 2, pct: 8 }, { qty: 3, pct: 12 }, { qty: 5, pct: 15 }], combinable: false, uses: 0, limit: null, minSubtotal: 0, value: 0 },
     { id: 'p3-hola', code: 'HOLA3D', type: 'porcentaje', value: 10, minSubtotal: 0, uses: 0, limit: null, active: true, once: true },

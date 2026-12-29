@@ -80,6 +80,7 @@ export function ambarReal(base) {
   st._demoProfiles = true; // nunca inventar cédulas ni cumpleaños en una tienda real
   for (const k of ['orders', 'customers', 'conversations', 'deals', 'tasks', 'events', 'runs', 'reviews', 'campaigns', 'abandoned', 'adSpend', 'suppliers', 'purchaseOrders', 'formSubmissions', 'community', 'blog']) st[k] = [];
   st.abStats = {}; st.views = {};
+  st.theme = { ...st.theme, lowStock: false }; // se vende por encargo: «¡Quedan 3!» no sería verdad
 
   // Contacto real: lo llena el dueño.
   S.email = '';

@@ -81,7 +81,7 @@ export default function PageNudges({ path, lines, openCart, drawer }) {
       if (p && stock <= 0) {
         const alt = state.products.find(x => x.id !== p.id && x.status === 'activo' && x.collection === p.collection && ((x.variants || []).length ? x.variants.some(v => v.stock > 0) : x.stock > 0));
         if (alt) t.push(setTimeout(() => push('agotado', { img: alt.image, title: 'Este se agotó, pero mira este', text: alt.title, cta: 'Verlo', act: '#/tienda/producto/' + alt.slug }), 5000));
-      } else if (p && stock > 0 && stock <= (state.theme.lowStockAt || 5)) t.push(setTimeout(() => push('pocas', { icon: '⏳', title: `¡Quedan ${stock}!`, text: `${p.title} se está acabando.` }), 8000));
+      } else if (p && state.theme.lowStock !== false && stock > 0 && stock <= (state.theme.lowStockAt || 5)) t.push(setTimeout(() => push('pocas', { icon: '⏳', title: `¡Quedan ${stock}!`, text: `${p.title} se está acabando.` }), 8000));
     }
     return () => t.forEach(clearTimeout);
   }, [enabled, path]);

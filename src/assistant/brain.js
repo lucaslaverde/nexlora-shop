@@ -200,7 +200,7 @@ export function think(st, cv, text) {
       moveDeal(st, { pipelineId: 'chat', stageId: 'nuevo', contactId: cv.contactId, title: `Interesado en ${p.title}` });
       return out;
     }
-    const list = products.map(x => `• ${x.title}: ${priceLine(x)}${x.stock <= 0 ? ' — agotado' + (restockAt(st, x.id) ? `, vuelve ${restockText(restockAt(st, x.id))}` : '') : x.stock < 10 ? ` — ¡quedan ${x.stock}!` : ''}`).join('\n');
+    const list = products.map(x => `• ${x.title}: ${priceLine(x)}${x.stock <= 0 ? ' — agotado' + (restockAt(st, x.id) ? `, vuelve ${restockText(restockAt(st, x.id))}` : '') : x.stock < 10 && st.theme?.lowStock !== false ? ` — ¡quedan ${x.stock}!` : ''}`).join('\n');
     say(`${products.length > 1 ? 'Esto es lo que tenemos:' : 'Sí lo tenemos 😊'}\n${list}\n¿Te lo separo? Dime cuántos.`, { products: products.map(x => x.id) });
     return out;
   }

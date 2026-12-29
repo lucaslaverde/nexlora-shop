@@ -5,6 +5,12 @@
 - El calendario de Business publica en la cuenta de NexSocial que conectó la tienda, ahora o a su hora. Función `business` v4 y migración `2026-12-29-nexsocial-publicar`: cada envío usa un permiso de un solo uso.
 - Si una red falla y otra no, al reprogramar no se repite la que ya salió.
 
+## 29 de diciembre de 2026 · Sin urgencia falsa en lo que se vende por encargo
+
+- «Avisar que quedan pocas» (Tema) ahora también apaga el aviso emergente «¡Quedan N!» y la frase del asistente; antes solo apagaba el texto de la ficha y las tarjetas.
+- Ámbar Perfumería e Impresión 3D lo traen apagado: se piden o se imprimen por encargo.
+- Prueba nueva: `pruebas/encargo.mjs`.
+
 ## 29 de diciembre de 2026 · Vende en Google, Instagram y TikTok
 
 - **Marketing → Vende en Google, Instagram y TikTok:** la función pública `feed` entrega el catálogo publicado en XML o CSV, con precio, oferta, foto, stock y enlace a la ficha con su color. Solo lee `get_storefront` con la clave pública.
