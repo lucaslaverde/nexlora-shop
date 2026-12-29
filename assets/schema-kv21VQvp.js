@@ -795,53 +795,6 @@ begin\r
   return true;\r
 end $$;\r
 \r
--- ---------- Público: cotizador 3D ----------\r
--- Función nueva, solo de lectura. Misma cuenta que quoteEstimate (src/commerce/print3d.js): si cambias una, cambia la otra.\r
--- Así los costos y el margen (shop_admin) no salen a la tienda pública: solo sale el precio aproximado.\r
-create or replace function public.quote_3d(p_slug text, p_q jsonb) returns jsonb\r
-language plpgsql stable security definer set search_path = public as $$\r
-declare\r
-  c jsonb; pr jsonb; q jsonb := coalesce(p_q, '{}');\r
-  h float8; w float8; qty float8; fill float8; k float8; dens float8; mat text; speed text := q->>'speed';\r
-  vol float8; grams float8; hours float8; cost float8; unit float8; total float8; margin float8; h1 float8;\r
-begin\r
-  select a.data->'settings'->'print3d' into c from public.shop_admin a join public.shops s on s.id = a.shop_id where s.slug = lower(p_slug);\r
-  if not found then raise exception 'Tienda no encontrada'; end if;\r
-  if c is null or jsonb_typeof(c) <> 'object' then c := '{}'; end if; -- sin ajustes de taller: los valores de fábrica\r
-  c := '{"watts":150,"kwh":900,"wearHour":600,"failPct":10,"laborMin":5000,"margin":60,"minOrder":15000,"gramsPerHour":12}'::jsonb || jsonb_strip_nulls(c);\r
-  pr := '{"PLA":85000,"PLA seda":110000,"PETG":95000,"TPU":140000}'::jsonb || coalesce(jsonb_strip_nulls(c->'prices'), '{}');\r
-  h := least(60, greatest(1, coalesce(nullif(public.nx_num3d(q->'height'), 0), 10)));\r
-  w := least(60, greatest(1, coalesce(nullif(public.nx_num3d(q->'width'), 0), h * 0.6)));\r
-  fill := case q->>'shape' when 'compacta' then 0.5 when 'hueca' then 0 else 0.35 end;\r
-  k := case q->>'infill' when 'ligero' then 0.10 when 'resistente' then 0.35 else 0.15 end;\r
-  mat := case when q->>'material' in ('PLA', 'PLA seda', 'PETG', 'TPU') then q->>'material' else 'PLA' end;\r
-  dens := case mat when 'PETG' then 1.27 when 'TPU' then 1.21 else 1.24 end;\r
-  if fill = 0 then grams := (pi() * w * h + pi() * w * w / 4) * 0.1 * dens;\r
-  else vol := h * w * w * fill; grams := 6 * power(vol, 2::float8 / 3) * 0.12 * dens + vol * k * dens; end if;\r
-  grams := greatest(3, floor(grams + 0.5));\r
-  hours := grams / greatest(0.1, public.nx_num3d(c->'gramsPerHour'));\r
-  cost := floor(grams * (1 + public.nx_num3d(c->'failPct') / 100) * public.nx_num3d(pr->mat) / 1000\r
-    + hours * public.nx_num3d(c->'watts') / 1000 * public.nx_num3d(c->'kwh') + hours * public.nx_num3d(c->'wearHour') + public.nx_num3d(c->'laborMin') + 0.5);\r
-  h1 := floor(hours * 10 + 0.5) / 10;\r
-  qty := least(500, greatest(1, floor(coalesce(nullif(public.nx_num3d(q->'qty'), 0), 1) + 0.5)));\r
-  margin := least(90, greatest(0, public.nx_num3d(c->'margin')));\r
-  unit := greatest(public.nx_num3d(c->'minOrder'), ceil(cost / (1 - margin / 100) / 1000) * 1000 - 100)\r
-    * case when qty >= 50 then 0.75 when qty >= 20 then 0.82 when qty >= 10 then 0.88 when qty >= 5 then 0.94 else 1 end\r
-    * case when speed = 'express' then 1.3 else 1 end;\r
-  total := unit * qty;\r
-  return jsonb_build_object('grams', grams, 'hours', h1, 'unit', floor(unit / 1000 + 0.5) * 1000,\r
-    'low', floor(total * 0.85 / 1000 + 0.5) * 1000, 'high', floor(total * 1.2 / 1000 + 0.5) * 1000, 'qty', qty, 'material', mat,\r
-    'days', greatest(case when speed = 'express' then 2 else 5 end, ceil(h1 * qty / case when speed = 'express' then 22 else 16 end) + 1));\r
-end $$;\r
-\r
--- Número de un json (número o texto con número); lo demás es 0.\r
-create or replace function public.nx_num3d(v jsonb) returns float8\r
-language sql immutable set search_path = public as $$\r
-  select case when v #>> '{}' ~ '^\\s*-?[0-9]{1,12}(\\.[0-9]{1,12})?\\s*$' then (v #>> '{}')::float8 else 0 end\r
-$$;\r
-revoke execute on function public.nx_num3d(jsonb), public.quote_3d(text, jsonb) from public, anon, authenticated;\r
-grant execute on function public.quote_3d(text, jsonb) to anon, authenticated;\r
-\r
 -- ---------- Dueño: crear la tienda con sus datos iniciales ----------\r
 create or replace function public.create_shop(p_slug text, p_name text, p_admin jsonb, p_public jsonb, p_inventory jsonb) returns uuid\r
 language plpgsql volatile security invoker set search_path = public as $$\r
@@ -3187,4 +3140,148 @@ begin\r
 end $$;\r
 revoke execute on function public.nexsocial_link_status(uuid) from public, anon;\r
 grant execute on function public.nexsocial_link_status(uuid) to authenticated;\r
+\r
+-- WhatsApp con nombre de usuario (28/12/2026): Meta puede ocultar el celular del cliente y mandar solo su identificador\r
+-- (BSUID, por ejemplo US.13491208655302741918). wa_user lo guarda; address sigue siendo el celular y, si no se conoce, el identificador.\r
+alter table public.chat_threads add column if not exists wa_user text;\r
+create unique index if not exists chat_threads_wa_user on public.chat_threads (shop_id, wa_user) where wa_user is not null;\r
+\r
+create or replace function public.nexo_inbound(p_shop uuid, p_channel text, p_address text, p_name text, p_body text, p_ext text, p_meta jsonb) returns bigint\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare tid uuid; mid bigint; ph text := left(coalesce(p_address, ''), 120); wu text; un text; byu public.chat_threads; byp public.chat_threads;\r
+begin\r
+  if p_channel not in ('whatsapp', 'sms', 'email', 'messenger', 'instagram') then raise exception 'canal'; end if;\r
+  if p_channel = 'whatsapp' then\r
+    wu := nullif(left(coalesce(p_meta->>'waUser', ''), 200), ''); un := nullif(left(coalesce(p_meta->>'waName', ''), 60), '');\r
+  end if;\r
+  if ph = '' and wu is null then raise exception 'sin remitente'; end if;\r
+  if wu is not null then\r
+    -- Dos mensajes seguidos de la misma persona no pueden crear dos chats.\r
+    perform pg_advisory_xact_lock(hashtextextended(p_shop::text || wu, 0));\r
+    select * into byu from public.chat_threads where shop_id = p_shop and channel = 'whatsapp' and wa_user = wu;\r
+    if ph <> '' then select * into byp from public.chat_threads where shop_id = p_shop and channel = 'whatsapp' and address = ph; end if;\r
+    if byp.id is not null then\r
+      -- Ya había un chat con ese celular: sigue siendo el principal. El otro queda como historial, sin borrar nada.\r
+      if byu.id is not null and byu.id <> byp.id then update public.chat_threads set wa_user = null where id = byu.id; end if;\r
+      if byp.wa_user is distinct from wu then update public.chat_threads set wa_user = wu where id = byp.id; end if;\r
+      tid := byp.id;\r
+    elsif byu.id is not null then\r
+      if ph <> '' then update public.chat_threads set address = ph where id = byu.id; end if; -- Meta ya mostró el celular\r
+      tid := byu.id;\r
+    end if;\r
+  end if;\r
+  if tid is not null then\r
+    update public.chat_threads set last_in_at = now(), last_at = now(), name = case when name = '' then left(coalesce(p_name, ''), 80) else name end where id = tid;\r
+  else\r
+    insert into public.chat_threads as t (shop_id, channel, address, name, wa_user, last_in_at, last_at)\r
+      values (p_shop, p_channel, coalesce(nullif(ph, ''), wu), left(coalesce(p_name, ''), 80), wu, now(), now())\r
+      on conflict (shop_id, channel, address) where channel <> 'web'\r
+      do update set last_in_at = now(), last_at = now(), name = case when t.name = '' then excluded.name else t.name end, wa_user = coalesce(excluded.wa_user, t.wa_user)\r
+      returning id into tid;\r
+  end if;\r
+  if un is not null then update public.chat_threads set contact = contact || jsonb_build_object('username', un) where id = tid and contact->>'username' is distinct from un; end if;\r
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, ext_id, sender)\r
+    values (p_shop, tid, 'in', left(coalesce(nullif(btrim(p_body), ''), '[mensaje sin texto]'), 4096), coalesce(p_meta, '{}') - 'waUser' - 'waName', nullif(p_ext, ''), null)\r
+    on conflict (shop_id, ext_id) where ext_id is not null do nothing\r
+    returning id into mid;\r
+  return mid;\r
+end $$;\r
+\r
+-- El cliente cambió de número: Meta le da otro identificador. El chat sigue siendo el mismo y queda una nota interna.\r
+create or replace function public.nexo_wa_moved(p_shop uuid, p_prev text, p_from text, p_user text, p_phone text, p_ext text) returns boolean\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare t public.chat_threads; adr text := coalesce(nullif(p_phone, ''), nullif(p_user, ''));\r
+begin\r
+  if exists (select 1 from public.chat_messages where shop_id = p_shop and ext_id = p_ext) then return true; end if;\r
+  select * into t from public.chat_threads where shop_id = p_shop and channel = 'whatsapp'\r
+    and ((coalesce(p_prev, '') <> '' and wa_user = p_prev) or (coalesce(p_from, '') <> '' and address = p_from))\r
+    order by (wa_user is not distinct from p_prev) desc limit 1;\r
+  if t.id is null or adr is null then return false; end if;\r
+  -- Si esa persona ya escribió desde el número nuevo, hay otro chat: no se tocan, solo queda la nota.\r
+  if not exists (select 1 from public.chat_threads where shop_id = p_shop and channel = 'whatsapp' and id <> t.id and (address = adr or wa_user = nullif(p_user, ''))) then\r
+    update public.chat_threads set address = adr, wa_user = coalesce(nullif(p_user, ''), wa_user) where id = t.id;\r
+  end if;\r
+  insert into public.chat_messages (shop_id, thread_id, dir, body, meta, ext_id) values (p_shop, t.id, 'note', 'Este cliente cambió de número de WhatsApp.' || case when coalesce(p_phone, '') <> '' then ' El nuevo es +' || p_phone || '.' else ' Meta todavía no muestra el nuevo.' end, '{"by":"Nexo"}', nullif(p_ext, ''))\r
+    on conflict (shop_id, ext_id) where ext_id is not null do nothing;\r
+  return true;\r
+end $$;\r
+revoke execute on function public.nexo_wa_moved(uuid, text, text, text, text, text) from public, anon, authenticated;\r
+do $$ begin\r
+  if exists (select 1 from pg_roles where rolname = 'service_role') then\r
+    execute 'grant execute on function public.nexo_wa_moved(uuid, text, text, text, text, text) to service_role';\r
+  end if;\r
+end $$;\r
+\r
+create or replace function public.biz_thread_keys(t public.chat_threads) returns text[]\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare k text[] := '{}'; em text;\r
+begin\r
+  -- WhatsApp entrega el número completo con indicativo (sin «+»): se usa tal cual. Solo cuenta como verificado\r
+  -- cuando la persona ya escribió desde ese número (un chat que inició la tienda puede ser a cualquier número).\r
+  if t.channel = 'whatsapp' and t.last_in_at is not null and t.address ~ '^\\+?\\d+$' and public.biz_norm_phone('+' || t.address) is not null then k := k || ('tel:' || public.biz_norm_phone('+' || t.address)); end if;\r
+  if t.channel = 'whatsapp' and t.wa_user is not null then k := k || ('wa:' || t.wa_user); end if; -- identificador de Meta (sirve aunque no muestre el celular)\r
+  if t.channel = 'instagram' and t.address <> '' then k := k || ('ig:' || t.address); end if;\r
+  if t.channel = 'messenger' and t.address <> '' then k := k || ('fb:' || t.address); end if;\r
+  if t.channel = 'nexsocial' and t.address <> '' then k := k || ('ns:' || t.address); end if;\r
+  if t.customer_id is not null then\r
+    k := k || ('uid:' || t.customer_id::text);\r
+    select public.biz_norm_email(email) into em from auth.users where id = t.customer_id and email_confirmed_at is not null; -- correo confirmado por la cuenta\r
+    if em is not null then k := k || ('mail:' || em); end if;\r
+  end if;\r
+  return k;\r
+end $$;\r
+\r
+create or replace function public.biz_link_thread(t public.chat_threads) returns uuid\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare cid uuid; k text[]; ph text; em text; nm text; cl jsonb;\r
+begin\r
+  k := public.biz_thread_keys(t);\r
+  ph := case when t.channel = 'whatsapp' and t.last_in_at is not null and t.address ~ '^\\+?\\d+$' then public.biz_norm_phone('+' || t.address) end;\r
+  select public.biz_norm_email(email) into em from auth.users where id = t.customer_id and email_confirmed_at is not null;\r
+  select contact_id into cid from public.biz_contact_threads where thread_id = t.id;\r
+  if cid is not null then\r
+    -- Puede llegar una identidad nueva (p. ej. el cliente inició sesión): se suma, sin unir con otros.\r
+    update public.biz_contacts set keys = (select coalesce(array_agg(distinct x), '{}') from unnest(keys || k) x),\r
+      phones = case when ph is null or ph = any(phones) then phones else phones || ph end,\r
+      emails = case when em is null or em = any(emails) then emails else emails || em end,\r
+      verified = (select coalesce(array_agg(distinct x), '{}') from unnest(verified || array(select x from unnest(k) x where x ~ '^(tel|mail):')) x),\r
+      last_at = greatest(last_at, t.last_at), name = case when name = '' then left(t.name, 80) else name end\r
+      where id = cid and (not keys @> k or not verified @> array(select x from unnest(k) x where x ~ '^(tel|mail):') or last_at < t.last_at or name = '');\r
+    return cid;\r
+  end if;\r
+  if array_length(k, 1) > 0 then\r
+    select id into cid from public.biz_contacts where shop_id = t.shop_id and merged_into is null and keys && k order by created_at limit 1;\r
+  end if;\r
+  if cid is null then\r
+    nm := left(coalesce(nullif(btrim(t.name), ''), nullif(btrim(t.contact->>'name'), ''),\r
+      case when t.channel = 'email' then split_part(t.address, '@', 1) when t.channel = 'whatsapp' and t.address !~ '^\\+?\\d+$' then coalesce('@' || nullif(t.contact->>'username', ''), 'Cliente de WhatsApp') when t.channel in ('whatsapp', 'sms') then '+' || t.address else 'Visitante' end), 80);\r
+    cl := jsonb_build_object(\r
+      'phones', to_jsonb(array_remove(array[case when t.channel = 'sms' or (t.channel = 'whatsapp' and t.last_in_at is null and t.address ~ '^\\+?\\d+$') then public.biz_norm_phone('+' || t.address) end, public.biz_norm_phone(t.contact->>'phone')], null)),\r
+      'emails', to_jsonb(array_remove(array[case when t.channel = 'email' then public.biz_norm_email(t.address) end, public.biz_norm_email(t.contact->>'email')], null)));\r
+    insert into public.biz_contacts (shop_id, name, phones, emails, keys, verified, claimed, source, last_at)\r
+      values (t.shop_id, nm, array_remove(array[ph], null), array_remove(array[em], null), k, array(select x from unnest(k) x where x ~ '^(tel|mail):'), cl, t.channel, t.last_at)\r
+      returning id into cid;\r
+  else\r
+    update public.biz_contacts set keys = (select coalesce(array_agg(distinct x), '{}') from unnest(keys || k) x),\r
+      phones = case when ph is null or ph = any(phones) then phones else phones || ph end,\r
+      emails = case when em is null or em = any(emails) then emails else emails || em end,\r
+      verified = (select coalesce(array_agg(distinct x), '{}') from unnest(verified || array(select x from unnest(k) x where x ~ '^(tel|mail):')) x),\r
+      last_at = greatest(last_at, t.last_at) where id = cid;\r
+  end if;\r
+  insert into public.biz_contact_threads (thread_id, contact_id, shop_id) values (t.id, cid, t.shop_id) on conflict (thread_id) do nothing;\r
+  return cid;\r
+exception when others then\r
+  raise warning 'biz_link_thread: %', sqlerrm;\r
+  return null;\r
+end $$;\r
+\r
+create or replace function public.biz_on_thread() returns trigger\r
+language plpgsql security definer set search_path = public as $$\r
+begin\r
+  if tg_op = 'INSERT' or new.customer_id is distinct from old.customer_id or (old.last_in_at is null and new.last_in_at is not null) or new.name is distinct from old.name\r
+     or new.contact is distinct from old.contact or new.address is distinct from old.address or new.wa_user is distinct from old.wa_user or new.last_at > old.last_at + interval '1 minute' then\r
+    perform public.biz_link_thread(new);\r
+  end if;\r
+  return new;\r
+end $$;\r
 `;export{e as default};
