@@ -7,6 +7,7 @@
 - El CSV de públicos para anuncios guarda las fórmulas como texto.
 - Los avisos al celular (ntfy) no llevan nada escrito por el cliente. Migración `2026-12-28-avisos-sin-texto-cliente.sql` (con su `-deshacer`).
 - Prueba nueva: `pruebas/seguridad.mjs`.
+- El precio del cotizador 3D lo calcula el servidor (`quote_3d`): los costos y el margen del taller ya no llegan a la tienda pública. La cuenta vive en dos sitios (`quoteEstimate` y `quote_3d`): si cambias una, cambia la otra; `pruebas/cotizador.mjs` comprueba que den igual. Migración `2026-12-28-cotizador-en-servidor.sql`.
 
 ## 28 de diciembre de 2026 · Conectar canales sin adivinar
 

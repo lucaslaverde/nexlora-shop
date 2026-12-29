@@ -1,7 +1,7 @@
 // Cotizador de impresión 3D: el cliente describe su idea, ve un precio aproximado al instante
 // y la solicitud entra al CRM (contacto + oportunidad en «Cotizaciones 3D»). En la tienda real
 // viaja por submit_inbox (tipo contacto) y el panel la incorpora con ingest().
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { rpc, publicSlug } from '../server/client.js';
 import { MATERIALS, SHAPES, INFILL, SPEED, quoteEstimate } from '../commerce/print3d.js';
@@ -10,17 +10,36 @@ import { phoneOk, emailOk } from '../crm/fields.js';
 
 const COLORS = ['Me da igual', 'Blanco', 'Negro', 'Gris', 'Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Rosa', 'Morado', 'Dorado seda', 'Cobre seda', 'Varios colores'];
 
+// En la tienda publicada el precio lo da el servidor: los costos y el margen del taller no llegan al navegador.
+function useEstimate(settings, q, publico) {
+  const local = useMemo(() => (publico ? null : quoteEstimate(settings, q)), [settings, q, publico]);
+  const [r, setR] = useState({ est: null, key: '', fail: false }); const memo = useRef(new Map()); const [again, setAgain] = useState(0);
+  const p = { height: +q.height, shape: q.shape, material: q.material, infill: q.infill, qty: +q.qty || 1, speed: q.speed }; const key = JSON.stringify(p);
+  useEffect(() => {
+    if (!publico) return;
+    if (memo.current.has(key)) { setR({ est: memo.current.get(key), key, fail: false }); return; }
+    let vivo = true;
+    const t = setTimeout(async () => {
+      try { const est = await rpc('quote_3d', { p_slug: publicSlug(), p_q: JSON.parse(key) }); if (!est) throw new Error(); memo.current.set(key, est); if (vivo) setR({ est, key, fail: false }); }
+      catch { if (vivo) setR({ est: null, key, fail: true }); }
+    }, 250);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [key, publico, again]);
+  if (!publico) return { est: local, wait: false, fail: false };
+  return { est: r.est, wait: r.key !== key, fail: r.fail && r.key === key, retry: () => { setR(x => ({ ...x, key: '' })); setAgain(n => n + 1); } };
+}
+
 export function Quote3D({ title, text, as: H = 'h2' }) {
   const { state, mutate, server } = useStore();
   const [q, setQ] = useState({ idea: '', link: '', height: 10, shape: 'normal', material: 'PLA', color: 'Me da igual', infill: 'normal', qty: 1, speed: 'normal' });
   const [c, setC] = useState({ name: '', phone: '', email: '', city: '' });
   const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(null);
-  const est = useMemo(() => quoteEstimate(state.settings, q), [state.settings, q]);
+  const { est, wait, fail, retry } = useEstimate(state.settings, q, server?.mode === 'public');
   const S = state.settings;
   const set = (k, v) => { setQ({ ...q, [k]: v }); if (err[k]) setErr({ ...err, [k]: undefined }); };
   const setCt = (k, v) => { setC({ ...c, [k]: v }); if (err[k]) setErr({ ...err, [k]: undefined }); };
   const wa = String(state.apps?.whatsapp?.phone ?? S.checkout?.whatsapp ?? '').replace(/\D/g, '');
-  const summary = `Hola, quiero cotizar una impresión 3D:\n• ${q.idea || 'Pieza'}${q.link ? `\n• Modelo: ${q.link}` : ''}\n• ${q.height} cm · ${q.material} · ${q.color} · relleno ${q.infill}\n• ${q.qty} unidad(es) · ${SPEED[q.speed].label}\nEl cotizador me dio ${money(est.low, S)} – ${money(est.high, S)}.`;
+  const summary = `Hola, quiero cotizar una impresión 3D:\n• ${q.idea || 'Pieza'}${q.link ? `\n• Modelo: ${q.link}` : ''}\n• ${q.height} cm · ${q.material} · ${q.color} · relleno ${q.infill}\n• ${q.qty} unidad(es) · ${SPEED[q.speed].label}${sent?.low ? `\nEl cotizador me dio ${money(sent.low, S)} – ${money(sent.high, S)}.` : ''}`;
 
   const [hp, setHp] = useState('');
   const submit = async e => {
@@ -32,8 +51,8 @@ export function Quote3D({ title, text, as: H = 'h2' }) {
     if (c.email && !emailOk(c.email)) er.email = 'Revisa el correo.';
     if (q.link && !/^https?:\/\/\S+$/.test(q.link.trim())) er.link = 'Pega el enlace completo (https://…).';
     setErr(er); if (Object.keys(er).length) return;
-    if (hp) { setSent({ low: est.low, high: est.high }); return; } // un robot llenó el campo oculto: fingimos éxito y no guardamos nada
-    const quote = { idea: q.idea.trim().slice(0, 300), link: q.link.trim().slice(0, 300), height: +q.height, shape: q.shape, material: q.material, color: q.color, infill: q.infill, qty: est.qty, speed: q.speed, grams: est.grams, hours: est.hours, low: est.low, high: est.high, unit: est.unit };
+    if (hp) { setSent({ low: est?.low, high: est?.high }); return; } // un robot llenó el campo oculto: fingimos éxito y no guardamos nada
+    const quote = { idea: q.idea.trim().slice(0, 300), link: q.link.trim().slice(0, 300), height: +q.height, shape: q.shape, material: q.material, color: q.color, infill: q.infill, qty: Math.min(500, Math.max(1, Math.round(+q.qty) || 1)), speed: q.speed, ...(est && { grams: est.grams, hours: est.hours, low: est.low, high: est.high, unit: est.unit }) };
     const contact = { name: c.name.trim().slice(0, 80), phone: c.phone.trim(), email: c.email.trim().toLowerCase(), city: c.city.trim().slice(0, 60) };
     setBusy(true);
     try {
@@ -48,7 +67,7 @@ export function Quote3D({ title, text, as: H = 'h2' }) {
     <div className="sf-wrap q3-sec"><div className="q3-done">
       <div className="q3-check">✓</div>
       <h2 className="sf-h2">¡Recibimos tu idea, {c.name.split(' ')[0]}!</h2>
-      <p className="sf-muted">Precio aproximado: <b>{money(sent.low, S)} – {money(sent.high, S)}</b>. Revisamos tu solicitud y te escribimos por WhatsApp con el valor final y el tiempo de entrega.</p>
+      <p className="sf-muted">{sent.low ? <>Precio aproximado: <b>{money(sent.low, S)} – {money(sent.high, S)}</b>. </> : null}Revisamos tu solicitud y te escribimos por WhatsApp con el valor final y el tiempo de entrega.</p>
       {wa && <a className="sf-btn" href={`https://wa.me/${wa}?text=${encodeURIComponent(summary)}`} target="_blank" rel="noopener noreferrer">Adelantar por WhatsApp (puedes mandar fotos)</a>}
       <button className="sf-btn ghost" onClick={() => { setSent(null); setQ({ ...q, idea: '', link: '' }); }}>Cotizar otra pieza</button>
     </div></div>
@@ -77,9 +96,10 @@ export function Quote3D({ title, text, as: H = 'h2' }) {
         </div>
         <aside className="q3-est">
           <span className="q3-est-l">Precio aproximado</span>
-          <div className="q3-price">{money(est.low, S)} – {money(est.high, S)}</div>
-          <p className="q3-meta">{est.qty > 1 ? <>≈ {money(est.unit, S)} por unidad · </> : null}≈ {est.grams} g de {est.material} · {est.hours} h de impresión · listo en ~{est.days} días</p>
-          {est.qty >= 5 && <p className="q3-badge">Precio por volumen aplicado</p>}
+          <div className="q3-price" aria-live="polite" aria-busy={wait} style={wait ? { opacity: .55 } : undefined}>{est ? <>{money(est.low, S)} – {money(est.high, S)}</> : fail ? 'Te lo damos al responder' : 'Calculando…'}</div>
+          {fail && <p className="q3-meta">No pudimos calcularlo ahora. <button type="button" className="sf-linkbtn" onClick={retry}>Intentar otra vez</button> o envía tu solicitud y te respondemos con el valor.</p>}
+          {est && <p className="q3-meta">{est.qty > 1 ? <>≈ {money(est.unit, S)} por unidad · </> : null}≈ {est.grams} g de {est.material} · {est.hours} h de impresión · listo en ~{est.days} días</p>}
+          {est?.qty >= 5 && <p className="q3-badge">Precio por volumen aplicado</p>}
           <div className="q3-contact">
             <input placeholder="Tu nombre" value={c.name} onChange={e => setCt('name', e.target.value)} aria-label="Tu nombre" />{err.name && <small className="sf-field-err">{err.name}</small>}
             <input placeholder="Celular / WhatsApp" inputMode="tel" value={c.phone} onChange={e => setCt('phone', e.target.value)} aria-label="Celular" />{err.phone && <small className="sf-field-err">{err.phone}</small>}
@@ -88,7 +108,7 @@ export function Quote3D({ title, text, as: H = 'h2' }) {
           </div>
           <input className="sf-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={e => setHp(e.target.value)} placeholder="No llenar" />
           {err.form && <small className="sf-field-err">{err.form}</small>}
-          <button className="sf-btn q3-send" disabled={busy}>{busy ? 'Enviando…' : 'Pedir cotización'}</button>
+          <button className="sf-btn q3-send" disabled={busy || wait}>{busy ? 'Enviando…' : 'Pedir cotización'}</button>
           <p className="q3-fine">El precio final se confirma al revisar tu modelo. Sin compromiso. Al enviar autorizas que usemos tus datos para responderte esta cotización (<a href="#/tienda/p/privacidad">política de datos</a>).</p>
         </aside>
       </form>

@@ -82,13 +82,14 @@ export const SHAPES = {
 export const INFILL = { ligero: { label: 'Ligero (decoración)', k: 0.10 }, normal: { label: 'Normal', k: 0.15 }, resistente: { label: 'Resistente (uso mecánico)', k: 0.35 } };
 export const SPEED = { normal: { label: 'Normal (5 a 7 días)', k: 1 }, express: { label: 'Express (48 horas)', k: 1.3 } };
 
+// En la tienda publicada esta cuenta la hace el servidor (quote_3d en supabase/schema.sql): si cambias una, cambia la otra.
 export function quoteEstimate(settings, q = {}) {
   const c = cfg(settings);
   const h = Math.min(60, Math.max(1, n(q.height) || 10));
   const w = Math.min(60, Math.max(1, n(q.width) || h * 0.6));
   const shape = SHAPES[q.shape] || SHAPES.normal;
   const infill = INFILL[q.infill] || INFILL.normal;
-  const mat = MATERIALS[q.material] ? q.material : 'PLA';
+  const mat = Object.prototype.hasOwnProperty.call(MATERIALS, q.material) ? q.material : 'PLA';
   // Como un laminador: paredes (superficie × 1,2 mm) + relleno (volumen × % de relleno).
   // Las piezas huecas (macetas, jarrones, lámparas) son casi solo pared.
   const d = MATERIALS[mat].density;
