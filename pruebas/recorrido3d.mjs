@@ -18,6 +18,22 @@ await correr({
     check(['#/tienda', '#pedir', '/ruta', 'https://a.co/x?y=1', 'tel:+573001234567', 'mailto:a@b.co'].every(x => safeLink(x) === x), 'los enlaces normales siguen igual');
     const p = await abrir(); await agregar(p); check(await p.evaluate(() => [...document.querySelectorAll('.sf-r3d a.sf-btn')].every(a => a.getAttribute('href') === '#/tienda')), 'los dos botones llevan a la tienda');
   },
+  'Ámbar: se agrega sin borrar lo guardado': async ({ abrir, check }) => {
+    const p = await abrir({ store: 'perfumes' }); const tipos = st => st.pages.find(x => x.kind === 'inicio').published.sections.map(x => x.type);
+    await p.ir('/tienda'); await p.waitForSelector('.sf-r3d', { timeout: 15000 });
+    // Tienda guardada antes de esta versión: sin la sección ni la marca, con un cambio del dueño.
+    const editar = f => p.evaluate((k, f) => { const st = JSON.parse(localStorage.getItem(k)); new Function('st', f)(st); localStorage.setItem(k, JSON.stringify(st)); }, p.key, f);
+    const quitar = "const h = st.pages.find(x => x.kind === 'inicio'); for (const o of [h, h.published]) o.sections = o.sections.filter(x => x.type !== 'recorrido-3d');";
+    const reabrir = async () => { await p.goto(URL0 + '#/tienda', { waitUntil: 'load' }); await sleep(1500); };
+    const guardada = () => p.evaluate(k => JSON.parse(localStorage.getItem(k)), p.key);
+    await p.estado(); await p.goto(URL0 + 'nx-config.js'); await editar(quitar + "delete st._recorrido3d; st.products[0].price = 123456;"); await reabrir();
+    const v = await p.$$eval('.sf-sec', l => l.map(e => e.className)); const i = v.findIndex(c => c.includes('recorrido-3d'));
+    check(i > 0 && v[i + 1]?.includes('scent-quiz') && v.filter(c => c.includes('recorrido-3d')).length === 1, 'aparece una vez, justo antes del test');
+    const st = await guardada(); check(st.products[0].price === 123456, 'el cambio del dueño sigue');
+    await p.goto(URL0 + 'nx-config.js'); await editar(quitar + 'st._recorrido3d = true;'); await reabrir();
+    check(!await p.$('.sf-r3d') && !tipos(await guardada()).includes('recorrido-3d'), 'si el dueño la borra, no vuelve');
+    check(!p.errs.length, 'sin errores ' + (p.errs[0] || ''));
+  },
   'En el editor': async ({ abrir, check }) => {
     const p = await abrir(); await agregar(p);
     check(!!await p.$('.ed-canvas .sf-r3d'), 'la sección queda en la página');

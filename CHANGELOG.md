@@ -1,11 +1,12 @@
 # Cambios de Nexlora Shop
 
-## 28 de diciembre de 2026 · Recorrido 3D al deslizar (sin publicar)
+## 28 de diciembre de 2026 · Recorrido 3D al deslizar
 
 - Sección «Recorrido 3D al deslizar»: el producto se queda fijo y se abre por piezas mientras el cliente baja. Modelos de muestra: audífonos, perfume (con la marca en el vidrio), lámpara que se imprime y se enciende, y edificio que se abre por pisos. También acepta un archivo GLB propio y separa sus piezas sola.
 - Tema de tienda «Vitrina 3D» con dos recorridos, catálogo y preguntas.
 - Página de venta en `public/demos/recorrido3d/`. Con `?marca=Nombre` el frasco sale con la marca del cliente. El número de WhatsApp va en `pagina.js` (constante `WHATSAPP`); vacío, el botón copia el pedido.
 - El 3D solo se carga al acercarse. Sin 3D queda una foto con los mismos textos; con «reducir movimiento» salta de un estado a otro.
+- Ámbar Perfumería la trae en la portada, antes del test de aromas. En tiendas ya guardadas se agrega una sola vez, sin tocar pedidos ni cambios.
 - Prueba nueva: `pruebas/recorrido3d.mjs`.
 
 ## 22 de diciembre de 2026 · Ruleta más segura

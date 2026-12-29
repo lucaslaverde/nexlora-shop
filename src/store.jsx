@@ -125,6 +125,16 @@ function load() {
       const st = { ...initialState(), ...JSON.parse(raw) };
       // Ámbar: la primera compra llegó después de publicar el catálogo real; se agrega sin tocar lo demás.
       if (STORE.template === 'perfumes' && !st.starterKit && readyTemplate('perfumes')) st.starterKit = templateState('perfumes', STORE.name).starterKit;
+      // Ámbar: el recorrido 3D de la portada se agrega una sola vez (si el dueño lo borra, no vuelve).
+      if (STORE.template === 'perfumes' && !st._recorrido3d && readyTemplate('perfumes')) {
+        const nueva = templateState('perfumes', STORE.name).pages.find(p => p.kind === 'inicio')?.sections.find(x => x.type === 'recorrido-3d');
+        const home = st.pages?.find(p => p.kind === 'inicio');
+        for (const l of [home?.sections, home?.published?.sections]) if (nueva && Array.isArray(l) && !l.some(x => x.type === 'recorrido-3d')) {
+          let i = l.findIndex(x => x.type === 'scent-quiz'); if (i < 0) i = l.findIndex(x => x.type === 'footer');
+          l.splice(i < 0 ? l.length : i, 0, structuredClone(nueva));
+        }
+        st._recorrido3d = true;
+      }
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.
       if (!st.settings.checkout) st.settings.checkout = structuredClone(seed.defaultCheckout);
       for (const [k, v] of Object.entries(phase3Settings())) if (!st.settings[k]) st.settings[k] = v;

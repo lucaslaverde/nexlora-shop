@@ -91,7 +91,7 @@ const TILE = { arabes: 'col-arabes', 'para-ella': 'col-para-ella', 'para-el': 'c
 
 export function perfumesState(base) {
   const st = structuredClone(base);
-  st._template = PERFUMES_VERSION;
+  st._template = PERFUMES_VERSION; st._recorrido3d = true;
   st.settings.storeName = 'Ámbar Perfumería';
   st.settings.logoImage = ''; st.settings.favicon = '';
   st.settings.shipping = { ...(st.settings.shipping || {}), freeFrom: 180000, pickup: { enabled: true, name: 'Recoger en Medellín (coordinamos por WhatsApp)' } };
@@ -143,6 +143,8 @@ export function perfumesState(base) {
     s('featured', { title: 'Los árabes que todos piden', subtitle: 'Duran todo el día y cuestan una fracción del diseñador. Lleva 2 y suma 8 % menos.', collection: 'arabes', count: 8, columns: 4, button: 'Ver todos los árabes' }),
     s('split-banners', { items: [{ title: CON_DECANTS ? 'Decants: pruébalo 5 días antes del frasco' : 'Nicho y de autor', button: 'Ver nicho →', link: '#/tienda/coleccion/nicho', image: BAN('split-decants') }, { title: 'Para regalar esta Navidad', button: 'Ver para ella →', link: '#/tienda/coleccion/para-ella', image: BAN('split-regalo') }] }),
     s('featured', { title: 'Para él', subtitle: 'Asad, Club de Nuit, Sauvage, Bleu, Le Male Elixir…', collection: 'para-el', count: 8, columns: 4, button: 'Ver para él' }),
+    // Frasco de muestra (no es un perfume del catálogo): enseña cómo es por dentro y lleva al test de aromas.
+    s('recorrido-3d', { modelo: 'Perfume (se abre y rocía)', marca: 'ÁMBAR', fondo: '#2b1f17', tono: '#c9781f', largo: 4, title: 'Un perfume por dentro', text: 'Desliza y míralo abrirse.', items: [{ title: 'Del tubo a tu piel', text: 'La bomba sube el perfume por el tubo y el atomizador lo vuelve rocío.' }, { title: 'Ahora, encuentra el tuyo', text: 'Cuatro preguntas y te decimos qué perfumes van contigo.' }], button: 'Encuentra tu aroma', link: '#/tienda/p/encuentra-tu-aroma' }),
     s('scent-quiz', { eyebrow: 'Test de 30 segundos', title: 'Encuentra tu aroma', text: 'Responde 4 preguntas y te decimos qué perfumes van contigo.', image: BAN('bg-test'), count: 3, mailTitle: '¿Te avisamos cuando lleguen perfumes con tu perfil?' }),
     s('featured', { title: 'Para ella', subtitle: 'Good Girl, La Vie est Belle, Libre, Cloud, Yara…', collection: 'para-ella', count: 8, columns: 4, button: 'Ver para ella' }),
     s('logos', { title: 'Casas que vendemos', items: BRANDS.map(text => ({ text })) }),
