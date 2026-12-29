@@ -50,6 +50,27 @@ const estado = who => as(who, () => q('select public.nexsocial_link_status($1) r
 ok(!!(await estado(DUE)).linked_at, 'el dueño ve cuándo NexSocial aceptó el código');
 ok(/permiso/i.test(await err(() => estado(OTRO))) && /permission|permiso/i.test(await err(() => estado('anon'))), 'ni un extraño ni alguien sin sesión ven el estado');
 await q('delete from public.nexsocial_links'); await create(DUE); ok((await estado(DUE)).linked_at === null, 'con un código sin usar sigue sin conectar');
+// ---------- Publicar desde Business: permisos de un solo uso ----------
+const srv = async (sql, p) => { await db.exec('set role service_role'); try { return (await q(sql, p)).rows[0].r; } finally { await db.exec('reset role'); } };
+const ticket = payload => srv('select public.nexsocial_ticket_create($1, $2) r', [shop.id, JSON.stringify(payload)]);
+const canje = t => as('anon', () => q('select public.nexsocial_ticket_redeem($1) r', [t])).then(r => r.rows[0].r);
+const tk = await ticket({ action: 'publish', ref: 'r1', caption: 'Hola', photos: [], slug: 'otra-tienda' });
+ok(/^[0-9a-f]{64}$/.test(tk) && !(await q('select 1 from public.nexsocial_tickets where token_hash = $1', [tk])).rows.length, 'el permiso es largo y solo se guarda su hash');
+for (const who of [DUE, OTRO, 'anon']) ok(/permission|permiso/i.test(await err(() => as(who, () => q('select public.nexsocial_ticket_create($1, $2)', [shop.id, '{}'])))) && /permission|permiso/i.test(await err(() => as(who, () => q('select * from public.nexsocial_tickets')))), 'nadie crea ni lee permisos desde el navegador');
+const c1 = await canje(tk); ok(c1?.caption === 'Hola' && c1.slug === 'nexlora-3d' && c1.code === shop.code, 'el canje da el contenido y la tienda real, no la que diga el contenido');
+ok(await canje(tk) === null && await canje('a'.repeat(64)) === null && await canje("x' or 1=1") === null, 'un permiso usado, inventado o raro no sirve');
+const tv = await ticket({ action: 'status' }); await q(`update public.nexsocial_tickets set expires_at = now() - interval '1 second'`); ok(await canje(tv) === null, 'un permiso vencido no sirve');
+await as(DUE, () => q(`insert into public.biz_posts (shop_id, body, networks, scheduled_at, status) values ($1, 'Solo NexSocial', '{nexsocial}', now() - interval '1 minute', 'programada')`, [shop.id]));
+await q(`insert into public.nexo_settings (key, value) values ('functions_url', 'https://x.supabase.co/functions/v1') on conflict (key) do update set value = excluded.value`);
+const tick = async () => { await q('delete from net.salida'); await q('select public.biz_publish_tick()'); return (await q('select 1 from net.salida')).rows.length; };
+ok(await tick() === 1, 'el programador despierta con algo solo para NexSocial');
+await q(`update public.biz_posts set status = 'fallida', results = '{"facebook":{"id":"f1","url":"u"},"nexsocial":{"error":"x"},"_":{"error":"y"}}'`);
+await as(DUE, () => q(`update public.biz_posts set status = 'programada'`));
+ok(JSON.stringify((await q('select results r from public.biz_posts')).rows[0].r) === '{"facebook":{"id":"f1","url":"u"}}', 'al reprogramar se recuerda lo que ya salió y se olvidan los errores');
+const mp = f => readFileSync(ROOT + '/supabase/migraciones/2026-12-29-nexsocial-publicar' + f + '.sql', 'utf8');
+await db.exec(mp('-deshacer')); ok(!(await q(`select to_regclass('public.nexsocial_tickets') t`)).rows[0].t && await tick() === 0, 'deshacer quita los permisos y el programador vuelve a ignorar NexSocial');
+await db.exec(mp('')); await db.exec(mp('')); ok(await tick() === 1, 'la migración se puede correr dos veces'); await db.exec(mp('-deshacer'));
+
 const mig = f => readFileSync(ROOT + '/supabase/migraciones/2026-12-28-nexsocial-estado' + f + '.sql', 'utf8');
 await db.exec(mig('-deshacer')); ok(!(await q(`select to_regprocedure('public.nexsocial_link_status(uuid)') t`)).rows[0].t, 'el deshacer del estado lo quita'); await db.exec(mig('')); await db.exec(mig('')); ok((await estado(DUE)).linked_at === null, 'la migración del estado se puede correr dos veces');
 const undo = readFileSync(ROOT + '/supabase/migraciones/2026-12-23-nexsocial-conexion-deshacer.sql', 'utf8');

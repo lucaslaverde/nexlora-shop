@@ -32,7 +32,7 @@ await q(`select public.nexo_inbound($1, 'messenger', '999', 'Meta', 'hola', 'm.1
 ok(true, 'v2 con datos: visitante, cliente con cuenta, nota, tarea y Messenger' + (mine ? '' : ''));
 
 // Lo que se instaló después (Business y NexSocial) va encima: se deshace primero, de lo más nuevo a lo más viejo.
-for (const f of ['2026-12-28-whatsapp-usuario', '2026-12-28-nexsocial-estado', '2026-12-28-business-hora-colombia', '2026-12-26-business-anuncios', '2026-12-26-business-publicar', '2026-12-23-nexsocial-conexion', '2026-12-23-business']) {
+for (const f of ['2026-12-29-nexsocial-publicar', '2026-12-28-whatsapp-usuario', '2026-12-28-nexsocial-estado', '2026-12-28-business-hora-colombia', '2026-12-26-business-anuncios', '2026-12-26-business-publicar', '2026-12-23-nexsocial-conexion', '2026-12-23-business']) {
   const e = await db.exec(rd(`migraciones/${f}-deshacer.sql`)).then(() => '', x => x.message);
   ok(!e, `deshacer ${f}${e ? ': ' + e : ''}`);
 }

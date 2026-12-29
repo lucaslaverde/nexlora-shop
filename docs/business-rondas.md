@@ -117,3 +117,4 @@ Pruebas nuevas: `pruebas/businessedge.mjs` (función con Meta y Twilio simulados
 Sin probar con cuentas reales: falta que Lucas conecte Meta y Twilio.
 
 108. WhatsApp con nombre de usuario: Meta puede ocultar el celular y mandar solo su identificador (BSUID). Antes ese mensaje se perdía. Ahora entra, se le responde, el chat se une solo cuando aparece el celular y un cambio de número deja una nota interna. Migración 2026-12-28-whatsapp-usuario (con deshacer), función `nexo` v7. Probado con mensajes simulados.
+109. Publicar: NexSocial ya publica de verdad, ahora o a su hora, en la cuenta que conectó la tienda. Business manda un permiso de un solo uso y NexSocial lee de la base la tienda, el texto y las fotos. Social y el editor dicen en qué cuenta sale. Si una red falla y otra no, al reprogramar no se repite la que ya salió (migración 2026-12-29-nexsocial-publicar).

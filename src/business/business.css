@@ -206,7 +206,6 @@ button.bz-kpi { text-align: left; font: inherit; cursor: pointer; }
 .bz-ev { border: 0; text-align: left; font: inherit; font-size: 12px; border-radius: 7px; padding: 4px 6px; background: var(--bz-violet-l); color: #3a2fb0; cursor: pointer; display: flex; gap: 5px; align-items: center; min-width: 0; }
 .bz-ev span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bz-ev.borrador { background: #eef0f7; color: #4b5170; } .bz-ev.publicada { background: var(--bz-green-l); color: #075c46; } .bz-ev.fallida { background: #fde8e8; color: #a51d22; }
-.bz-ev.manual { background: #fff3df; color: #8a5200; }
 .bz-ev time { font-weight: 750; flex: none; font-variant-numeric: tabular-nums; }
 .bz-preview { border: 1px solid var(--bz-line); border-radius: 14px; overflow: hidden; background: #fff; }
 .bz-preview-h { display: flex; gap: 9px; align-items: center; padding: 10px 12px; font-size: 13px; }

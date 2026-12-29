@@ -113,19 +113,19 @@ async function toJpeg(file) {
   const k = Math.min(1, 1440 / Math.max(img.width, img.height)); const w = Math.round(img.width * k), h = Math.round(img.height * k);
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h }); const g = cv.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); img.close?.();
-  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('No se pudo preparar la foto.')), 'image/jpeg', 0.88));
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok({ blob: b, ratio: +(w / h).toFixed(3) }) : no(new Error('No se pudo preparar la foto.')), 'image/jpeg', 0.88));
 }
 export async function uploadPostMedia(shop, file) {
   if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) throw new Error('Usa una foto JPG, PNG o WebP.');
   if (file.size > 25 * 2 ** 20) throw new Error('La foto pesa más de 25 MB.');
-  const blob = await toJpeg(file);
+  const { blob, ratio } = await toJpeg(file);
   const c = await sb();
   const name = SAFE(file.name).replace(/\.[a-z0-9]+$/i, '') + '.jpg';
   const path = `${shop}/publicaciones/${Date.now().toString(36)}-${name}`;
   must(await c.storage.from('nexo-media').upload(path, blob, { contentType: 'image/jpeg', upsert: false }));
-  return { path, mime: 'image/jpeg', name: file.name };
+  return { path, mime: 'image/jpeg', name: file.name, ratio };
 }
-// Función «business»: publicar ahora y saber qué redes de Meta están listas.
+// Función «business»: publicar ahora y saber qué redes están listas.
 async function bizFn(qs, body) {
   const s = await session(); if (!s) throw new Error('Inicia sesión de nuevo.');
   let r; try { r = await fetch(`${getConfig()?.url || ''}/functions/v1/business?${qs}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token, apikey: getConfig().key }, body: body ? JSON.stringify(body) : undefined }); }

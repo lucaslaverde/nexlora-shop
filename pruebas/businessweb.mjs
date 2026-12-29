@@ -167,9 +167,9 @@ try {
   const tomorrow = new Date(Date.now() + 864e5); const pad = n => String(n).padStart(2, '0');
   await setVal(due, '.bz-sheet input[type="datetime-local"]', `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T19:00`);
   await shot(due, 'b07-editor');
-  ok((await text(due)).includes('no se publica sola todavía'), 'con solo NexSocial avisa que no sale sola');
+  ok(/NexSocial\s*Sin conectar/.test(await text(due)), 'el editor avisa que NexSocial está sin conectar');
   await clickText(due, '.bz-net', 'NexSocial'); ok(!(await text(due)).includes('∞'), 'sin redes elegidas el contador no muestra «∞»'); await clickText(due, '.bz-net', 'NexSocial');
-  await clickText(due, '.bz-sheet-f button', 'Guardar en el calendario'); await sleep(1000);
+  await clickText(due, '.bz-sheet-f button', 'Programar'); await sleep(1000);
   ok((await sql(`select status from public.biz_posts`))[0]?.status === 'programada', 'programa la publicación');
   ok((await text(due)).includes('¡Nuevos llaveros'), 'la publicación aparece en el calendario');
   await clickText(due, '.bz-ev', 'Nuevos llaveros'); await clickText(due, '.bz-sheet-f button', 'Duplicar'); await sleep(300);
@@ -205,6 +205,15 @@ try {
   await shot(due, 'b10-ajustes');
   await nav(due, '#/social'); await sleep(500);
   ok((await text(due)).includes('Vale 3D'), 'Social muestra los mensajes de Instagram');
+  // NexSocial conectada: Social dice la cuenta, el editor la marca sola y una que falló a medias no repite lo que ya salió
+  await sql(`insert into public.nexsocial_links (shop_id, code_hash, used_at) values ('${shop.id}', 'x', now())`); await due.reload(); await sleep(2000);
+  ok((await text(due)).includes('Tus publicaciones salen en @mitienda'), 'Social dice en qué cuenta de NexSocial se publica'); await shot(due, 'b17-social-nexsocial');
+  await sql(`insert into public.biz_posts (shop_id, body, networks, scheduled_at, status, results) values ('${shop.id}', 'A medias', '{nexsocial,facebook}', now(), 'fallida', '{"nexsocial":{"id":"n1","url":"https://x.co"},"facebook":{"error":"token vencido"}}')`);
+  await nav(due, '#/publicar'); await sleep(600); await clickText(due, 'button', 'Nueva publicación'); await sleep(300);
+  ok(await due.$eval('.bz-sheet', e => /Conectada: @mitienda/.test(e.innerText) && e.querySelector('.bz-net input').checked && [...e.querySelectorAll('.bz-sheet-f button')].some(b => b.innerText.includes('Publicar ahora'))), 'con NexSocial conectada se puede publicar ahora'); await shot(due, 'b18-editor-nexsocial');
+  await due.reload(); await sleep(1500); await clickText(due, '.bz-ev', 'A medias'); await sleep(400);
+  ok(await due.$eval('.bz-sheet', e => e.innerText.includes('Ya salió en NexSocial: ahí no se repite') && e.innerText.includes('token vencido')), 'una que falló a medias dice qué salió y qué no');
+  await sql(`delete from public.biz_posts where body = 'A medias'`); await sql(`delete from public.nexsocial_links`); await nav(due, '#/social'); await due.reload(); await sleep(1500);
   await shot(due, 'b11-social');
   // Buscador global
   await due.keyboard.down('Control'); await due.keyboard.press('k'); await due.keyboard.up('Control'); await sleep(400);

@@ -111,11 +111,11 @@ try {
     console.log('     botones del editor:', await p.$$eval('.bz-sheet-f button', b => b.map(x => x.innerText).join(' | ')));
     await click('.bz-sheet-f button', 'orrador'); await sleep(900); ok((await sql(`select count(*)::int n from public.biz_posts`))[0].n >= 1, 'guarda la publicación como borrador'); await shot(`n${w}-11-calendario`);
     await go('#/estadisticas'); await sleep(600); await cabe('Estadísticas'); await shot(`n${w}-12-stats`);
-    await go('#/social'); await sleep(900); const so = await body(); ok(/Código aceptado/i.test(so) && (so.match(/Conectada/g) || []).length >= 2, 'Social muestra lo que de verdad está conectado'); await cabe('Social'); await shot(`n${w}-13-social`);
+    await go('#/social'); await sleep(900); const so = await body(); ok(so.includes('salen en @mitienda') && (so.match(/Conectada/g) || []).length === 3, 'Social muestra lo que de verdad está conectado'); await cabe('Social'); await shot(`n${w}-13-social`);
     const chicos = await p.evaluate(() => [...document.querySelectorAll('.bz-tabs button, .bz-tabs a')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < 40; }).length); ok(!chicos, 'la barra de abajo se puede tocar bien');
   }
   await sql(`update public.shop_secrets set value = 'vencido' where name = 'fb_page_token'`); await p.evaluate(() => { location.hash = '#/inicio'; }); await sleep(500); await p.evaluate(() => { location.hash = '#/social'; }); await sleep(1500);
-  t = await body(); ok(t.includes('Falta algo') && t.includes('El token venció') && !t.includes('Conectada'), 'si el token vence, Social deja de decir «Conectada» y explica qué hacer'); await shot('n-14-vencido');
+  t = await body(); ok(t.includes('Falta algo') && t.includes('El token venció') && (t.match(/Conectada/g) || []).length === 1, 'si el token vence, Social deja de decir «Conectada» y explica qué hacer'); await shot('n-14-vencido');
   await p.evaluate(() => { location.hash = '#/ajustes'; }); await sleep(1200); t = await body(); ok(/WhatsApp \(API oficial de Meta\)\s*Falta comprobar/.test(t) && /Instagram\s*Falta comprobar/.test(t) && /Correo \(Brevo\)\s*Sin conectar/.test(t), 'Ajustes no llama conectado a lo que solo tiene claves');
   }
   ok(!errs.length, 'sin errores: ' + errs.slice(0, 3).join(' | '));

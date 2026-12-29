@@ -13,8 +13,29 @@ let m, nexo, sec; const reset = () => { m = BUENO(); m.hook = HOOK; m.tw.url = H
   sec = { wa_token: 'EAAG-sistema', fb_page_token: 'EAAG-pagina', wa_app_secret: m.secret, twilio_token: m.tw.token }; };
 const RANK = { due: 5, sup: 3, ana: 2, otro: 0 }; const urls = [];
 const res = (o, s = 200) => new Response(JSON.stringify(o), { status: s });
+// NexSocial falso: canjea el permiso contra la «base» como lo hace el de verdad.
+let ns, posts, tickets; const nsReset = () => { ns = { linked: true, user: 'mitienda', calls: 0, out: {} }; posts = {}; tickets = new Map(); };
+const POST = '99999999-9999-4999-8999-999999999999';
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url); urls.push(String(url));
+  if (u.origin === 'http://ns.test') {
+    ns.calls++; if (ns.caido) throw new Error('red'); const b = JSON.parse(init.body); ns.keys = Object.keys(b); const o = tickets.get(b.ticket); tickets.delete(b.ticket);
+    if (!o) return res({ error: 'El permiso no es válido o ya caducó' }, 401);
+    if (o.action === 'status') return res({ connected: ns.linked, username: ns.linked ? ns.user : null });
+    if (!ns.linked) return res({ error: 'Ninguna cuenta de NexSocial tiene conectada esta tienda.' }, 409);
+    ns.out[o.ref] = o; return res({ id: 'nxb_' + o.ref, url: 'http://ns.test/post/nxb_' + o.ref }, 201);
+  }
+  if (u.origin === SB && ns) {
+    if (u.pathname.endsWith('/rpc/nexsocial_ticket_create')) { const a = JSON.parse(init.body); const t = 't' + Math.random(); tickets.set(t, a.p_payload); return res(t); }
+    if (u.pathname.endsWith('/rpc/nexo_srv_internal_ok')) return res(JSON.parse(init.body).p_key === 'interna');
+    if (u.pathname.endsWith('/nexsocial_links')) return res(ns.nunca ? [] : [{ id: 1 }]);
+    if (u.pathname.startsWith('/storage/v1/object/sign/')) return res({ signedURL: '/object/sign/nexo-media/x.jpg?token=z' });
+    if (u.pathname.endsWith('/biz_posts')) {
+      const g = k => u.searchParams.get(k); let l = Object.values(posts).filter(p => (!g('id') || g('id') === 'eq.' + p.id) && (!g('status') || g('status') === 'eq.' + p.status));
+      if (g('networks')) { const w = g('networks').slice(4, -1).split(','); l = l.filter(p => p.networks.some(n => w.includes(n))); }
+      if (init.method === 'PATCH') l.forEach(p => Object.assign(p, JSON.parse(init.body))); return res(l);
+    }
+  }
   if (u.origin !== SB) { const r = responder(m, url, init); if (r) return r; throw new Error('fetch inesperado ' + url); }
   const who = (init.headers?.Authorization || '').replace('Bearer ', '');
   if (u.pathname === '/auth/v1/user') return who in RANK ? res({ id: who }) : res({}, 401);
@@ -24,7 +45,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname.endsWith('/shop_secrets')) { if (init.method === 'PATCH') { sec.fb_page_token = JSON.parse(init.body).value; return new Response(''); } return res(Object.entries(sec).map(([name, value]) => ({ name, value }))); }
   throw new Error('ruta falsa ' + url);
 };
-let handler; const ENV = { SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_x', SUPABASE_ANON_KEY: 'anon' };
+let handler; const ENV = { NEXSOCIAL_URL: 'http://ns.test',  SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_x', SUPABASE_ANON_KEY: 'anon' };
 globalThis.Deno = { env: { get: k => ENV[k] }, serve: h => { handler = h; } };
 const out = await build({ entryPoints: [ROOT + 'supabase/functions/business/index.ts'], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'error' });
 const file = join(mkdtempSync(join(tmpdir(), 'biz-')), 'fn.mjs'); writeFileSync(file, out.outputFiles[0].text); await import(pathToFileURL(file));
@@ -93,4 +114,20 @@ reset(); m.secret = sec.wa_app_secret = 'e'.repeat(32); m.caido = true; e = awai
 reset(); nexo = {}; sec = {}; e = await estado(); ok(e.facebook === false && !e.why.facebook, 'estado: sin datos, sin conectar y sin alarma');
 ok(!m.posts.some(p => /messages |feed|photos|media/.test(p)), 'comprobar nunca envía mensajes ni publica');
 ok(!urls.some(u => u.startsWith(SB) && /EAAG|[a-f]{32}/.test(u)), 'ninguna clave viaja en las direcciones del servidor');
+// ---------- NexSocial ----------
+const nuevo = o => { nsReset(); posts[POST] = { id: POST, shop_id: SHOP, body: 'Hola', networks: ['nexsocial'], media: [{ path: `${SHOP}/publicaciones/a.jpg`, ratio: 1.5 }], status: 'programada', results: {}, scheduled_at: 'x', ...o }; };
+const pub = (who = 'sup') => post('publicar', { post: POST }, who);
+const vencidas = async k => (await handler(new Request(`${SB}/functions/v1/business?accion=vencidas`, { method: 'POST', headers: { 'x-nexo-internal': k }, body: '{}' }))).status;
+reset(); nuevo(); let r = await pub(); ok(r.ok && posts[POST].status === 'publicada' && posts[POST].results.nexsocial.url.endsWith(POST) && ns.out[POST].photos[0].ratio === 1.5, 'publica en NexSocial con su foto y guarda el enlace');
+ok(ns.keys.join() === 'ticket', 'a NexSocial solo le llega el permiso');
+nuevo(); ok((await pub('ana')).status === 403 && !ns.calls, 'un analista no publica');
+nuevo({ networks: [] }); ok((await pub()).status === 400 && posts[POST].status === 'programada', 'sin redes no se da por publicada');
+nuevo(); ns.linked = false; r = await pub(); ok(!r.ok && posts[POST].status === 'fallida' && /conectada/.test(r.results.nexsocial.error), 'sin cuenta conectada queda «No salió» con el motivo');
+nuevo(); ns.caido = true; r = await pub(); ok(!r.ok && /no se repite/.test(r.results.nexsocial.error), 'si NexSocial no responde, lo dice');
+nuevo({ networks: ['facebook', 'nexsocial'], results: { facebook: { id: 'ya' } } }); { const n = m.posts.length; r = await pub(); ok(r.ok && m.posts.length === n && r.results.facebook.id === 'ya' && ns.out[POST], 'al reintentar no repite la red que ya había salido'); }
+nuevo(); ok(await vencidas('mala') === 403 && !ns.calls && await vencidas('interna') === 200 && posts[POST].status === 'publicada', 'la programada solo para NexSocial sale sola a su hora');
+nuevo(); e = await estado(); ok(e.nexsocial === true && e.nexsocialUser === 'mitienda', 'estado: dice con qué cuenta de NexSocial está conectada');
+const SHOP2 = SHOP.replace(/^1/, '2'); const est2 = async () => (await handler(new Request(`${SB}/functions/v1/business?accion=estado&shop=${SHOP2}`, { headers: { Authorization: 'Bearer ana' } }))).json();
+ns.nunca = true; ns.calls = 0; ok((await est2()).nexsocial === false && !ns.calls, 'estado: si nunca se conectó, ni pregunta'); ns.nunca = false;
+ns.linked = false; ok((await est2()).nexsocial === false, 'estado: si se desconectó en NexSocial, deja de decir conectada'); ns.caido = true; ok((await est2()).nexsocial === null, 'estado: si NexSocial no responde, no se sabe');
 console.log(fails ? `\n${fails} FALLAS` : '\nBUSINESS EDGE OK'); process.exit(fails ? 1 : 0);

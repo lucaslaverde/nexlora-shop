@@ -1,5 +1,5 @@
 // Conectar la tienda con NexSocial: genera un código de un solo uso que el dueño escribe en
-// NexSocial › Configuración › Tienda de Nexlora Shop. NexSocial solo lee el catálogo público.
+// NexSocial › Configuración › Tienda de Nexlora Shop. NexSocial lee el catálogo público y deja publicar desde Business.
 import React, { useEffect, useState } from 'react';
 import { Copy, Link2 } from 'lucide-react';
 import { rpc, errText } from '../server/client.js';
@@ -30,7 +30,7 @@ export default function NexSocialSettings() {
 
   return (
     <Card title={<span className="row" style={{ gap: 6 }}><Link2 size={16} /> Conectar con NexSocial</span>}>
-      <p className="muted sm">Etiqueta tus productos en publicaciones de NexSocial. Quien las vea podrá abrir el producto en tu tienda o escribirte por Nexo. NexSocial no cobra ni guarda pedidos: la venta sigue aquí.</p>
+      <p className="muted sm">Etiqueta tus productos en publicaciones de NexSocial. Quien las vea podrá abrir el producto en tu tienda o escribirte por Nexo. NexSocial no cobra ni guarda pedidos: la venta sigue aquí. También puedes <a className="link" href="business.html#/publicar" target="_blank" rel="noopener">publicar allá desde Nexlora Business</a>, a la hora que elijas.</p>
       {!owner ? <p className="muted sm">Conéctate al servidor como dueño de la tienda para generar el código.</p> : <>
         <ol className="muted sm" style={{ lineHeight: 1.7, paddingLeft: 18 }}>
           <li>Abre <a className="link" href="https://nexsocial-sigma.vercel.app/settings?section=shop" target="_blank" rel="noopener">NexSocial › Configuración › Tienda de Nexlora Shop</a> y entra con la cuenta de tu negocio.</li>

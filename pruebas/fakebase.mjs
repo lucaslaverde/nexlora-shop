@@ -166,7 +166,7 @@ createServer(async (req, res) => {
     if (url.pathname === '/functions/v1/business') {
       const accion = url.searchParams.get('accion'); const shop = body.shop || url.searchParams.get('shop');
       const rank = await rpcCall('nx_shop_rank', { p_shop: shop }, sub).catch(() => 0); const c = await channelCfg(shop, 'id');
-      if (accion === 'estado') { if (rank < 1) return send(res, 403, { ok: false }); const r = await publishReady(c); return send(res, 200, { ok: true, facebook: r.facebook.ok, instagram: r.instagram.ok, why: { facebook: r.facebook.why, instagram: r.instagram.why } }); }
+      if (accion === 'estado') { if (rank < 1) return send(res, 403, { ok: false }); const r = await publishReady(c); const l = await sq(`select 1 from public.nexsocial_links where shop_id = $1 and used_at is not null`, [shop]); const on = !!(l?.rows || l)?.length; return send(res, 200, { ok: true, nexsocial: on, nexsocialUser: on ? 'mitienda' : '', facebook: r.facebook.ok, instagram: r.instagram.ok, why: { facebook: r.facebook.why, instagram: r.instagram.why } }); }
       if (rank < 5) return send(res, 403, { ok: false, error: 'Solo el dueño de la tienda conecta los canales.' });
       if (accion === 'arreglar') { const e = body.que === 'unir-whatsapp' ? await joinWhatsapp(c) : await joinPage(c); return send(res, e ? 400 : 200, e ? { ok: false, error: e } : { ok: true }); }
       let r = await { whatsapp: checkWhatsapp, facebook: checkFacebook, instagram: checkInstagram, sms: checkSms }[body.canal](c);

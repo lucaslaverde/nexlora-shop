@@ -1,11 +1,12 @@
-// Nexlora Business · publicar en Instagram y Facebook con la API oficial de Meta (Graph API).
+// Nexlora Business · publicar en Instagram y Facebook (API oficial de Meta, Graph API) y en NexSocial.
 //   POST /business?accion=vencidas   ← la base la llama cada 5 min (cabecera x-nexo-internal)
 //   POST /business?accion=publicar   ← «Publicar ahora» desde la app (sesión del equipo, supervisor o más)
 //   GET  /business?accion=estado&shop=<id>  ← qué redes pueden publicar, preguntándole a Meta (sin mostrar claves)
 //   POST /business?accion=comprobar  ← { shop, canal } solo el dueño: revisa el canal contra Meta o Twilio
 //   POST /business?accion=arreglar   ← { shop, que } solo el dueño: une su cuenta de WhatsApp o su página con su app
 // Claves solo en shop_secrets (fb_page_token). Ids públicos en shop_admin.data.settings.nexo.{messenger.pageId, instagram.igId}.
-// Nada de vías no oficiales: solo graph.facebook.com.
+// Nada de vías no oficiales: solo graph.facebook.com y NexSocial.
+// NexSocial no usa clave guardada: cada llamada lleva un permiso de un solo uso (nexsocial_ticket_create) que NexSocial canjea en esta base.
 
 // @ts-ignore: módulo JS
 import { checkWhatsapp, checkFacebook, checkInstagram, checkSms, publishReady, joinWhatsapp, joinPage, stateOf } from './canales.js';
@@ -117,6 +118,34 @@ async function toInstagram(m: Meta, body: string, photos: string[]) {
   return { id, url };
 }
 
+// NexSocial recibe solo el permiso; la tienda, el texto y las fotos los lee de esta base al canjearlo.
+const NEXSOCIAL = (Deno.env.get('NEXSOCIAL_URL') || 'https://nexsocial-sigma.vercel.app').replace(/\/$/, '');
+async function nexsocial(shop: string, payload: Record<string, unknown>, ms: number) {
+  const ticket = await rpc('nexsocial_ticket_create', { p_shop: shop, p_payload: payload });
+  let r: Response;
+  try { r = await fetch(`${NEXSOCIAL}/api/shop/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }), signal: AbortSignal.timeout(ms) }); }
+  catch { throw new Error('NexSocial no respondió. Vuelve a programarla: si ya había salido, no se repite.'); }
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d) throw new Error(String(d?.error || `NexSocial respondió ${r.status}`));
+  return d;
+}
+async function toNexsocial(post: any, photos: string[]) {
+  const d = await nexsocial(post.shop_id, { action: 'publish', ref: post.id, caption: post.body, photos: photos.map((url, i) => ({ url, ratio: Number(post.media[i]?.ratio) || null })) }, 60e3);
+  if (!d.id) throw new Error('NexSocial no confirmó la publicación. Vuelve a programarla: si ya había salido, no se repite.');
+  return { id: String(d.id), url: String(d.url || '') };
+}
+// ¿Hay una cuenta de NexSocial conectada ahora mismo? Lo dice NexSocial (allá se puede desconectar). null = no se sabe.
+const nsCache = new Map<string, { at: number; out: { ok: boolean | null; user: string } }>();
+async function nsReady(shop: string) {
+  const hit = nsCache.get(shop); if (hit && Date.now() - hit.at < 60e3) return hit.out;
+  try {
+    if (!(await rest(`nexsocial_links?shop_id=eq.${shop}&used_at=not.is.null&select=id&limit=1`))?.length) return { ok: false, user: '' }; // nunca se conectó
+    const d = await nexsocial(shop, { action: 'status' }, 8e3); const out = { ok: d.connected === true, user: String(d.username || '') };
+    if (out.ok) nsCache.set(shop, { at: Date.now(), out });
+    return out;
+  } catch (e) { console.error('business nexsocial', (e as Error).message.slice(0, 200)); return { ok: null, user: '' }; }
+}
+
 // Publica una publicación ya reservada (status = publicando). Nunca deja una en «publicando».
 async function run(post: any) {
   const results: Record<string, unknown> = { ...(post.results || {}) }; let failed = false;
@@ -124,12 +153,11 @@ async function run(post: any) {
     const m = await meta(post.shop_id);
     const photos: string[] = [];
     for (const x of (post.media || []).slice(0, 10)) photos.push(await signed(photoPath(post.shop_id, x?.path)));
-    for (const net of ['facebook', 'instagram']) {
+    for (const net of ['facebook', 'instagram', 'nexsocial']) {
       if (!post.networks.includes(net) || (results[net] as any)?.id) continue; // no repetir lo que ya salió
-      try { results[net] = { ...(net === 'facebook' ? await toFacebook(m, post.body, photos) : await toInstagram(m, post.body, photos)), at: new Date().toISOString() }; }
+      try { results[net] = { ...(net === 'facebook' ? await toFacebook(m, post.body, photos) : net === 'instagram' ? await toInstagram(m, post.body, photos) : await toNexsocial(post, photos)), at: new Date().toISOString() }; }
       catch (e) { failed = true; results[net] = { error: String((e as Error).message).slice(0, 300), at: new Date().toISOString() }; }
     }
-    if (post.networks.includes('nexsocial')) results.nexsocial = { error: 'NexSocial todavía no permite publicar desde Business.', at: new Date().toISOString() };
   } catch (e) {
     failed = true; const msg = String((e as Error).message);
     console.error('business run', post.id, msg.slice(0, 300));
@@ -147,7 +175,7 @@ async function due(req: Request) {
   if (!(await rpc('nexo_srv_internal_ok', { p_key: req.headers.get('x-nexo-internal') || '' }))) return json({ ok: false }, 403);
   // Se rescata lo que quedó a medias hace más de 15 min (la función se cortó).
   await rest(`biz_posts?status=eq.publicando&updated_at=lt.${new Date(Date.now() - 15 * 60e3).toISOString()}`, { method: 'PATCH', body: JSON.stringify({ status: 'fallida', results: { _: { error: 'Se interrumpió al publicar. Revísala y vuelve a programarla.' } } }) });
-  const list = await rest(`biz_posts?status=eq.programada&scheduled_at=lte.${new Date().toISOString()}&networks=ov.{instagram,facebook}&select=id&order=scheduled_at&limit=10`);
+  const list = await rest(`biz_posts?status=eq.programada&scheduled_at=lte.${new Date().toISOString()}&networks=ov.{instagram,facebook,nexsocial}&select=id&order=scheduled_at&limit=10`);
   let n = 0;
   for (const { id } of list || []) { const p = await claim(`id=eq.${id}`); if (p) { await run(p); n++; } }
   return json({ ok: true, published: n });
@@ -169,8 +197,8 @@ Deno.serve(async req => {
     if (accion === 'estado') {
       const shop = new URL(req.url).searchParams.get('shop') || '';
       if (!UUID.test(shop) || (await rpc('nx_shop_rank', { p_shop: shop }, jwt)) < 1) return json({ ok: false, error: 'Sin permiso' }, 403);
-      const r = await ready(shop);
-      return json({ ok: true, facebook: r.facebook.ok, instagram: r.instagram.ok, why: { facebook: r.facebook.why, instagram: r.instagram.why } });
+      const [r, ns] = await Promise.all([ready(shop), nsReady(shop)]);
+      return json({ ok: true, nexsocial: ns.ok, nexsocialUser: ns.user, facebook: r.facebook.ok, instagram: r.instagram.ok, why: { facebook: r.facebook.why, instagram: r.instagram.why } });
     }
     if ((accion === 'comprobar' || accion === 'arreglar') && req.method === 'POST') {
       const b = await req.json().catch(() => ({})); const shop = String(b.shop || '');
@@ -197,7 +225,7 @@ Deno.serve(async req => {
       if (!p0 || (await rpc('nx_shop_rank', { p_shop: p0.shop_id }, jwt)) < 3) return json({ ok: false, error: 'Solo un supervisor o más publica' }, 403);
       if (p0.status !== 'programada') return json({ ok: false, error: 'Primero prográmala (no está en «programada»)' }, 409);
       const p = await claim(`id=eq.${post}`); if (!p) return json({ ok: false, error: 'Ya se está publicando' }, 409);
-      if (!p.networks.some((n: string) => n === 'instagram' || n === 'facebook')) { await rest(`biz_posts?id=eq.${post}`, { method: 'PATCH', body: JSON.stringify({ status: 'programada' }) }); return json({ ok: false, error: 'Elige Instagram o Facebook para publicar ahora' }, 400); }
+      if (!p.networks.length) { await rest(`biz_posts?id=eq.${post}`, { method: 'PATCH', body: JSON.stringify({ status: 'programada' }) }); return json({ ok: false, error: 'Elige al menos una red para publicar ahora' }, 400); }
       return json(await run(p));
     }
     return json({ ok: false, error: 'Acción no válida' }, 404);

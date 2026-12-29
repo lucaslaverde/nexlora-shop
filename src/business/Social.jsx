@@ -14,13 +14,15 @@ export default function Social() {
   const look = () => D.nexsocialStatus(shop.id).then(r => setLinked(r?.linked_at || null));
   // Al entrar y al volver de la otra pestaña (donde se conecta) se mira de nuevo el estado real.
   useEffect(() => { look(); reloadMeta(); const back = () => { if (!document.hidden) { look(); reloadMeta(); } }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, [shop.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const when = linked && new Date(linked).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+  // NexSocial acaba de aceptar el código: se pregunta de nuevo si ya hay cuenta conectada.
+  useEffect(() => { if (linked) reloadMeta(); }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
   const feed = threads.filter(t => SOCIAL.includes(t.channel)).slice(0, 30);
   const seen = ch => threads.some(t => t.channel === ch);
   const cards = [
-    { k: 'nexsocial', name: 'NexSocial', desc: 'La red social de Nexlora. Etiqueta tus productos en publicaciones: quien las vea abre el producto en tu tienda o te escribe por Nexo.', on: !!linked, onText: 'Código aceptado', ok: linked && `NexSocial aceptó tu código el ${when}. Si la desconectas allá, este aviso no cambia: revísalo en NexSocial.`,
+    { k: 'nexsocial', name: 'NexSocial', desc: 'La red social de Nexlora. Publica desde este calendario y etiqueta tus productos: quien los vea abre el producto en tu tienda o te escribe por Nexo.', on: meta?.nexsocial === true, unsure: !!linked && meta?.nexsocial === null,
+      ok: meta?.nexsocial === true && `Tus publicaciones salen en @${meta.nexsocialUser}. Puedes desconectarla cuando quieras en NexSocial › Configuración.`,
       steps: rank >= 5 ? ['Toca «Abrir NexSocial» y entra con la cuenta de tu negocio.', 'Aquí toca «Generar código» y escríbelo allá en «Código de conexión».', 'Toca «Conectar» en NexSocial. El código sirve una vez y vence en 10 minutos.'] : ['El dueño de la tienda la conecta desde aquí con un código de un solo uso.'],
-      soon: 'Publicar desde este calendario en NexSocial llega cuando NexSocial lo permita; por ahora conecta la tienda para etiquetar productos.', link: NEXSOCIAL_URL + '/settings?section=shop', connect: rank >= 5 },
+      link: NEXSOCIAL_URL + '/settings?section=shop', connect: rank >= 5 },
     { k: 'instagram', name: 'Instagram', desc: 'Mensajes directos a la bandeja y publicaciones programadas, con la API oficial de Meta.', on: meta?.instagram === true, why: meta?.why?.instagram, unsure: meta?.instagram === null, msgs: seen('instagram'),
       steps: ['Tu cuenta de Instagram debe ser profesional y estar unida a una página de Facebook.', 'En el panel abre Configuración → Canales y sigue la tarjeta «Tu app de Meta».', 'Pega el token de la página y toca «Comprobar conexión»: te dice qué falta.'] },
     { k: 'facebook', name: 'Facebook (página y Messenger)', desc: 'Mensajes de Messenger a la bandeja y publicaciones en tu página.', on: meta?.facebook === true, why: meta?.why?.facebook, unsure: meta?.facebook === null, msgs: seen('messenger'),
@@ -38,8 +40,7 @@ export default function Social() {
             {c.ok && <p className="bz-help">{c.ok}</p>}
             {!c.on && c.why && <Note kind="warn">{c.why}</Note>}
             {!c.on && !c.why && <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5, color: '#353b5c' }}>{c.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
-            {c.connect && <NexSocialCode shop={shop} linked={linked} look={look} />}
-            {c.soon && !c.on && <Note kind="info">{c.soon}</Note>}
+            {c.connect && <NexSocialCode shop={shop} linked={linked} on={c.on} look={look} />}
             <div className="bz-chips">
               {c.link && <a className="bz-btn ghost sm" href={c.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} />Abrir NexSocial</a>}
               {c.k !== 'nexsocial' && rank >= 5 && <a className="bz-btn ghost sm" href="./#/configuracion/canales" target="_blank" rel="noopener noreferrer">Configuración → Canales</a>}
@@ -59,7 +60,7 @@ export default function Social() {
   );
 }
 
-function NexSocialCode({ shop, linked, look }) {
+function NexSocialCode({ shop, linked, on, look }) {
   const [link, setLink] = useState(null); const [busy, setBusy] = useState(false); const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!link) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [link]);
   const left = link ? Math.max(0, Math.round((new Date(link.expires_at).getTime() - now) / 1000)) : 0;
@@ -74,5 +75,5 @@ function NexSocialCode({ shop, linked, look }) {
       <button className="bz-btn ghost sm" onClick={() => navigator.clipboard?.writeText(link.code).then(() => toast('Código copiado'))}><Copy size={14} />Copiar</button>
       <span className="bz-help">Vence en {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
     </div>);
-  return <button className="bz-btn sm" onClick={make} disabled={busy} style={{ justifySelf: 'start' }}><Link2 size={14} />{busy ? 'Generando…' : link ? 'Venció: generar otro código' : linked ? 'Conectar otra cuenta' : 'Generar código'}</button>;
+  return <button className="bz-btn sm" onClick={make} disabled={busy} style={{ justifySelf: 'start' }}><Link2 size={14} />{busy ? 'Generando…' : link ? 'Venció: generar otro código' : on ? 'Conectar otra cuenta' : 'Generar código'}</button>;
 }
