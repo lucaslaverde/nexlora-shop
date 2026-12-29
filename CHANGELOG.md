@@ -1,5 +1,13 @@
 # Cambios de Nexlora Shop
 
+## 29 de diciembre de 2026 · Vende en Google, Instagram y TikTok
+
+- **Marketing → Vende en Google, Instagram y TikTok:** la función pública `feed` entrega el catálogo publicado en XML o CSV, con precio, oferta, foto, stock y enlace a la ficha con su color. Solo lee `get_storefront` con la clave pública.
+- Las fotos salen en JPG (Meta no documenta WebP). Las de `ambar/p/*.webp` tienen su copia en `ambar/jpg/`: si cambias una, cambia las dos.
+- En productos de otra marca no se manda tu SKU como código del fabricante.
+- La plantilla Impresión 3D ya no hereda textos del café ni «Devolución gratis en 30 días».
+- Prueba nueva: `pruebas/feed.mjs`.
+
 ## 29 de diciembre de 2026 · Formularios con imagen al lado
 
 - Cada formulario puede llevar la imagen arriba, a la izquierda o a la derecha (`imagePos`), en ventana, sección o página. En celular y en el panel de la esquina pasa arriba sola. Se elige en Formularios o en el editor (Ventanas emergentes), y ahora la imagen se puede subir desde ahí.
