@@ -32,13 +32,18 @@ await correr({
     const st = await guardada(); check(st.products[0].price === 123456, 'el cambio del dueño sigue');
     await p.goto(URL0 + 'nx-config.js'); await editar(quitar + 'st._recorrido3d = true;'); await reabrir();
     check(!await p.$('.sf-r3d') && !tipos(await guardada()).includes('recorrido-3d'), 'si el dueño la borra, no vuelve');
+    check(await p.evaluate(async () => ((await fetch('ambar/b/recorrido.webp')).headers.get('content-type') || '').startsWith('image/')), 'la foto de carga de Ámbar existe');
     check(!p.errs.length, 'sin errores ' + (p.errs[0] || ''));
   },
   'En el editor': async ({ abrir, check }) => {
     const p = await abrir(); await agregar(p);
     check(!!await p.$('.ed-canvas .sf-r3d'), 'la sección queda en la página');
-    await deslizar(p, 0.5); const f = await marcoDe(p); await f.waitForFunction(() => Math.abs(window.__pieza.p - 0.5) < 0.05 && +document.getElementById('et').style.opacity > 0.9, { timeout: 15000 }).catch(() => {});
-    check(await pega(p), 'el producto se queda fijo mientras se desliza');
+    await deslizar(p, 0.5); const f = await marcoDe(p);
+    // Las fotos de arriba cambian el alto de la página al llegar: se vuelve a deslizar cuando el alto ya no cambia.
+    for (let a = -1, i = 0; i < 20; i++) { const h = await p.evaluate(() => document.querySelector('.ed-canvas-wrap').scrollHeight); if (h === a) break; a = h; await sleep(400); }
+    await deslizar(p, 0.5); await f.waitForFunction(() => Math.abs(window.__pieza.p - 0.5) < 0.05 && +document.getElementById('et').style.opacity > 0.9, { timeout: 15000 }).catch(() => {});
+    const pos = await p.evaluate(() => ['.sf-r3d', '.sf-r3d-fijo', '.ed-canvas-wrap'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.top | 0, r.height | 0]; }).join(' / '));
+    check(await pega(p), 'el producto se queda fijo mientras se desliza (' + pos + ')');
     const q = await f.evaluate(() => window.__pieza.p); check(Math.abs(q - 0.5) < 0.05, 'el 3D sigue el deslizamiento: ' + q.toFixed(2));
     check(await f.evaluate(() => [...document.querySelectorAll('.r3-et span')].some(e => e.textContent === 'Batería') && +document.getElementById('et').style.opacity > 0.9), 'muestra los nombres de las piezas');
     const v = await p.evaluate(() => [...document.querySelectorAll('.sf-r3d-textos > div')].filter(e => +e.style.opacity > 0.5).length); check(v === 1, 'un solo texto a la vez: ' + v);

@@ -26,6 +26,9 @@ function Recorrido3D({ s }) {
   const base = import.meta.env.BASE_URL || '/';
   const cfg = { modelo: m.id, tono: hex(s.tono, m.tono), fondo, marca: s.marca || '', glb: s.glb || '', etiquetas: s.etiquetas !== false, nombres: String(s.nombres || '').split(',').map(x => x.trim()).filter(Boolean),
     dx: angosto ? 0 : s.lado === 'derecha' ? -0.17 : 0.17, dy: angosto ? -0.13 : 0, zoom: angosto ? 1.45 : m.id === 'audifonos' ? 1.55 : 1.12 };
+  // Foto mientras carga: la propia o la de muestra. Si cambiaron colores o marca, la de muestra no coincide y solo sale si el 3D falla.
+  const deMuestra = m.id !== 'propio' && ((!hex(s.tono) && !hex(s.fondo) && !s.marca) || error) ? `${base}demos/recorrido3d/portada-${m.id}.jpg` : '';
+  const foto = s.foto || deMuestra;
   const firma = JSON.stringify(cfg);
   const enviar = d => marco.current?.contentWindow?.postMessage(d, location.origin);
 
@@ -72,7 +75,7 @@ function Recorrido3D({ s }) {
   return (
     <div ref={caja} className={'sf-r3d' + (oscuro ? ' oscuro' : '') + (s.lado === 'derecha' ? ' der' : '') + (angosto ? ' angosto' : '') + (quieta ? ' quieta' : '')} style={{ '--r3-alto': alto ? alto + 'px' : undefined, '--r3-largo': largo, background: fondo }}>
       <div className="sf-r3d-fijo">
-        {!listo && m.id !== 'propio' && <img className="sf-r3d-foto" src={`${base}demos/recorrido3d/portada-${m.id}.jpg`} alt="" loading="lazy" />}
+        {!listo && foto && <img className="sf-r3d-foto" src={foto} alt="" loading="lazy" />}
         {cerca && <iframe ref={marco} className={listo ? 'on' : ''} src={`${base}demos/recorrido3d/pieza.html`} title={'Vista 3D: ' + (s.title || 'producto')} tabIndex={-1} aria-hidden="true" />}
         {error && editing && <p className="sf-r3d-error">No se ve el 3D: {error}.</p>}
         <div className="sf-r3d-textos" ref={textos}>
@@ -92,12 +95,13 @@ export const RECORRIDO_SECTIONS = {
       { key: 'glb', label: 'Enlace https de tu archivo GLB (solo con «Mi modelo»; cada pieza separada se abre sola)', type: 'text' },
       { key: 'tono', label: 'Color del producto', type: 'color' }, { key: 'fondo', label: 'Color del fondo', type: 'color' },
       { key: 'marca', label: 'Marca en el frasco (solo perfume)', type: 'text' },
+      { key: 'foto', label: 'Foto mientras carga el 3D (opcional, con el mismo fondo)', type: 'image' },
       { key: 'title', label: 'Título', type: 'text' }, { key: 'text', label: 'Texto', type: 'textarea' },
       { key: 'items', label: 'Momentos del recorrido', type: 'items', sub: [{ key: 'title', label: 'Título' }, { key: 'text', label: 'Texto' }], blank: { title: 'Otro momento', text: 'Qué ve el cliente aquí.' } },
       { key: 'button', label: 'Botón', type: 'text' }, { key: 'link', label: 'Enlace', type: 'link' },
       { key: 'etiquetas', label: 'Mostrar el nombre de cada pieza', type: 'toggle' }, { key: 'nombres', label: 'Nombres de las piezas (separados por coma, opcional)', type: 'text' },
       { key: 'lado', label: 'Textos a la', type: 'select', options: ['izquierda', 'derecha'] }, { key: 'largo', label: 'Duración (pantallas)', type: 'range', min: 3, max: 8 },
     ],
-    defaults: { modelo: Object.keys(MODELOS_3D)[0], glb: '', tono: '', fondo: '', marca: '', title: 'Míralo por dentro', text: 'Desliza y se abre pieza por pieza.', items: [{ title: 'Cada pieza, con su nombre', text: 'Cuenta aquí qué hace especial a tu producto.' }, { title: 'Listo para usar', text: 'Cierra con la razón para comprarlo.' }], button: 'Comprar', link: '#/tienda', etiquetas: true, nombres: '', lado: 'izquierda', largo: 5 },
+    defaults: { modelo: Object.keys(MODELOS_3D)[0], glb: '', tono: '', fondo: '', marca: '', foto: '', title: 'Míralo por dentro', text: 'Desliza y se abre pieza por pieza.', items: [{ title: 'Cada pieza, con su nombre', text: 'Cuenta aquí qué hace especial a tu producto.' }, { title: 'Listo para usar', text: 'Cierra con la razón para comprarlo.' }], button: 'Comprar', link: '#/tienda', etiquetas: true, nombres: '', lado: 'izquierda', largo: 5 },
   },
 };

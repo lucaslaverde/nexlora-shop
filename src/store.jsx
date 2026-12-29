@@ -135,6 +135,8 @@ function load() {
         }
         st._recorrido3d = true;
       }
+      // Las portadas que recibieron la sección sin su foto de carga la completan aquí.
+      if (STORE.template === 'perfumes') for (const p of st.pages || []) for (const x of [...(p.sections || []), ...(p.published?.sections || [])]) if (x.type === 'recorrido-3d' && x.settings?.marca === 'ÁMBAR' && x.settings.foto === undefined) x.settings.foto = 'ambar/b/recorrido.webp';
       // Datos guardados por una versión anterior: completar lo nuevo sin borrar nada.
       if (!st.settings.checkout) st.settings.checkout = structuredClone(seed.defaultCheckout);
       for (const [k, v] of Object.entries(phase3Settings())) if (!st.settings[k]) st.settings[k] = v;
