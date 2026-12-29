@@ -82,7 +82,7 @@ Cada ronda: el punto más débil que se encontró, el arreglo y cómo se probó.
 78. Ficha de contacto: «Recordar seguimiento» (mañana, 3 días, 1 semana) crea la tarea unida al chat; con prueba.
 79. Contactos: filtros «Míos» y «Sin responsable», y «Mostrar más» (antes cortaba en 400 sin avisar). Ventas: descarga en CSV para supervisor o más.
 80. Celular: nueva pasada del dueño por todas las secciones; la tabla de niveles cabe completa, el cuadro para responder ocupa una sola línea y borrar una nota pide confirmar.
-81. Hora de Colombia: «Ventas de hoy», «Contactos nuevos» y los días de Estadísticas se contaban con la hora del servidor (desde las 7 p. m. «hoy» volvía a cero). Migración 2026-12-28-business-hora-colombia (con deshacer y prueba en PGlite); PENDIENTE de aplicar en producción.
+81. Hora de Colombia: «Ventas de hoy», «Contactos nuevos» y los días de Estadísticas se contaban con la hora del servidor (desde las 7 p. m. «hoy» volvía a cero). Migración 2026-12-28-business-hora-colombia (con deshacer y prueba en PGlite); aplicada en producción el 28/12.
 82. Al abrir dice «Cargando…» en vez de «Aún no hay contactos», «Tu embudo está vacío» o «Bandeja al día» antes de tiempo.
 83. Con varias tiendas, una respuesta atrasada de la tienda anterior ya no se mezcla con la que está abierta; en Estadísticas tampoco al cambiar rápido de periodo.
 84. Sin internet: aviso arriba; al volver trae los datos al día. Si la carga falla hay «Reintentar»; con prueba.
