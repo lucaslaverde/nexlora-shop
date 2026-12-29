@@ -1,11 +1,11 @@
 // Inicio: lo que necesita atención hoy, en una mirada.
 import React, { useEffect, useState } from 'react';
-import { MessageCircle, Clock, CheckSquare, UserPlus, CalendarDays, ArrowRight, ShoppingBag, Zap, Smartphone, X, Plus, KanbanSquare } from 'lucide-react';
+import { MessageCircle, Clock, CheckSquare, UserPlus, CalendarDays, ArrowRight, ShoppingBag, Zap, Smartphone, X, Plus, KanbanSquare, Circle } from 'lucide-react';
 import * as D from './data.js';
-import { useBiz, Avatar, Note, Empty, ago, CHANNEL, useInstall } from './ui.jsx';
+import { useBiz, Avatar, Note, Empty, ago, CHANNEL, useInstall, toast } from './ui.jsx';
 
 export default function Home() {
-  const { me, shop, rank, threads, tasks, contacts, links, deals, stages } = useBiz();
+  const { me, shop, rank, ready, threads, tasks, setTasks, contacts, links, deals, stages } = useBiz();
   const [t, setT] = useState(null); const [err, setErr] = useState('');
   useEffect(() => { let on = true; const load = () => D.today(shop.id).then(r => on && setT(r)).catch(e => on && setErr(e.message)); load(); const id = setInterval(load, 60000); return () => { on = false; clearInterval(id); }; }, [shop.id]);
   const hour = new Date().getHours();
@@ -14,6 +14,11 @@ export default function Home() {
   // Igual que el número de arriba: el último mensaje del chat es del cliente (nadie respondió después).
   const waitingList = threads.filter(th => th.status !== 'cerrado' && th.last_in_at && (!th.last_at || new Date(th.last_at) - new Date(th.last_in_at) < 1000)).sort((a, b) => a.last_in_at > b.last_in_at ? 1 : -1).slice(0, 6);
   const myTasks = tasks.filter(x => !x.done && (x.assignee === me.id || rank >= 3)).sort((a, b) => (a.due_at || '9') > (b.due_at || '9') ? 1 : -1).slice(0, 5);
+  const nTasks = tasks.filter(x => !x.done && (x.assignee === me.id || rank >= 3)).length;
+  const finish = async x => {
+    const p = { done: true, done_at: new Date().toISOString() }; setTasks(ts => ts.map(y => y.id === x.id ? { ...y, ...p } : y));
+    try { await D.setTask(x.id, p); toast('Tarea hecha'); } catch (e) { setTasks(ts => ts.map(y => y.id === x.id ? x : y)); setErr(e.message); }
+  };
   const wa = t?.whatsapp; const pct = wa ? Math.min(100, Math.round((wa.used / wa.limit) * 100)) : 0;
 
   return (
@@ -32,7 +37,7 @@ export default function Home() {
         <a className={`bz-card bz-kpi ${t?.waiting ? 'alert' : 'good'}`} href="#/bandeja"><small><Clock size={14} />Esperando respuesta</small><b>{t ? t.waiting : '…'}</b><span>{t?.waiting ? 'clientes escribieron y nadie ha respondido' : 'todos tienen respuesta'}</span></a>
         <a className="bz-card bz-kpi" href="#/bandeja"><small><MessageCircle size={14} />Asignados a ti</small><b>{t ? t.mine : '…'}</b><span>chats abiertos a tu nombre</span></a>
         {t?.sales ? <a className="bz-card bz-kpi" href={rank >= 3 ? '#/estadisticas' : '#/inicio'}><small><ShoppingBag size={14} />Ventas de hoy</small><b>{D.moneyShort(t.sales.total)}</b><span>{t.sales.orders} {t.sales.orders === 1 ? 'pedido' : 'pedidos'}</span></a>
-          : <div className="bz-card bz-kpi"><small><CheckSquare size={14} />Tareas para hoy</small><b>{t ? t.tasksDue : '…'}</b><span>vencen en las próximas 24 h</span></div>}
+          : <a className="bz-card bz-kpi" href="#/tareas"><small><CheckSquare size={14} />Tareas para hoy</small><b>{t ? t.tasksDue : '…'}</b><span>vencen en las próximas 24 h</span></a>}
         <a className="bz-card bz-kpi" href="#/contactos"><small><UserPlus size={14} />Contactos nuevos</small><b>{t ? t.newContacts : '…'}</b><span>hoy · {contacts.length} en total</span></a>
       </div>
 
@@ -46,15 +51,15 @@ export default function Home() {
                 <span className="bz-row-b"><b>{th.name || th.address || 'Visitante'}</b><small>{th.last_preview || '…'}</small></span>
                 <span className="bz-row-r"><span className="bz-chip" style={{ background: 'transparent', color: CHANNEL[th.channel]?.color, padding: 0 }}>{CHANNEL[th.channel]?.label}</span><span style={Date.now() - new Date(th.last_in_at) > 36e5 ? { color: 'var(--bz-red)', fontWeight: 600 } : undefined}>{ago(th.last_in_at)}</span></span>
               </a>))}</div>
-              : <Empty icon={MessageCircle} title="Bandeja al día">Cuando un cliente escriba por cualquier canal, aparece aquí.</Empty>}
+              : !ready ? <p className="bz-help" style={{ padding: '2px 16px 16px' }}>Cargando…</p> : <Empty icon={MessageCircle} title="Bandeja al día">Cuando un cliente escriba por cualquier canal, aparece aquí.</Empty>}
           </div>
           <div className="bz-card flush">
-            <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><CheckSquare size={16} />Tareas</span><span className="bz-help">{rank >= 3 ? 'del equipo' : 'tuyas'}{myTasks.length ? ` · ${tasks.filter(x => !x.done && (x.assignee === me.id || rank >= 3)).length} pendientes` : ''}</span></h3></div>
+            <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><CheckSquare size={16} />Tareas</span><a className="bz-link" href="#/tareas">{rank >= 3 ? 'Del equipo' : 'Tuyas'}{myTasks.length ? ` · ${nTasks} ${nTasks === 1 ? 'pendiente' : 'pendientes'}` : ''} <ArrowRight size={14} /></a></h3></div>
             {myTasks.length ? <div className="bz-rows">{myTasks.map(x => {
               const late = x.due_at && new Date(x.due_at) < new Date();
-              return <a key={x.id} className="bz-row" href={x.thread_id ? `#/bandeja/${x.thread_id}` : '#/bandeja'}><CheckSquare size={18} style={{ color: late ? 'var(--bz-red)' : 'var(--bz-faint)' }} />
-                <span className="bz-row-b"><b>{x.title}</b><small>{x.due_at ? (late ? 'Venció ' : 'Vence ') + new Date(x.due_at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Sin fecha'}</small></span></a>;
-            })}</div> : <p className="bz-help" style={{ padding: '2px 16px 16px', margin: 0 }}>Sin tareas pendientes. Créalas desde la ficha de un chat en la bandeja.</p>}
+              return <div key={x.id} className="bz-row" style={{ cursor: 'default' }}><button className="bz-iconbtn" style={{ margin: '-6px -6px -6px -8px', color: late ? 'var(--bz-red)' : undefined }} disabled={rank < 2} onClick={() => finish(x)} aria-label={`Marcar hecha: ${x.title}`} title="Marcar hecha"><Circle size={18} /></button>
+                <a className="bz-row-b" style={{ color: 'inherit', textDecoration: 'none' }} href={x.thread_id ? `#/bandeja/${x.thread_id}` : '#/tareas'}><b>{x.title}</b><small>{x.due_at ? (late ? 'Venció ' : 'Vence ') + new Date(x.due_at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Sin fecha'}</small></a></div>;
+            })}</div> : <p className="bz-help" style={{ padding: '2px 16px 16px', margin: 0 }}>Sin tareas pendientes. Créalas en Tareas, en un chat o en la ficha de un contacto.</p>}
           </div>
         </div>
 

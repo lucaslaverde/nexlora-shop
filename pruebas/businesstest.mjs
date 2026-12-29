@@ -204,6 +204,18 @@ await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-26-business-pub
 ok(!(await q(`select 1 from pg_proc where proname = 'biz_publish_tick'`)).rows.length, 'deshacer el programador lo quita');
 await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-26-business-publicar.sql', 'utf8'));
 
+// ---------- Días con hora de Colombia ----------
+await db.exec(`set timezone to 'UTC'`);
+await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-28-business-hora-colombia.sql', 'utf8')); // la migración inicial, corrida arriba, la reinicia
+await q(`insert into public.records (shop_id, kind, id, data) values ($1, 'orders', 'noche', jsonb_build_object('number', 9, 'total', 777, 'createdAt', (((now() at time zone 'America/Bogota')::date - 2 + time '20:00') at time zone 'America/Bogota')::text))`, [shop]);
+const diaNoche = async () => (await one(SUP, `select (x->>'total')::int t from jsonb_array_elements(public.biz_stats($1, 7)->'sales'->'byDay') x where x->>'day' = ((now() at time zone 'America/Bogota')::date - 2)::text`, [shop]))?.t;
+ok(await diaNoche() === 777, 'una venta de las 8 p. m. cuenta en su día de Colombia');
+await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-28-business-hora-colombia-deshacer.sql', 'utf8'));
+ok(await diaNoche() !== 777, 'deshacer la hora de Colombia vuelve a la del servidor');
+await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-28-business-hora-colombia.sql', 'utf8'));
+ok(await diaNoche() === 777, 'la migración de la hora se puede volver a aplicar');
+await q(`delete from public.records where id = 'noche'`);
+
 // ---------- Deshacer ----------
 await db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-23-business-deshacer.sql', 'utf8'));
 ok(!(await q(`select 1 from pg_tables where tablename like 'biz_%'`)).rows.length, 'deshacer quita las tablas de Business');

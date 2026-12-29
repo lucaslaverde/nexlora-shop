@@ -2,14 +2,14 @@
 // estadísticas y ajustes). Misma cuenta y mismos datos de Nexo; los permisos los pone la base de datos (RLS).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Home as HomeI, MessageCircle, Users, KanbanSquare, CalendarDays, Share2, BarChart3, Settings as Cog, MoreHorizontal, LogIn, Store, ShieldCheck, CheckSquare, Megaphone, Search } from 'lucide-react';
+import { Home as HomeI, MessageCircle, Users, KanbanSquare, CalendarDays, Share2, BarChart3, Settings as Cog, MoreHorizontal, LogIn, Store, ShieldCheck, CheckSquare, Megaphone, Search, Plus, WifiOff } from 'lucide-react';
 import * as D from './data.js';
 import { getConfig } from '../server/client.js';
 import { Inbox, Tasks, Broadcast } from '../nexo/web/Staff.jsx';
 import Finder from './Finder.jsx';
-import { BizCtx, useBiz, Avatar, Toaster, Sheet, Err, go } from './ui.jsx';
+import { BizCtx, useBiz, Avatar, Toaster, Sheet, Err, go, toast } from './ui.jsx';
 import Home from './Home.jsx';
-import Contacts from './Contacts.jsx';
+import Contacts, { DealForm } from './Contacts.jsx';
 import Pipeline from './Pipeline.jsx';
 import Publish from './Publish.jsx';
 import Social from './Social.jsx';
@@ -89,6 +89,8 @@ function App() {
   const [settings, setSettings] = useState(null);
   const [meta, setMeta] = useState(null); // qué redes de Meta están listas para publicar
   const [err, setErr] = useState('');
+  const [ready, setReady] = useState(false); // ya llegaron los datos de la tienda abierta
+  const [failed, setFailed] = useState(false); const [online, setOnline] = useState(navigator.onLine);
   const [more, setMore] = useState(false);
   const [finder, setFinder] = useState(false);
   useEffect(() => { const k = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFinder(f => !f); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
@@ -119,12 +121,18 @@ function App() {
       D.contacts(id), D.threadContacts(id), D.deals(id), D.settings(id),
     ]);
     if (shopRef.current !== id) return;
-    setThreads(th); setTasks(tk); setQuick(qk); setTeam(tm); setContacts(ct); setLinks(Object.fromEntries(lk.map(x => [x.thread_id, x.contact_id]))); setDeals(dl); setSettings(st);
+    setThreads(th); setTasks(tk); setQuick(qk); setTeam(tm); setContacts(ct); setLinks(Object.fromEntries(lk.map(x => [x.thread_id, x.contact_id]))); setDeals(dl); setSettings(st); setReady(true); setFailed(false);
+  }, []);
+  const load = id => loadShop(id).catch(e => { if (shopRef.current === id) { setErr(e.message); setFailed(true); } });
+  // Sin internet se avisa; al volver, se traen los datos al día.
+  useEffect(() => {
+    const on = () => { setOnline(true); if (shopRef.current) { setErr(''); load(shopRef.current); } }; const off = () => setOnline(false);
+    addEventListener('online', on); addEventListener('offline', off); return () => { removeEventListener('online', on); removeEventListener('offline', off); };
   }, []);
   useEffect(() => {
     if (!shop) return;
-    setThreads([]); setContacts([]); setDeals([]); setSettings(null); setMeta(null);
-    loadShop(shop.id).catch(e => setErr(e.message));
+    setThreads([]); setContacts([]); setDeals([]); setSettings(null); setMeta(null); setTasks([]); setQuick([]); setLinks({}); setReady(false); setFailed(false);
+    load(shop.id);
     D.metaStatus(shop.id).then(m => { if (shopRef.current === shop.id) setMeta(m); });
   }, [shop?.id]);
 
@@ -142,7 +150,7 @@ function App() {
       (d, ev, old) => setDeals(ds => ev === 'DELETE' ? ds.filter(x => x.id !== old?.id) : ds.some(x => x.id === d.id) ? ds.map(x => x.id === d.id ? { ...x, ...d } : x) : [...ds, d]),
     ).then(f => alive ? offs.push(f) : f());
     // Respaldo por si se corta el tiempo real (también trae los contactos nuevos de chats nuevos).
-    const poll = setInterval(() => { D.threads([id]).then(setThreads).catch(() => {}); D.threadContacts(id).then(lk => setLinks(Object.fromEntries(lk.map(x => [x.thread_id, x.contact_id])))).catch(() => {}); }, 45000);
+    const poll = setInterval(() => { D.threads([id]).then(th => alive && setThreads(th)).catch(() => {}); D.threadContacts(id).then(lk => alive && setLinks(Object.fromEntries(lk.map(x => [x.thread_id, x.contact_id])))).catch(() => {}); }, 45000);
     return () => { alive = false; offs.forEach(f => f()); clearInterval(poll); };
   }, [shop?.id]);
 
@@ -152,16 +160,17 @@ function App() {
     if (!shop) return;
     const fresh = threads.some(t => !links[t.id] && !known.current.has(t.id));
     threads.forEach(t => known.current.add(t.id));
-    if (fresh) setTimeout(() => { D.threadContacts(shop.id).then(lk => setLinks(Object.fromEntries(lk.map(x => [x.thread_id, x.contact_id])))).catch(() => {}); D.contacts(shop.id).then(setContacts).catch(() => {}); }, 800);
+    const id = shop.id; const same = f => x => { if (shopRef.current === id) f(x); };
+    if (fresh) setTimeout(() => { D.threadContacts(id).then(same(lk => setLinks(Object.fromEntries(lk.map(x => [x.thread_id, x.contact_id]))))).catch(() => {}); D.contacts(id).then(same(setContacts)).catch(() => {}); }, 800);
   }, [threads]);
 
   const waiting = threads.filter(t => t.unread > 0).length;
   useEffect(() => { document.title = waiting ? `(${waiting}) Nexlora Business` : 'Nexlora Business'; }, [waiting]);
   useEffect(() => { setMore(false); }, [hash]);
 
-  const ctx = useMemo(() => ({ me, shop, shops, rank, threads, setThreads, tasks, setTasks, quick, team, contacts, setContacts, links, deals, setDeals, settings, setSettings, meta,
+  const ctx = useMemo(() => ({ me, shop, shops, rank, threads, setThreads, tasks, setTasks, quick, setQuick, ready, team, contacts, setContacts, links, deals, setDeals, settings, setSettings, meta,
     reload: () => shop && loadShop(shop.id), stages: settings?.stages || D.DEFAULT_STAGES }),
-  [me, shop, shops, rank, threads, tasks, quick, team, contacts, links, deals, settings, meta]);
+  [me, shop, shops, rank, threads, tasks, quick, team, contacts, links, deals, settings, meta, ready]);
 
   if (sess === undefined) return <div className="nx-center"><img src="brand/business-icon.svg" alt="Cargando" width="56" height="56" className="nx-logo pulse" style={{ background: 'none', boxShadow: 'none' }} /></div>;
   if (!sess) return <>{err && <div className="nx-topnote">{err}</div>}<Auth /></>;
@@ -201,12 +210,13 @@ function App() {
           <a className="bz-me" href="#/ajustes"><Avatar name={me.name || me.email} size={32} /><span><b>{me.name || 'Mi cuenta'}</b><small>{me.email}</small></span></a>
         </nav>
         <main className="bz-main">
-          {err && <div className="nx-topnote">{err}<button onClick={() => setErr('')} aria-label="Cerrar">×</button></div>}
+          {!online && <div className="nx-topnote" role="status"><WifiOff size={15} style={{ verticalAlign: '-3px', marginRight: 6 }} />Sin internet: lo que ves puede estar desactualizado.</div>}
+          {err && <div className="nx-topnote">{err}{failed && <button style={{ textDecoration: 'underline', fontSize: 13 }} onClick={() => { setErr(''); load(shop.id); }}>Reintentar</button>}<button onClick={() => setErr('')} aria-label="Cerrar">×</button></div>}
           {!shop ? null
             : allowed === 'inicio' ? <Home />
             : allowed === 'bandeja' ? <div className="bz-inbox"><Inbox me={me} shops={[shop]} threads={threads} setThreads={setThreads} quick={quick} tasks={tasks} setTasks={setTasks} teamOf={() => team}
                 openId={openThread} setOpenId={id => go(id ? `/bandeja/${id}` : '/bandeja')} sideExtra={th => <ContactCta th={th} />} /></div>
-            : allowed === 'contactos' ? <Contacts id={parts[1]} />
+            : allowed === 'contactos' ? <Contacts id={parts[1]} q={new URLSearchParams(qs || '')} />
             : allowed === 'ventas' ? <Pipeline />
             : allowed === 'tareas' ? <div className="bz-scroll bz-nexo"><Tasks me={me} shops={[shop]} tasks={tasks} setTasks={setTasks} teamOf={() => team} onOpen={id => go(`/bandeja/${id}`)} /></div>
             : allowed === 'difusiones' ? <div className="bz-scroll bz-nexo"><Broadcast shops={[shop]} picker={p => <PickContacts {...p} />} /></div>
@@ -217,10 +227,10 @@ function App() {
         </main>
         <nav className="bz-tabs" aria-label="Secciones">
           {TABS.map(k => { const [, l, I] = NAV.find(n => n[0] === k); return <a key={k} href={`#/${k}`} className={allowed === k ? 'on' : ''} aria-current={allowed === k ? 'page' : undefined}><I size={21} />{l}{badge(k) > 0 && <em>{badge(k)}</em>}</a>; })}
-          <button className={!TABS.includes(allowed) ? 'on' : ''} onClick={() => setMore(true)}><MoreHorizontal size={21} />Más</button>
+          <button className={!TABS.includes(allowed) ? 'on' : ''} onClick={() => setMore(true)}><MoreHorizontal size={21} />Más{lateTasks > 0 && !TABS.includes('tareas') && <em aria-label={`${lateTasks} tareas atrasadas`}>{lateTasks}</em>}</button>
         </nav>
         {more && <Sheet title="Más" onClose={() => setMore(false)}>
-          <div className="bz-rows">{nav.filter(([k]) => !TABS.includes(k)).map(([k, l, I]) => <a key={k} className="bz-row" href={`#/${k}`}><I size={19} /><span className="bz-row-b"><b>{l}</b></span></a>)}</div>
+          <div className="bz-rows">{nav.filter(([k]) => !TABS.includes(k)).map(([k, l, I]) => <a key={k} className="bz-row" href={`#/${k}`}><I size={19} /><span className="bz-row-b"><b>{l}</b></span>{badge(k) > 0 && <span className="bz-chip red">{badge(k)} {k === 'tareas' ? (badge(k) === 1 ? 'atrasada' : 'atrasadas') : ''}</span>}</a>)}</div>
         </Sheet>}
         {finder && <Finder onClose={() => setFinder(false)} pages={nav} />}
         <Toaster />
@@ -231,10 +241,12 @@ function App() {
 
 // En la bandeja: acceso directo a la ficha completa del contacto (pedidos, notas, oportunidades).
 function ContactCta({ th }) {
-  const { links, contacts } = React.useContext(BizCtx);
+  const { links, contacts, rank, setDeals } = useBiz(); const [deal, setDeal] = useState(false);
   const c = contacts.find(x => x.id === links[th.id]);
   if (!c) return null;
-  return <a className="bz-contact-cta" href={`#/contactos/${c.id}`}><Users size={16} /><span style={{ flex: 1 }}>Ver contacto completo<br /><small style={{ fontWeight: 500 }}>Pedidos, notas y oportunidades de {c.name || 'esta persona'}</small></span></a>;
+  return <><a className="bz-contact-cta" href={`#/contactos/${c.id}`}><Users size={16} /><span style={{ flex: 1 }}>Ver contacto completo<br /><small style={{ fontWeight: 500 }}>Pedidos, notas y oportunidades de {c.name || 'esta persona'}</small></span></a>
+    {rank >= 2 && <button className="bz-btn ghost sm bz-cta-deal" onClick={() => setDeal(true)}><Plus size={14} />Crear oportunidad de venta</button>}
+    {deal && <DealForm contact={c} onClose={() => setDeal(false)} onDone={d => { setDeals(ds => [...ds.filter(x => x.id !== d.id), d]); setDeal(false); toast('Oportunidad creada'); }} />}</>;
 }
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
@@ -246,14 +258,14 @@ function PickContacts({ channel, setList }) {
   const [tag, setTag] = useState('');
   const tags = [...new Set(contacts.flatMap(c => c.tags || []))].sort();
   const mail = channel === 'email';
-  const list = contacts.filter(c => (!tag || (c.tags || []).includes(tag)) && (mail ? c.emails?.length : c.phones?.length)).slice(0, 200);
+  const list = contacts.filter(c => (!tag || (c.tags || []).includes(tag)) && (mail ? c.emails?.length : c.phones?.length));
   return (
     <div className="bz-pick">
       <span>Desde contactos</span>
       <select value={tag} onChange={e => setTag(e.target.value)} aria-label="Etiqueta"><option value="">Todos</option>{tags.map(t => <option key={t} value={t}>{t}</option>)}</select>
       <button type="button" className="bz-btn ghost sm" disabled={!list.length} onClick={() => setList(list.map(c => `${mail ? c.emails[0] : c.phones[0]}, ${(c.name || '').replace(/[,;\t\n]/g, ' ')}`).join('\n'))}>
         Usar {list.length} {list.length === 1 ? 'contacto' : 'contactos'}</button>
-      <small>Usa los {mail ? 'correos' : 'celulares'} de la ficha de cada contacto (no los «sin confirmar»). Envía solo a quienes aceptaron recibir mensajes.</small>
+      <small>{list.length > 200 ? 'Cada envío sale a 200 personas como máximo: usa etiquetas para hacer grupos. ' : ''}Usa los {mail ? 'correos' : 'celulares'} de la ficha de cada contacto (no los «sin confirmar»). Envía solo a quienes aceptaron recibir mensajes.</small>
     </div>
   );
 }
