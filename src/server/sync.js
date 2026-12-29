@@ -49,7 +49,9 @@ const sold = (st, pid) => st.orders.filter(o => o.payment === 'pagado' || o.codS
 const totalOf = p => (p.variants?.length ? p.variants.reduce((a, v) => a + (v.stock || 0), 0) : p.stock || 0);
 
 // Producto sin nada de su compra: costo, proveedor, precio de referencia y marcas de dropshipping.
-function sinProveedor(st, { cost, costEstimated, refPrice, refSource, supplierId, dropship, ...p }) {
+const sinMano = x => { if (!x?.print || !('labor' in x.print)) return x; const { labor, ...print } = x.print; return { ...x, print }; }; // lo que cobras por el acabado es costo tuyo
+function sinProveedor(st, { cost, costEstimated, refPrice, refSource, supplierId, dropship, ...prod }) {
+  const p = sinMano(prod);
   if (!dropship) return p;
   const prov = (st.suppliers || []).find(s => s.id === supplierId)?.name || '';
   // La etiqueta solo se deja si una colección automática depende de ella.
@@ -63,6 +65,8 @@ export function publicDoc(st) {
   // Del envío y la contra entrega sale lo que paga el cliente, no lo que le cuesta a la tienda.
   if (rest.shipping) { const { handling, restCarrierCost, zones, ...sh } = rest.shipping; rest.shipping = { ...sh, zones: (zones || []).map(({ carrierCost, ...z }) => z) }; }
   if (rest.cod) { const { feeToStore, ...cod } = rest.cod; rest.cod = cod; }
+  // Del taller salen los plazos; los costos y el margen no (el precio del cotizador lo da quote_3d en el servidor).
+  if (rest.print3d) { const { printers, hoursPerDay, finishDays, gramsPerHour, onlyTested } = rest.print3d; rest.print3d = { printers, hoursPerDay, finishDays, gramsPerHour, onlyTested }; }
   if (rest.billing) rest.billing = { regime: rest.billing.regime };
   // De Nexo solo sale si la IA del servidor contesta el chat web (así el asistente del navegador no responde doble).
   const aiWeb = !!nexo?.ai?.on && (!nexo.ai.channels?.length || nexo.ai.channels.includes('web'));
@@ -74,7 +78,7 @@ export function publicDoc(st) {
   return {
     settings, theme: st.theme, productTemplates: st.productTemplates || [], metafieldDefs: st.metafieldDefs, menus: st.menus, collections: st.collections, blog: publicPosts(st), files: st.files || [],
     pages: st.pages.filter(p => p.published).map(p => ({ ...p, sections: p.published.sections, versions: [], scheduled: undefined, draftAb: undefined })),
-    products: st.products.filter(shown).map(p => sinProveedor(st, p)).map(p => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
+    products: st.products.filter(shown).map(p => sinProveedor(st, p)).map(p => ({ ...p, restockAt: totalOf(p) <= 0 ? restockAt(st, p.id) : null, variants: p.variants?.map(sinMano).map(({ cost: _c, ...v }) => ({ ...v, restockAt: v.stock <= 0 ? restockAt(st, p.id, v.id) : null })), limited: p.limited?.enabled ? { ...p.limited, sold: sold(st, p.id) } : p.limited })),
     // Escalonados y promociones automáticas son públicos (la tienda los muestra); los códigos no.
     discounts: [...st.discounts.filter(d => d.type === 'escalonado').map(({ uses, ...d }) => d),
       ...st.discounts.filter(d => d.auto && d.type !== 'escalonado').map(({ code, contactId, ...d }) => d)],
