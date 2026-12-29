@@ -58,7 +58,7 @@ function ScentQuiz({ s }) {
   const q = Q[i];
   return (
     <div className="sf-wrap">
-      <div className="sf-scent" style={s.image ? { '--scent-img': `url(${s.image})` } : undefined}>
+      <div className="sf-scent" style={s.image ? { '--scent-img': `url("${new URL(s.image, document.baseURI).href}")` } : undefined}>
         <div className="sf-scent-head">
           {s.eyebrow && <small>{s.eyebrow}</small>}
           <h2 className="sf-h2">{done ? (recs.length ? 'Tus aromas ideales' : 'Aún no tenemos uno así') : s.title}</h2>
