@@ -1,4 +1,4 @@
-import{u as P}from"./api-D1YVJZs4.js";import{perfumesState as C}from"./perfumes-vQfATm10.js";const u="28 de diciembre de 2026",S=5,q=`Última actualización: ${u}.
+import{u as P}from"./api-CXoqy500.js";import{perfumesState as C}from"./perfumes-BdLot4V8.js";const u="28 de diciembre de 2026",S=5,q=`Última actualización: ${u}.
 
 1. Por encargo. Pedimos tu perfume al distribuidor cuando haces tu pedido: normalmente tarda de 2 a 5 días hábiles en llegarnos y después lo despachamos. La fecha estimada aparece en cada producto y en el checkout, antes de confirmar. Si no acordamos otra cosa, entregamos en máximo 30 días calendario.
 
