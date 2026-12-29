@@ -186,7 +186,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; line-height:
 .sec-acts button:hover, .item-h button:hover { background: var(--panel); color: var(--text); }
 .add-sec { margin-top: 8px; justify-content: center; border-style: dashed; color: var(--brand); }
 .ed-canvas-wrap { overflow: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; min-width: 0; background: repeating-conic-gradient(var(--bg) 0 25%, var(--panel-2) 0 50%) 0 0 / 22px 22px; }
-.ed-canvas { background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,.12); border-radius: 10px; overflow: hidden; transition: width .25s ease; max-width: 100%; flex: none; }
+.ed-canvas { background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,.12); border-radius: 10px; overflow: hidden; overflow: clip; transition: width .25s ease; max-width: 100%; flex: none; }
 .ed-canvas .sf { min-height: 300px; }
 .ed-hint { color: var(--muted); font-size: 12px; text-align: center; margin: 14px 0 0; max-width: 620px; }
 .ed-sec { position: relative; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .12s; cursor: pointer; }

@@ -10,6 +10,8 @@ import { Stars, FavHeart, FavLink, SmartBadge } from '../storefront/StoreApps.js
 import { MORE_SECTIONS } from './more.jsx';
 import { PRESTIGE_SECTIONS } from './prestige.jsx';
 import { SCENT_SECTIONS } from './scent.jsx';
+import { safeLink } from '../blog.js';
+import { RECORRIDO_SECTIONS } from './recorrido.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
@@ -71,7 +73,7 @@ export function Btn({ k, linkKey, variant }) {
   const sec = useContext(SecCtx);
   const { editing } = useContext(EditCtx);
   if (sec.off?.has(k) || (!sec.settings[k] && !editing)) return null;
-  return <a className={'sf-btn ' + (variant || '')} href={sec.settings[linkKey] || '#'}><T k={k} placeholder="Botón" /></a>;
+  return <a className={'sf-btn ' + (variant || '')} href={safeLink(sec.settings[linkKey])}><T k={k} placeholder="Botón" /></a>;
 }
 
 export function Img({ src, alt, className, widths, sizes }) {
@@ -789,7 +791,7 @@ export const SECTIONS = {
   },
 };
 
-Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS, SCENT_SECTIONS);
+Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS, SCENT_SECTIONS, RECORRIDO_SECTIONS);
 
 // Plantillas de página completas: un clic y tienes la página armada. Cada sección puede venir con
 // contenido propio: ['tipo', { ajustes }].

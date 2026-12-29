@@ -20,6 +20,13 @@ export function safeUrl(u, { image } = {}) {
   return /^(https?:\/\/|mailto:|#\/)/i.test(s) ? s : '';
 }
 
+// Enlaces de botones: deja rutas, anclas y esquemas normales; corta javascript:, data: y parecidos.
+// Se lee con URL, igual que el navegador, para que espacios o saltos escondidos no engañen el filtro.
+export function safeLink(u, porDefecto = '#') {
+  const s = String(u || '').trim(); if (!s) return porDefecto;
+  try { return ['http:', 'https:', 'mailto:', 'tel:', 'sms:', 'whatsapp:'].includes(new URL(s, 'https://x.invalid/').protocol) ? s : porDefecto; } catch { return porDefecto; }
+}
+
 export function youtubeId(line) {
   const m = String(line).trim().match(/^https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([\w-]{11})\S*$/i);
   return m ? m[1] : null;
