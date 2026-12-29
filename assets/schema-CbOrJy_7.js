@@ -3332,6 +3332,75 @@ begin\r
   return new;\r
 end $$;\r
 \r
+-- ---------- Business publica en NexSocial (migración 2026-12-29-nexsocial-publicar) ----------\r
+-- La función «business» deja aquí lo que se quiere publicar y recibe un permiso de un solo uso (2 minutos).\r
+-- A NexSocial solo le llega el permiso: lo canjea con la clave pública y lee la tienda, el texto y las fotos.\r
+-- Solo se guarda el hash del permiso. Se puede correr varias veces. Deshacer: 2026-12-29-nexsocial-publicar-deshacer.sql\r
+create table if not exists public.nexsocial_tickets (\r
+  token_hash text primary key,\r
+  shop_id uuid not null references public.shops(id) on delete cascade,\r
+  payload jsonb not null,\r
+  expires_at timestamptz not null default now() + interval '2 minutes'\r
+);\r
+alter table public.nexsocial_tickets enable row level security;\r
+revoke all on public.nexsocial_tickets from anon, authenticated;\r
+\r
+create or replace function public.nexsocial_ticket_create(p_shop uuid, p_payload jsonb) returns text\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare v_token text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');\r
+begin\r
+  delete from public.nexsocial_tickets where expires_at < now();\r
+  insert into public.nexsocial_tickets (token_hash, shop_id, payload) values (public.nx_sha(v_token), p_shop, p_payload);\r
+  return v_token;\r
+end $$;\r
+revoke execute on function public.nexsocial_ticket_create(uuid, jsonb) from public, anon, authenticated;\r
+do $$ begin\r
+  if exists (select 1 from pg_roles where rolname = 'service_role') then\r
+    execute 'grant execute on function public.nexsocial_ticket_create(uuid, jsonb) to service_role';\r
+  end if;\r
+end $$;\r
+\r
+-- Lo llama el servidor de NexSocial. El permiso se borra al canjearlo: sirve una vez. 64 cifras hexadecimales no se adivinan.\r
+create or replace function public.nexsocial_ticket_redeem(p_ticket text) returns jsonb\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare t public.nexsocial_tickets; s public.shops;\r
+begin\r
+  if coalesce(p_ticket, '') !~ '^[0-9a-f]{64}$' then return null; end if;\r
+  delete from public.nexsocial_tickets where token_hash = public.nx_sha(p_ticket) returning * into t;\r
+  if t.token_hash is null or t.expires_at < now() then return null; end if;\r
+  select * into s from public.shops where id = t.shop_id;\r
+  return t.payload || jsonb_build_object('slug', s.slug, 'code', s.code);\r
+end $$;\r
+revoke execute on function public.nexsocial_ticket_redeem(text) from public;\r
+grant execute on function public.nexsocial_ticket_redeem(text) to anon, authenticated;\r
+\r
+-- El programador también despierta por lo que va a NexSocial.\r
+create or replace function public.biz_publish_tick() returns void\r
+language plpgsql volatile security definer set search_path = public as $$\r
+declare k text; base text;\r
+begin\r
+  if not exists (select 1 from public.biz_posts where status = 'programada' and scheduled_at <= now() and networks && array['instagram', 'facebook', 'nexsocial']::text[]) then return; end if;\r
+  select secret into k from public.nexo_internal where id = 1;\r
+  base := current_setting('app.nexo_url', true);\r
+  if coalesce(base, '') = '' then base := (select value from public.nexo_settings where key = 'functions_url'); end if;\r
+  if coalesce(base, '') = '' or k is null then return; end if;\r
+  perform net.http_post(url := base || '/business?accion=vencidas', body := '{}'::jsonb,\r
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-nexo-internal', k));\r
+end $$;\r
+revoke execute on function public.biz_publish_tick() from public, anon, authenticated;\r
+\r
+-- Si una red falló y las otras salieron, al reprogramar se recuerda lo que ya salió: no se publica dos veces.\r
+create or replace function public.biz_post_touch() returns trigger\r
+language plpgsql set search_path = public as $$\r
+begin\r
+  new.updated_at := now();\r
+  if tg_op = 'UPDATE' and new.status = 'programada' and old.status = 'fallida' then\r
+    new.tries := 0;\r
+    new.results := (select coalesce(jsonb_object_agg(key, value), '{}') from jsonb_each(old.results) where jsonb_typeof(value) = 'object' and value ? 'id');\r
+  end if;\r
+  return new;\r
+end $$;\r
+\r
 -- ---------- Ruta de búsqueda fija ----------\r
 -- Las funciones de cálculo buscan siempre en el esquema public (aviso 0011 de Supabase). No cambia lo que hacen.\r
 do $$ declare f regprocedure; begin\r
