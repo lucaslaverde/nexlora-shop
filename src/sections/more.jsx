@@ -2,7 +2,7 @@
 // contacto con mapa, producto destacado, banners dobles, cinta animada, historia y entradas del blog.
 import React, { useContext, useEffect, useState } from 'react';
 import { useStore, money } from '../store.jsx';
-import { publishedPosts } from '../blog.js';
+import { publishedPosts, safeLink } from '../blog.js';
 import { PostCard } from '../storefront/Blog.jsx';
 import { T, Img, Btn, ShopCtx, EditCtx, useSectionId } from './registry.jsx';
 import { totalStock, hasVariants } from '../commerce/pricing.js';
@@ -36,13 +36,13 @@ function Slideshow({ s }) {
     <div className={'sf-slides' + (auto ? ' auto' : '')} style={auto ? undefined : { minHeight: s.height === 'pantalla completa' ? h : `min(${h}, 760px)` }}>
       {items.map((it, k) => (
         <div key={k} className={'sf-slide' + (k === i ? ' on' : '')} aria-hidden={k !== i}>
-          {it.image && (it.link && !it.button ? <a href={it.link} className="sf-slide-link">{pic(it)}</a> : pic(it))}
+          {it.image && (it.link && !it.button ? <a href={safeLink(it.link, '#/tienda')} className="sf-slide-link">{pic(it)}</a> : pic(it))}
           {(s.overlay ?? 35) > 0 && <div className="sf-slide-ov" style={{ opacity: (s.overlay ?? 35) / 100 }} />}
           <div className={'sf-wrap sf-slide-in align-' + (s.align || 'centro')}>
             <T path={['items', k, 'eyebrow']} as="p" className="sf-eyebrow" />
             <T path={['items', k, 'title']} as="h2" className="sf-h1" />
             <T path={['items', k, 'text']} as="p" className="sf-lead" />
-            {it.button && <a className="sf-btn light" href={it.link || '#/tienda'}>{it.button}</a>}
+            {it.button && <a className="sf-btn light" href={safeLink(it.link, '#/tienda')}>{it.button}</a>}
           </div>
         </div>
       ))}
@@ -148,7 +148,7 @@ function SplitBanners({ s }) {
   return (
     <div className="sf-wrap sf-split" style={{ '--cols': Math.min(3, s.items?.length || 2) }}>
       {(s.items || []).map((it, k) => (
-        <a key={k} className="sf-split-item" href={it.link || '#/tienda'}>
+        <a key={k} className="sf-split-item" href={safeLink(it.link, '#/tienda')}>
           {it.image && <img src={it.image} alt="" loading="lazy" />}
           <span className="sf-split-ov" />
           <span className="sf-split-t"><T path={['items', k, 'title']} as="b" /><T path={['items', k, 'button']} as="em" /></span>

@@ -1,6 +1,7 @@
 // Secciones al estilo del tema Prestige de Shopify (las usa POP KIDS, sirven para cualquier tienda de moda):
 // calendario de adviento (banner de portada + página con los 20 regalos), banners de colección a todo
 // lo ancho con foto de PC y de celular, «Comprar el look», video o foto con texto e íconos de línea.
+import { safeLink } from '../blog.js';
 import React, { useContext, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { T, ShopCtx, EditCtx, ProductCard, NewsForm } from './registry.jsx';
@@ -144,9 +145,9 @@ function Advent({ s }) {
         <T k="title" as="h2" className="pz-h" />
         <T k="text" as="p" className="pz-p" />
         <p className="pz-today">Hoy se abre el regalo {today} de {total}</p>
-        {s.button && <a className="sf-btn" href={s.link || '#/tienda/p/adviento'}>{s.button}</a>}
+        {s.button && <a className="sf-btn" href={safeLink(s.link, '#/tienda/p/adviento')}>{s.button}</a>}
       </div>
-      <a className="pz-adv-grid" href={s.link || '#/tienda/p/adviento'} aria-label={s.button || 'Abrir el regalo de hoy'}>
+      <a className="pz-adv-grid" href={safeLink(s.link, '#/tienda/p/adviento')} aria-label={s.button || 'Abrir el regalo de hoy'}>
         <span className="pz-cell big"><b>{today}</b><em>Hoy</em><Gift k={today - 1} /></span>
         {[1, 2].map(d => today + d <= total && <span key={d} className="pz-cell"><b>{today + d}</b><Gift k={today + d - 1} /></span>)}
       </a>
@@ -207,7 +208,7 @@ function CollectionBanners({ s }) {
   return (
     <div className="pz-colban" style={{ '--cols': Math.min(4, s.items?.length || 2), '--h': (s.height || 100) + 'vh' }}>
       {(s.items || []).map((it, k) => (
-        <a key={k} href={it.link || '#/tienda'} className="pz-colban-it">
+        <a key={k} href={safeLink(it.link, '#/tienda')} className="pz-colban-it">
           <picture>{it.mobileImage && <source media="(max-width: 699px)" srcSet={it.mobileImage} />}<img src={it.image} alt={it.title || ''} loading="lazy" /></picture>
           <span className="pz-label"><T path={['items', k, 'title']} /></span>
         </a>
@@ -239,7 +240,7 @@ function MediaText({ s }) {
   return (
     <div className={'sf-wrap pz-media' + (s.side === 'derecha' ? ' rev' : '')}>
       <div className="pz-media-m">{s.video ? <video src={s.video} poster={s.image || undefined} autoPlay muted loop playsInline /> : s.image ? <img src={s.image} alt="" loading="lazy" /> : null}</div>
-      <div className="pz-media-t"><T k="title" as="h2" className="pz-h" /><T k="text" as="p" className="pz-p pz-pre" />{s.button && <a className="sf-btn" href={s.link || '#/tienda'} target={/^https?:/.test(s.link || '') ? '_blank' : undefined} rel="noopener noreferrer">{s.button}</a>}</div>
+      <div className="pz-media-t"><T k="title" as="h2" className="pz-h" /><T k="text" as="p" className="pz-p pz-pre" />{s.button && <a className="sf-btn" href={safeLink(s.link, '#/tienda')} target={/^https?:/.test(s.link || '') ? '_blank' : undefined} rel="noopener noreferrer">{s.button}</a>}</div>
     </div>
   );
 }

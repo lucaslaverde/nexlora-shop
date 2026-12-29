@@ -1,5 +1,13 @@
 # Cambios de Nexlora Shop
 
+## 28 de diciembre de 2026 · Seguridad
+
+- Los enlaces de secciones, menús, pie, créditos y chat pasan por `safeLink`: `javascript:` y `data:` ya no funcionan. Usarlo en todo enlace nuevo que escriba alguien.
+- La tienda pública ya no lleva equipo, remitente de correos, reglas y pedidos de dropshipping, precio de referencia ni lo que te cuesta cada envío.
+- El CSV de públicos para anuncios guarda las fórmulas como texto.
+- Los avisos al celular (ntfy) no llevan nada escrito por el cliente. Migración `2026-12-28-avisos-sin-texto-cliente.sql` (con su `-deshacer`).
+- Prueba nueva: `pruebas/seguridad.mjs`.
+
 ## 28 de diciembre de 2026 · Conectar canales sin adivinar
 
 - Configuración → Canales: pasos nuevos para Meta y Twilio, «Comprobar conexión» y «Arreglar». Nada dice «Conectado» si Meta o Twilio no lo confirman.

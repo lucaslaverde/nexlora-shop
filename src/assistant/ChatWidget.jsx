@@ -1,3 +1,4 @@
+import { safeLink } from '../blog.js';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useStore, money } from '../store.jsx';
 import { ShopCtx } from '../sections/registry.jsx';
@@ -152,7 +153,7 @@ export default function ChatWidget() {
               {m.media?.url && <ChatMedia m={m.media} />}
               {!(m.media?.url && /^(📷|🎤|🎬|📄)/.test(m.text || '')) && <span style={{ whiteSpace: 'pre-line' }}>{m.text}</span>}
               {m.at && <time className="ch-time">{new Date(m.at).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}{m.from === 'cliente' && <span className={'tick' + (m.status === 'read' ? ' read' : '')}>{m.status === 'read' || m.status === 'delivered' ? '✓✓' : '✓'}</span>}</time>}
-              {!!m.links?.length && <div className="ch-links">{m.links.map(([label, href]) => <a key={href} href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{label}</a>)}</div>}
+              {!!m.links?.length && <div className="ch-links">{m.links.map(([label, href]) => <a key={href} href={safeLink(href, '#/tienda')} target={href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{label}</a>)}</div>}
               {!!m.products?.length && <div className="ch-prods">{m.products.map(id => { const p = state.products.find(x => x.id === id); return p && (
                 <div key={id} className="ch-prod"><img src={p.image} alt="" /><div><b>{p.title}</b><small>{money(p.price, state.settings)}</small></div>
                   <button disabled={p.stock <= 0} onClick={() => shop.add(p)}>{p.stock <= 0 ? 'Agotado' : 'Agregar'}</button></div>
