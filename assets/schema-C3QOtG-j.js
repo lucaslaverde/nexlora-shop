@@ -1084,7 +1084,7 @@ end $$;\r
 -- ---------- Avisos al celular del dueño (ntfy) ----------\r
 -- Cuando entra un pedido de la tienda o una cotización, el servidor manda una notificación al tema\r
 -- de ntfy que el dueño eligió en Configuración → Notificaciones. Solo datos mínimos: número, total,\r
--- nombre de pila, ciudad y productos (nunca celular ni dirección). Si algo falla, el pedido sigue.\r
+-- forma de pago y productos (nunca nada que escriba el cliente). Si algo falla, el pedido sigue.\r
 do $$ begin\r
   if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net with schema extensions; end if;\r
 end $$;\r
@@ -1093,32 +1093,31 @@ create or replace function public.nx_notify() returns trigger\r
 language plpgsql security definer set search_path = public as $$\r
 declare n jsonb; d jsonb := new.data; title text; msg text; tags jsonb;\r
 begin\r
+  -- ntfy es un servicio de afuera: nada que escriba el cliente (nombre, ciudad, mensajes) sale en el aviso.\r
   select a.data->'settings'->'notify' into n from public.shop_admin a where a.shop_id = new.shop_id;\r
   if n is null or not coalesce((n->>'enabled')::boolean, false) or coalesce(n->>'ntfyTopic', '') !~ '^[A-Za-z0-9_-]{16,64}$' then return new; end if;\r
   if new.kind = 'orders' and coalesce((d->>'pending')::boolean, false) then\r
     title := 'Pedido #' || coalesce(d->>'number', '?') || ' · ' || public.nx_money(coalesce((d->>'total')::numeric, 0));\r
-    msg := concat_ws(' · ', nullif(split_part(btrim(coalesce(d->'customer'->>'name', '')), ' ', 1), ''), nullif(d->>'city', ''),\r
-             case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' when 'wompi' then 'pago en línea (esperando a Wompi)' end)\r
+    msg := concat_ws(' · ', case d->>'paymentMethod' when 'contraentrega' then 'contra entrega (confírmalo)' when 'transferencia' then 'transferencia' when 'whatsapp' then 'por WhatsApp' when 'wompi' then 'pago en línea (esperando a Wompi)' end)\r
            || E'\\n' || coalesce((select string_agg((i->>'qty') || ' × ' || (i->>'title'), E'\\n') from (select value i from jsonb_array_elements(coalesce(d->'items', '[]')) limit 5) x), '');\r
     tags := '["package"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'quote' then\r
-    title := 'Cotización 3D de ' || coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'un cliente');\r
-    msg := left(coalesce(d->'quote'->>'idea', ''), 160) || E'\\n' || 'Estimado: ' || public.nx_money(coalesce((d->'quote'->>'low')::numeric, 0)) || ' – ' || public.nx_money(coalesce((d->'quote'->>'high')::numeric, 0));\r
+    title := 'Cotización 3D nueva';\r
+    msg := 'Estimado: ' || public.nx_money(coalesce((d->'quote'->>'low')::numeric, 0)) || ' – ' || public.nx_money(coalesce((d->'quote'->>'high')::numeric, 0));\r
     tags := '["printer"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d ? 'formId' then\r
-    title := 'Formulario nuevo'; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Alguien') || ' llenó un formulario en la tienda.'; tags := '["memo"]';\r
+    title := 'Formulario nuevo'; msg := 'Alguien llenó un formulario en la tienda.'; tags := '["memo"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'contacto' and d->>'source' = 'Página de contacto' then\r
-    title := '✉️ Mensaje de ' || coalesce(left(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 40), 'un cliente');\r
-    -- El texto del cliente no sale a ntfy: puede traer correos, direcciones o documentos.\r
+    title := '✉️ Mensaje de un cliente';\r
     msg := 'Léelo y respóndelo desde el panel.'; tags := '["envelope"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'pqr' then\r
-    title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := coalesce(nullif(split_part(btrim(coalesce(d->>'name', '')), ' ', 1), ''), 'Un cliente') || case when coalesce(d->>'orderNumber', '') <> '' then ' · pedido #' || (d->>'orderNumber') else '' end || E'\\n' || left(coalesce(d->>'message', ''), 160) || E'\\nTienes 15 días hábiles para responder.'; tags := '["warning"]';\r
+    title := '⚠️ ' || upper(coalesce(d->>'kind', 'PQR')) || ' ' || coalesce(d->>'radicado', '') ; msg := E'Léela en el panel.\\nTienes 15 días hábiles para responder.'; tags := '["warning"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'pago' then\r
     title := case when d->>'status' = 'APPROVED' then '💳 Pago aprobado · pedido #' else '⚠️ Pago anulado · pedido #' end || coalesce(d->>'number', '?');\r
     msg := public.nx_money(coalesce((d->>'amount')::numeric, 0)) || ' con Wompi' || case when coalesce(d->>'method', '') <> '' then ' (' || (d->>'method') || ')' else '' end || case when d->>'env' = 'test' then ' · PRUEBA' else '' end;\r
     tags := '["moneybag"]';\r
   elsif new.kind = 'inbox' and d->>'type' = 'resena' then\r
-    title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)) || ' ' || left(coalesce(d->>'text', ''), 120); tags := '["star"]';\r
+    title := 'Reseña nueva por aprobar'; msg := repeat('★', coalesce((d->>'stars')::int, 0)); tags := '["star"]';\r
   else return new; end if;\r
   perform net.http_post(url := 'https://ntfy.sh/',\r
     body := jsonb_build_object('topic', n->>'ntfyTopic', 'title', title, 'message', msg, 'tags', tags, 'click', coalesce(n->>'clickUrl', '')),\r
@@ -1572,7 +1571,7 @@ begin\r
   begin\r
     perform net.http_post(url := 'https://ntfy.sh/',\r
       body := jsonb_build_object('topic', topic, 'title', 'Mensaje nuevo · ' || case t.channel when 'whatsapp' then 'WhatsApp' when 'sms' then 'SMS' when 'email' then 'Correo' else 'Chat de la tienda' end,\r
-        'message', coalesce(nullif(split_part(t.name, ' ', 1), ''), 'Un cliente') || ': ' || left(new.body, 120),\r
+        'message', 'Un cliente te escribió. Léelo y respóndelo en el panel o en Nexo.',\r
         'tags', jsonb_build_array('speech_balloon'), 'click', coalesce(doc->'settings'->'notify'->>'clickUrl', '')),\r
       headers := '{"Content-Type": "application/json"}'::jsonb);\r
   exception when others then null; -- el aviso nunca bloquea el mensaje\r
