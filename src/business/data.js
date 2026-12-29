@@ -71,7 +71,7 @@ export async function contactThreads(contactId) {
   const c = await sb();
   const ids = must(await c.from('biz_contact_threads').select('thread_id').eq('contact_id', contactId)).map(x => x.thread_id);
   if (!ids.length) return [];
-  return must(await c.from('chat_threads').select('id, channel, address, name, last_at, last_preview, status, unread').in('id', ids).order('last_at', { ascending: false }));
+  return must(await c.from('chat_threads').select('id, channel, address, name, contact, last_at, last_preview, status, unread').in('id', ids).order('last_at', { ascending: false }));
 }
 export async function threadContacts(shop) { const c = await sb(); return must(await c.from('biz_contact_threads').select('thread_id, contact_id').eq('shop_id', shop).limit(5000)); }
 export const contactOrders = id => rpc('biz_contact_orders', { p_contact: id });

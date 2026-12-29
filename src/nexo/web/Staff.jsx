@@ -4,6 +4,7 @@ import { Search, Pin, PinOff, UserPlus, Trash2, Plus, Copy, QrCode, Megaphone, C
 import * as D from './data.js';
 import { qrSvg } from './qr.js';
 import { Avatar, CH, Composer, MessageList, ChatHeader, shortWhen } from './Chat.jsx';
+import { addressLabel, hiddenPhone, phoneOf, threadName } from '../who.js';
 
 const STATUS = { abierto: 'Abierto', pendiente: 'Pendiente', cerrado: 'Cerrado' };
 const WINDOW_CH = ['whatsapp', 'messenger', 'instagram'];
@@ -28,7 +29,7 @@ export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, 
     const t = D.norm(qtext.trim()); const digits = /^[\d\s+()-]+$/.test(t) ? t.replace(/\D/g, '') : '';
     return threads.filter(th => (shopF === 'todas' || th.shop_id === shopF) && (chanF === 'todos' || th.channel === chanF)
       && (filter === 'todos' ? th.status !== 'cerrado' : filter === 'noleidos' ? th.unread > 0 : filter === 'mios' ? th.assignee === me.id && th.status !== 'cerrado' : filter === 'sinasignar' ? !th.assignee && th.status !== 'cerrado' : th.status === 'cerrado')
-      && (!t || D.norm(`${th.name} ${th.address} ${th.last_preview} ${(th.tags || []).join(' ')} ${th.contact?.email || ''} ${th.contact?.phone || ''}`).includes(t) || (digits.length >= 3 && `${th.address} ${th.contact?.phone || ''}`.replace(/[^\d ]/g, '').includes(digits))))
+      && (!t || D.norm(`${th.name} ${addressLabel(th)} ${th.last_preview} ${(th.tags || []).join(' ')} ${th.contact?.email || ''} ${th.contact?.phone || ''}`).includes(t) || (digits.length >= 3 && `${phoneOf(th)} ${th.contact?.phone || ''}`.replace(/[^\d ]/g, '').includes(digits))))
       .sort((a, b) => (b.pinned - a.pinned) || (b.last_at > a.last_at ? 1 : -1));
   }, [threads, filter, shopF, chanF, qtext, me.id]);
   const open = threads.find(t => t.id === openId);
@@ -50,9 +51,9 @@ export function Inbox({ me, shops, threads, setThreads, quick, tasks, setTasks, 
           {list.length === 0 && <div className="nx-empty">No hay conversaciones aquí.</div>}
           {list.map(th => (
             <button key={th.id} className={`nx-item ${th.id === openId ? 'on' : ''}`} onClick={() => setOpenId(th.id)}>
-              <Avatar name={th.name || th.address} account={th.contact?.account} />
+              <Avatar name={threadName(th)} account={th.contact?.account} />
               <span className="nx-item-b">
-                <span className="nx-item-r1"><b>{th.name || th.address || 'Visitante'}</b><small className={th.unread ? 'new' : ''}>{shortWhen(th.last_at)}</small></span>
+                <span className="nx-item-r1"><b>{threadName(th)}</b><small className={th.unread ? 'new' : ''}>{shortWhen(th.last_at)}</small></span>
                 <span className="nx-item-r2"><i className="nx-dot" style={{ background: CH[th.channel]?.color }} title={CH[th.channel]?.label} />{th.pinned && <Pin size={12} />}<span className="nx-prev">{th.last_preview || '…'}</span>{th.unread > 0 && <em className="nx-badge">{th.unread}</em>}</span>
                 {(shops.length > 1 || th.tags?.length > 0 || th.status === 'pendiente') && <span className="nx-item-r3">{shops.length > 1 && <span className="nx-chip">{shopById[th.shop_id]?.code}</span>}{th.status === 'pendiente' && <span className="nx-chip warn">Pendiente</span>}{th.tags?.slice(0, 3).map(t => <span key={t} className="nx-chip">{t}</span>)}</span>}
               </span>
@@ -105,7 +106,7 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
     catch (e) { setErr(e.message); }
   };
   const loadMore = async () => { const older = await D.messages(th.id, msgs[0]?.id); setMsgs(m => [...older, ...m]); setMore(older.length >= 80); };
-  const who = th.name || th.address || 'Cliente';
+  const who = threadName(th, 'Cliente');
   const banner = <>
     {err && <div className="nx-alert" role="alert">{err}<button onClick={() => setErr('')} aria-label="Cerrar"><X size={14} /></button></div>}
     {!windowOpen && <div className="nx-window">La ventana de 24 h está cerrada{th.channel === 'whatsapp' ? ': solo puedes enviar una plantilla aprobada por Meta.' : '. Meta no deja responder por aquí hasta que el cliente vuelva a escribir.'} {th.channel === 'whatsapp' && <button className="nx-link" onClick={() => setTpl({ name: '', lang: 'es', params: '' })}>Enviar plantilla</button>}</div>}
@@ -115,7 +116,7 @@ function Conversation({ me, th, shop, setThreads, quick, team, tasks, setTasks, 
     <>
       <section className="nx-conv">
         <ChatHeader onBack={onBack} title={who} avatar={<Avatar name={who} size={38} account={th.contact?.account} />} onInfo={() => setSide(s => !s)}
-          subtitle={<><i className="nx-dot" style={{ background: CH[th.channel]?.color }} />{CH[th.channel]?.label}{th.channel !== 'web' && th.address ? ` · ${th.channel === 'whatsapp' || th.channel === 'sms' ? '+' + th.address : th.address}` : ''}{multi && <> · {shop?.name} <span className="nx-chip">{shop?.code}</span></>}{WINDOW_CH.includes(th.channel) && windowOpen && <span className="nx-chip ok"><Clock size={10} /> {Math.floor(hoursLeft)} h para responder</span>}</>}>
+          subtitle={<><i className="nx-dot" style={{ background: CH[th.channel]?.color }} />{CH[th.channel]?.label}{th.channel !== 'web' && th.address ? ` · ${addressLabel(th)}` : ''}{multi && <> · {shop?.name} <span className="nx-chip">{shop?.code}</span></>}{WINDOW_CH.includes(th.channel) && windowOpen && <span className="nx-chip ok"><Clock size={10} /> {Math.floor(hoursLeft)} h para responder</span>}</>}>
           <select value={th.status} onChange={e => patch({ status: e.target.value })} aria-label="Estado" className="nx-mini" disabled={!D.can(shop?.role, 2)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <select value={th.assignee || ''} onChange={e => patch({ assignee: e.target.value || null })} aria-label="Asignar a" className="nx-mini" disabled={!D.can(shop?.role, 2)}><option value="">Sin asignar</option>{team.filter(u => u.role !== 'lector').map(u => <option key={u.user_id} value={u.user_id}>{u.user_id === me.id ? 'Yo' : u.name}</option>)}</select>
           <button className="nx-icon" onClick={() => patch({ pinned: !th.pinned })} aria-label={th.pinned ? 'Desfijar' : 'Fijar arriba'}>{th.pinned ? <PinOff size={18} /> : <Pin size={18} />}</button>
@@ -150,12 +151,12 @@ function Side({ th, shop, patch, tasks, setTasks, me, team, onClose, extra }) {
     <aside className="nx-side" aria-label="Datos del cliente">
       <div className="nx-side-h"><b>Datos del cliente</b><button className="nx-icon" onClick={onClose} aria-label="Cerrar"><X size={18} /></button></div>
       {extra?.(th)}
-      <div className="nx-side-card center"><Avatar name={th.name || th.address} size={64} account={c.account} />
+      <div className="nx-side-card center"><Avatar name={threadName(th)} size={64} account={c.account} />
         <input className="nx-name" value={name} onChange={e => setName(e.target.value)} onBlur={() => name !== th.name && patch({ name: name.slice(0, 80) })} aria-label="Nombre del cliente" disabled={!canEdit} />
         {c.account ? <span className="nx-chip ok" title="El correo es el de su cuenta de Nexo. Nombre y teléfono los escribió el cliente."><ShieldCheck size={11} /> Correo verificado</span> : th.channel === 'web' ? <span className="nx-chip warn">Datos sin verificar («dice ser»)</span> : null}
       </div>
       <div className="nx-side-card">
-        {(th.channel === 'whatsapp' || th.channel === 'sms') && <div className="nx-kv"><Phone size={14} /> +{th.address}</div>}
+        {(th.channel === 'whatsapp' || th.channel === 'sms') && <div className="nx-kv"><Phone size={14} /> {addressLabel(th)}{hiddenPhone(th) && <small className="nx-sub">(WhatsApp no muestra su celular; puedes responderle igual)</small>}</div>}
         {c.phone && th.channel === 'web' && <div className="nx-kv"><Phone size={14} /> {c.phone} <small className="nx-sub">(lo escribió el cliente)</small></div>}
         {(th.channel === 'email' ? th.address : c.email) && <div className="nx-kv"><Mail size={14} /> {th.channel === 'email' ? th.address : c.email}</div>}
         <div className="nx-kv"><Store size={14} /> {shop?.name} · <b>{shop?.code}</b></div>

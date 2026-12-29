@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { MessageCircle, Clock, CheckSquare, UserPlus, CalendarDays, ArrowRight, ShoppingBag, Zap, Smartphone, X, Plus, KanbanSquare, Circle } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, Note, Empty, ago, CHANNEL, useInstall, toast } from './ui.jsx';
+import { threadName } from '../nexo/who.js';
 
 export default function Home() {
   const { me, shop, rank, ready, threads, tasks, setTasks, contacts, links, deals, stages } = useBiz();
@@ -47,8 +48,8 @@ export default function Home() {
             <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><Clock size={16} />Por responder</span><a className="bz-link" href="#/bandeja">Ver todo <ArrowRight size={14} /></a></h3></div>
             {waitingList.length ? <div className="bz-rows">{waitingList.map(th => (
               <a key={th.id} className="bz-row" href={`#/bandeja/${th.id}`}>
-                <Avatar name={th.name || th.address} size={38} />
-                <span className="bz-row-b"><b>{th.name || th.address || 'Visitante'}</b><small>{th.last_preview || '…'}</small></span>
+                <Avatar name={threadName(th)} size={38} />
+                <span className="bz-row-b"><b>{threadName(th)}</b><small>{th.last_preview || '…'}</small></span>
                 <span className="bz-row-r"><span className="bz-chip" style={{ background: 'transparent', color: CHANNEL[th.channel]?.color, padding: 0 }}>{CHANNEL[th.channel]?.label}</span><span style={Date.now() - new Date(th.last_in_at) > 36e5 ? { color: 'var(--bz-red)', fontWeight: 600 } : undefined}>{ago(th.last_in_at)}</span></span>
               </a>))}</div>
               : !ready ? <p className="bz-help" style={{ padding: '2px 16px 16px' }}>Cargando…</p> : <Empty icon={MessageCircle} title="Bandeja al día">Cuando un cliente escriba por cualquier canal, aparece aquí.</Empty>}

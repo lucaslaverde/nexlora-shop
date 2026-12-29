@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, MessageCircle, UserPlus, KanbanSquare, ArrowRight } from 'lucide-react';
 import * as D from './data.js';
 import { useBiz, Avatar, CHANNEL, go } from './ui.jsx';
+import { phoneOf, threadName } from '../nexo/who.js';
 
 const norm = D.norm;
 
@@ -18,8 +19,8 @@ export default function Finder({ onClose, pages }) {
     if (t || digits.length >= 3) {
       contacts.filter(c => hit(`${c.name} ${c.emails.join(' ')} ${(c.claimed?.emails || []).join(' ')} ${c.tags.join(' ')}`) || (digits.length >= 3 && [...c.phones, ...(c.claimed?.phones || [])].some(p => p.includes(digits)))).slice(0, 6)
         .forEach(c => out.push({ sec: 'Contactos', key: 'c' + c.id, icon: <Avatar name={c.name} size={28} />, title: c.name || 'Sin nombre', sub: D.phoneOut(c.phones[0]) || c.emails[0] || CHANNEL[c.source]?.label, to: `/contactos/${c.id}` }));
-      threads.filter(th => hit(`${th.name} ${th.last_preview} ${(th.tags || []).join(' ')}`) || (digits.length >= 3 && th.address.includes(digits))).slice(0, 6)
-        .forEach(th => out.push({ sec: 'Chats', key: 't' + th.id, icon: <MessageCircle size={17} style={{ color: CHANNEL[th.channel]?.color }} />, title: th.name || th.address || 'Visitante', sub: th.last_preview, to: `/bandeja/${th.id}` }));
+      threads.filter(th => hit(`${th.name} ${th.last_preview} ${(th.tags || []).join(' ')}`) || (digits.length >= 3 && phoneOf(th).includes(digits))).slice(0, 6)
+        .forEach(th => out.push({ sec: 'Chats', key: 't' + th.id, icon: <MessageCircle size={17} style={{ color: CHANNEL[th.channel]?.color }} />, title: threadName(th), sub: th.last_preview, to: `/bandeja/${th.id}` }));
       const who = Object.fromEntries(contacts.map(c => [c.id, c.name || '']));
       deals.filter(d => hit(`${d.title} ${who[d.contact_id] || ''}`)).slice(0, 4).forEach(d => out.push({ sec: 'Oportunidades', key: 'd' + d.id, icon: <KanbanSquare size={17} />, title: d.title,
         sub: [D.money(d.value), stages.find(s => s.id === d.stage)?.name, who[d.contact_id]].filter(Boolean).join(' · '), to: d.contact_id && who[d.contact_id] !== undefined ? `/contactos/${d.contact_id}` : '/ventas' }));

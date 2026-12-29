@@ -15,4 +15,13 @@ s = st(); const w = th('web', '', 'w1'); applyServerMessages(s, [row(1, w), row(
 const m = s.conversations[0].messages;
 ok(m[1].from === 'bot-web' && m[1].browserBot && m[1].products.length === 1, 'la respuesta del navegador queda como «bot-web» (no es palabra de la tienda) y con productos limpios');
 ok(m[2].from === 'asesor', 'la respuesta del asesor sí queda como de la tienda');
+// WhatsApp sin celular visible (identificador de Meta)
+const hid = { id: 'h1', channel: 'whatsapp', address: 'CO.573001112233', name: '', contact: { username: 'lau' } };
+s = st(); applyServerMessages(s, [row(1, hid)]);
+const hc = s.customers.find(c => c.id === s.conversations[0].contactId);
+ok(hc.id !== 'c1' && !hc.phone && hc.name === '@lau', 'WhatsApp con usuario oculto: no se une a nadie ni guarda el identificador como celular');
+applyServerMessages(s, [row(2, { ...hid, address: '573001112233' })]);
+ok(s.conversations.length === 1 && s.conversations[0].contactId === 'c1', 'cuando Meta muestra el celular, la conversación pasa a la ficha de Laura');
+s = st(); applyServerMessages(s, [row(1, hid)]); applyServerMessages(s, [row(2, { ...hid, address: '573009990000' })]);
+ok(s.customers.find(c => c.id === s.conversations[0].contactId).phone === '3009990000', 'si nadie tenía ese celular, se guarda en su ficha');
 process.exit(fails ? 1 : 0);

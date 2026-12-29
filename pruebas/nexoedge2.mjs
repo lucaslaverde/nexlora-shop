@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin;
-  create schema auth; create table auth.users (id uuid primary key, email text);
+  create schema auth; create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated, service_role; grant usage on schema public to anon, authenticated, service_role;
   create schema net; create table net.salida (url text, body jsonb, headers jsonb); grant usage on schema net to public; grant insert on net.salida to public;
@@ -23,7 +23,7 @@ await db.exec(`
 `);
 await db.exec(readFileSync(ROOT + '/supabase/schema.sql', 'utf8'));
 const DUE = '11111111-1111-1111-1111-111111111111', AGE = '22222222-2222-2222-2222-222222222222', AJENO = '33333333-3333-3333-3333-333333333333', CLI = '44444444-4444-4444-4444-444444444444';
-await db.exec(`insert into auth.users values ('${DUE}', 'lucas@x.co'), ('${AGE}', 'ana@x.co'), ('${AJENO}', 'z@x.co'), ('${CLI}', 'carla@x.co')`);
+await db.exec(`insert into auth.users (id, email) values ('${DUE}', 'lucas@x.co'), ('${AGE}', 'ana@x.co'), ('${AJENO}', 'z@x.co'), ('${CLI}', 'carla@x.co')`);
 const q = (sql, p = []) => db.query(sql, p);
 const shop = (await q(`insert into public.shops (owner_id, slug, name) values ($1, 'tienda', 'Tienda T') returning id`, [DUE])).rows[0].id;
 await q(`insert into public.shop_members (shop_id, user_id, role, email) values ($1, $2, 'agente', 'ana@x.co')`, [shop, AGE]);
@@ -305,6 +305,68 @@ await setWA({ freeCap: false });
 j = await (await act('jwt-age', { action: 'send', thread: waTh, text: 'otra' })).json();
 ok(j.ok && sent.wa.length === nWa + 1, 'si el dueño apaga la pausa, se puede seguir respondiendo');
 await setWA({ replyOnly: false, freeCap: true, freeLimit: 1000 });
+
+// 13) WhatsApp con nombre de usuario: Meta puede no mandar el celular, solo su identificador (BSUID)
+const U1 = 'CO.13491208655302741918', U2 = 'CO.555AbC777';
+const wau = (id, text, { from, user, wa, name = 'Marta', username, extra = {} }) => meta(JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { metadata: { phone_number_id: '999' },
+  contacts: [{ ...(wa ? { wa_id: wa } : {}), ...(user ? { user_id: user } : {}), profile: { name, ...(username ? { username } : {}) } }], messages: [{ ...(from ? { from } : {}), ...(user ? { from_user_id: user } : {}), id, type: 'text', text: { body: text }, ...extra }] } }] }] }));
+const thOf = async ext => (await q('select t.* from public.chat_threads t join public.chat_messages m on m.thread_id = t.id where m.ext_id = $1', [ext])).rows[0];
+const contactOf = async id => (await q('select c.* from public.biz_contacts c join public.biz_contact_threads x on x.contact_id = c.id where x.thread_id = $1', [id])).rows[0];
+r = await wau('u.1', 'Hola, ¿tienen tazas?', { user: U1, username: 'marta.tazas' });
+let ut = await thOf('u.1');
+ok(r.status === 200 && ut?.wa_user === U1 && ut.address === U1 && ut.name === 'Marta' && ut.contact.username === 'marta.tazas', 'un mensaje sin celular entra y crea el chat con su nombre y usuario');
+let bc = await contactOf(ut.id);
+ok(bc?.name === 'Marta' && !bc.phones.length && !(bc.claimed?.phones || []).length && bc.keys.includes('wa:' + U1) && !bc.keys.some(k => k.startsWith('tel:')), 'su contacto no inventa un celular con los dígitos del identificador');
+await wau('u.2', 'De color azul', { user: U1 });
+ok((await thOf('u.2')).id === ut.id, 'su segundo mensaje sigue en el mismo chat');
+r = await act('jwt-age', { action: 'send', thread: ut.id, text: 'Sí, hay azules' }); j = await r.json();
+let lw = sent.wa.at(-1).body;
+ok(j.ok && lw.recipient === U1 && !('to' in lw) && lw.text.body === 'Sí, hay azules', 'la respuesta sale al identificador («recipient»), sin «to»');
+await wau('u.3', 'Listo', { user: U1, from: '573155550001', wa: '573155550001' });
+let ut3 = await thOf('u.3'); bc = await contactOf(ut3.id);
+ok(ut3.id === ut.id && ut3.address === '573155550001' && bc.phones.includes('+573155550001') && bc.verified.includes('tel:+573155550001'), 'cuando Meta muestra el celular, el mismo chat y su contacto lo guardan');
+await act('jwt-age', { action: 'send', thread: ut.id, text: 'Gracias' }); lw = sent.wa.at(-1).body;
+ok(lw.to === '573155550001' && !('recipient' in lw), 'y desde ahí se le responde al celular');
+await wau('u.4', 'Otra cosa', { user: U1 });
+ut = await thOf('u.4');
+ok(ut.id === ut3.id && ut.address === '573155550001', 'si vuelve a ocultarlo, sigue en su chat y no se pierde el celular');
+// Ya había chat por celular (cliente de antes) y escribe con usuario oculto; luego se ve el celular
+await wau('u.5', 'Soy de antes', { from: '573155550002', wa: '573155550002', name: 'Beto' });
+await wau('u.6', 'Escribo oculto', { user: U2, name: 'Beto' });
+const viejoT = await thOf('u.5'), oculto = await thOf('u.6');
+await wau('u.7', 'Ahora con número', { user: U2, from: '573155550002', wa: '573155550002', name: 'Beto' });
+await wau('u.8', 'Y oculto otra vez', { user: U2, name: 'Beto' });
+ok(viejoT.id !== oculto.id && (await thOf('u.7')).id === viejoT.id && (await thOf('u.8')).id === viejoT.id && (await thOf('u.6')).id === oculto.id, 'si ya tenía chat por celular, se sigue en ese y no se borra ningún mensaje');
+// Cliente conocido por celular que empieza a llegar también con identificador
+await wau('u.9', 'Hola', { from: '573155550003', wa: '573155550003', name: 'Ciro' });
+await wau('u.10', 'Hola 2', { from: '573155550003', wa: '573155550003', user: 'CO.ciro1', name: 'Ciro' });
+await wau('u.11', 'Hola 3', { user: 'CO.ciro1', name: 'Ciro' });
+ok((await thOf('u.9')).id === (await thOf('u.11')).id, 'un cliente de siempre que pasa a usar usuario conserva su chat');
+// Cambio de número
+const sys = (id, system, m = {}) => meta(JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { metadata: { phone_number_id: '999' }, messages: [{ id, type: 'system', system, ...m }] } }] }] }));
+const antes = await thOf('u.11');
+await sys('s.1', { type: 'user_changed_user_id', previous_user_id: 'CO.ciro1', user_id: 'CO.ciro2', body: 'x' }, { from_user_id: 'CO.ciro2' });
+let cambio = (await q('select * from public.chat_threads where id = $1', [antes.id])).rows[0];
+ok(cambio.wa_user === 'CO.ciro2' && cambio.address === 'CO.ciro2' && String(cambio.last_in_at) === String(antes.last_in_at), 'si cambia de número y Meta no lo muestra, el chat pasa al identificador nuevo (no se escribe al número viejo)');
+await sys('s.2', { type: 'user_changed_number', previous_user_id: 'CO.ciro2', user_id: 'CO.ciro3', wa_id: '573155550009', body: 'x' }, { from: '573155550003' });
+await sys('s.2', { type: 'user_changed_number', previous_user_id: 'CO.ciro2', user_id: 'CO.ciro3', wa_id: '573155550009', body: 'x' }, { from: '573155550003' });
+cambio = (await q('select * from public.chat_threads where id = $1', [antes.id])).rows[0];
+const notas = (await q(`select body from public.chat_messages where thread_id = $1 and dir = 'note'`, [antes.id])).rows;
+ok(cambio.wa_user === 'CO.ciro3' && cambio.address === '573155550009' && notas.length === 2 && notas[1].body.includes('+573155550009'), 'si Meta muestra el número nuevo, el chat lo toma y queda una nota interna (sin repetirse)');
+// Uno sin remitente no puede tumbar a los demás del mismo aviso
+r = await meta(JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { metadata: { phone_number_id: '999' }, messages: [{ id: 'u.x', type: 'text', text: { body: '?' } }, { from: '573155550004', id: 'u.12', type: 'text', text: { body: 'yo sí' } }] } }] }] }));
+ok(r.status === 200 && !!(await thOf('u.12')) && !(await thOf('u.x')), 'un mensaje sin ningún remitente se salta y los demás entran');
+await Promise.all([wau('u.13', 'a', { user: 'CO.doble' }), wau('u.14', 'b', { user: 'CO.doble' })]);
+ok((await q(`select count(*)::int n from public.chat_threads where wa_user = 'CO.doble'`)).rows[0].n === 1, 'dos mensajes a la vez crean un solo chat');
+ok((await q(`select has_function_privilege('authenticated', 'public.nexo_wa_moved(uuid,text,text,text,text,text)', 'execute') a, has_function_privilege('anon', 'public.nexo_inbound(uuid,text,text,text,text,text,jsonb)', 'execute') b, has_column_privilege('authenticated', 'public.chat_threads', 'wa_user', 'update') c`)).rows.every(x => !x.a && !x.b && !x.c), 'nadie con sesión puede mover chats ni cambiar el identificador');
+// Deshacer y volver a aplicar
+const mig = f => db.exec(readFileSync(ROOT + '/supabase/migraciones/2026-12-28-whatsapp-usuario' + f + '.sql', 'utf8'));
+const nTh = (await q('select count(*)::int n from public.chat_threads')).rows[0].n;
+await mig('-deshacer');
+await q(`select public.nexo_inbound($1, 'whatsapp', '573155550002', 'Beto', 'con lo viejo', 'z.1', '{}')`, [shop]);
+await mig(''); await mig('');
+await wau('u.15', 'sigo', { user: U2 });
+ok((await thOf('z.1')).id === viejoT.id && (await thOf('u.15')).id === viejoT.id && (await q('select count(*)::int n from public.chat_threads')).rows[0].n === nTh, 'deshacer y volver a aplicar no pierde ni duplica chats');
 
 // Sin secretos VAPID: la función genera sus claves una vez y las guarda en la base
 ENV.VAPID_PUBLIC = ''; ENV.VAPID_PRIVATE = '';

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Share2, MessageCircle, ExternalLink, CheckCircle2, Circle, CalendarDays, Users, Copy, Link2 } from 'lucide-react';
 import { useBiz, Avatar, Note, Empty, ago, CHANNEL, toast } from './ui.jsx';
 import * as D from './data.js';
+import { threadName } from '../nexo/who.js';
 
 const NEXSOCIAL_URL = 'https://nexsocial-sigma.vercel.app';
 const SOCIAL = ['nexsocial', 'instagram', 'messenger'];
@@ -49,7 +50,7 @@ export default function Social() {
       <div className="bz-card flush">
         <div style={{ padding: '16px 16px 6px' }}><h3><span className="t"><MessageCircle size={16} />Comunidad: mensajes de redes</span><a className="bz-link" href="#/bandeja">Abrir bandeja</a></h3></div>
         {feed.length ? <div className="bz-rows">{feed.map(t => (
-          <a key={t.id} className="bz-row" href={`#/bandeja/${t.id}`}><Avatar name={t.name || t.address} size={36} />
+          <a key={t.id} className="bz-row" href={`#/bandeja/${t.id}`}><Avatar name={threadName(t)} size={36} />
             <span className="bz-row-b"><b>{t.name || 'Sin nombre'}</b><small>{t.last_preview}</small></span>
             <span className="bz-row-r"><span style={{ color: CHANNEL[t.channel]?.color, fontWeight: 700 }}>{CHANNEL[t.channel]?.label}</span>{ago(t.last_at)}</span></a>))}</div>
           : <Empty icon={Users} title="Aún no hay mensajes de redes">Cuando conectes Instagram, Facebook o NexSocial, sus mensajes y comentarios llegan aquí y a la bandeja.</Empty>}

@@ -118,7 +118,7 @@ function waText(m: any): string {
     case 'document': return '📄 ' + (m.document?.filename || 'Documento') + (m.document?.caption ? `: ${m.document.caption}` : '');
     case 'sticker': return '🙂 Sticker';
     case 'location': return `📍 Ubicación: ${m.location?.name || ''} https://maps.google.com/?q=${m.location?.latitude},${m.location?.longitude}`.trim();
-    case 'contacts': return '👤 Contacto: ' + (m.contacts?.[0]?.name?.formatted_name || '');
+    case 'contacts': return ('👤 Contacto: ' + [m.contacts?.[0]?.name?.formatted_name, m.contacts?.[0]?.phones?.[0]?.phone || m.contacts?.[0]?.phones?.[0]?.wa_id].filter(Boolean).join(' · ')).slice(0, 300);
     case 'reaction': return `Reaccionó ${m.reaction?.emoji || ''}`;
     default: return `[${m.type}]`;
   }
@@ -138,16 +138,27 @@ async function waFetchMedia(shop: Shop, mid: number, mediaId: string) {
   await storagePut(path, bytes, mime);
   await rpc('nexo_srv_set_media', { p_message: mid, p_media: { path, mime, size: bytes.length, kind: kindOf(mime), url: await storageSign(path) } });
 }
+// Quien usa nombre de usuario en WhatsApp puede no mostrar su celular: Meta manda su identificador (BSUID, «US.1349…»).
+const waUserId = (x: unknown) => { const t = String(x ?? '').trim(); return /^[A-Za-z]{2}\.[\w.-]{1,180}$/.test(t) ? t : ''; };
+const digits = (x: unknown) => String(x ?? '').replace(/\D/g, '');
 async function waInbound(shop: Shop, raw: string) {
   const body = JSON.parse(raw);
   for (const e of body.entry ?? []) for (const ch of e.changes ?? []) {
     const v = ch.value ?? {};
     // Solo el número configurado en esta tienda (una app de Meta puede tener varios).
     if (shop.cfg?.whatsapp?.phoneId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== shop.cfg.whatsapp.phoneId) continue;
-    const names: Record<string, string> = Object.fromEntries((v.contacts ?? []).map((c: any) => [c.wa_id, c.profile?.name ?? '']));
+    const people: any[] = v.contacts ?? [];
     for (const m of v.messages ?? []) {
+      const from = digits(m.from); const user = waUserId(m.from_user_id);
+      const who = people.find(c => (user && c.user_id === user) || (from && digits(c.wa_id) === from)) ?? (people.length === 1 ? people[0] : null);
+      if (m.type === 'system' && /^user_changed_(number|user_id)$/.test(m.system?.type || '')) {
+        const now = waUserId(m.system.user_id) || (user !== waUserId(m.system.previous_user_id) ? user : '');
+        await rpc('nexo_wa_moved', { p_shop: shop.id, p_prev: waUserId(m.system.previous_user_id), p_from: from, p_user: now, p_phone: digits(m.system.wa_id), p_ext: m.id });
+        continue;
+      }
+      if (!from && !user) { console.warn('whatsapp: mensaje sin remitente', m.id); continue; } // uno raro no puede frenar a los demás
       const media = m[m.type]?.id ? { mediaId: m[m.type].id, mime: m[m.type].mime_type } : {};
-      const mid = await rpc('nexo_inbound', { p_shop: shop.id, p_channel: 'whatsapp', p_address: String(m.from).replace(/\D/g, ''), p_name: names[m.from] ?? '', p_body: waText(m), p_ext: m.id, p_meta: { type: m.type, ...media, ...(m.context?.id ? { replyTo: m.context.id } : {}), ...(adRef(m.referral) ? { referral: adRef(m.referral) } : {}) } });
+      const mid = await rpc('nexo_inbound', { p_shop: shop.id, p_channel: 'whatsapp', p_address: from, p_name: who?.profile?.name ?? '', p_body: waText(m), p_ext: m.id, p_meta: { type: m.type, ...(user ? { waUser: user } : {}), ...(who?.profile?.username ? { waName: String(who.profile.username).replace(/^@/, '') } : {}), ...media, ...(m.context?.id ? { replyTo: m.context.id } : {}), ...(adRef(m.referral) ? { referral: adRef(m.referral) } : {}) } });
       if (mid && media.mediaId) { try { await waFetchMedia(shop, mid, media.mediaId); } catch (err) { console.warn('media', (err as Error).message); } }
       if (m.type !== 'reaction') await runAuto(shop, mid, waText(m));
     }
@@ -181,7 +192,7 @@ async function waSend(shop: Shop, to: string, msg: Out) {
   const token = await secret(shop.id, 'wa_token'); const phoneId = shop.cfg?.whatsapp?.phoneId;
   if (!token || !phoneId) throw new Error('WhatsApp no está conectado: falta el token o el identificador del número (Configuración → Canales).');
   await waGuard(shop, msg);
-  const payload: any = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
+  const payload: any = { messaging_product: 'whatsapp', recipient_type: 'individual', ...(/^\+?\d+$/.test(to) ? { to } : { recipient: to }) }; // sin celular se envía al identificador de Meta
   if (msg.template) {
     payload.type = 'template';
     payload.template = { name: msg.template.name, language: { code: msg.template.lang || 'es' } };
@@ -199,6 +210,7 @@ async function waSend(shop: Shop, to: string, msg: Out) {
     const hint = code === 131047 || code === 131026 ? 'Pasaron más de 24 h desde el último mensaje del cliente: usa una plantilla aprobada.'
       : code === 190 ? 'El token de WhatsApp venció o es inválido: genera uno permanente (usuario del sistema) y pégalo de nuevo.'
       : code === 131049 ? 'Meta no entregó el mensaje para cuidar la experiencia del cliente (límite de marketing por persona). Intenta otro día.'
+      : code === 131062 ? 'Meta no deja enviar este tipo de mensaje a alguien que oculta su número: pídele su celular.'
       : code === 132001 ? 'La plantilla no existe o no está aprobada en ese idioma.' : '';
     throw new Error(`WhatsApp respondió ${r.status}${code ? ` (${code})` : ''}: ${e?.message || ''}${hint ? ' · ' + hint : ''}`);
   }

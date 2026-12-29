@@ -3,23 +3,34 @@
 // funciona igual para el chat web, WhatsApp, SMS y correo.
 import { ensureContact, log, moveDeal } from '../crm/engine.js';
 import { uid } from '../seed.js';
+import { hiddenPhone, threadName } from './who.js';
 
 export const CHANNEL_SOURCE = { web: 'Chat web', whatsapp: 'WhatsApp', sms: 'SMS', email: 'Correo', messenger: 'Messenger', instagram: 'Instagram' };
 const localPhone = a => String(a || '').replace(/\D/g, '').replace(/^57(?=3\d{9}$)/, '');
 
+// Meta mostró (o cambió) el celular de un chat que ya estaba: se guarda en su ficha, o se pasa a la del cliente que ya lo tenía.
+function phoneKnown(st, cv, th) {
+  cv.address = th.address; if (hiddenPhone(th)) return;
+  const phone = localPhone(th.address); const mine = st.customers.find(c => c.id === cv.contactId);
+  if (mine?.phone) return;
+  const known = st.customers.find(c => c !== mine && c.phone && localPhone(c.phone) === phone);
+  if (known) cv.contactId = known.id; else if (mine) mine.phone = phone;
+}
+
 function convFor(st, th) {
   st.conversations ||= [];
   let cv = st.conversations.find(c => c.serverThread === th.id);
-  if (cv) return cv;
+  if (cv) { if (th.channel === 'whatsapp' && cv.address !== th.address) phoneKnown(st, cv, th); return cv; }
   let contact;
-  if (th.channel !== 'whatsapp') {
+  if (th.channel !== 'whatsapp' || hiddenPhone(th)) { // sin celular no hay con qué unirlo a un cliente
+    const anon = hiddenPhone(th) ? threadName(th) : '';
     // Lo que escribe un visitante (nombre, celular, correo) no está verificado: NO se une a un
     // cliente existente, para que nadie pueda hacerse pasar por otro. Se guarda como «dice ser».
     // El remitente de un correo o de un SMS también se puede falsificar: tampoco se une a un cliente existente.
     // Solo WhatsApp (Meta autentica el número) se une automáticamente.
-    contact = ensureContact(st, { name: th.name || (th.channel === 'email' ? th.address.split('@')[0] : th.channel === 'sms' ? '+' + th.address : 'Visitante web ' + th.id.slice(0, 4)), source: CHANNEL_SOURCE[th.channel], lead: false, untrusted: true, email: undefined, phone: undefined, _fresh: uid('x') });
+    contact = ensureContact(st, { name: th.name || anon || (th.channel === 'email' ? th.address.split('@')[0] : th.channel === 'sms' ? '+' + th.address : 'Visitante web ' + th.id.slice(0, 4)), source: CHANNEL_SOURCE[th.channel], lead: false, untrusted: true, email: undefined, phone: undefined, _fresh: uid('x') });
     if (contact.phone || contact.email) { // ensureContact sin datos puede reutilizar: crear aparte
-      contact = { id: uid('c'), name: th.name || (th.channel === 'email' ? th.address.split('@')[0] : th.channel === 'sms' ? '+' + th.address : 'Visitante web'), email: '', phone: '', tags: [], source: CHANNEL_SOURCE[th.channel], createdAt: new Date().toISOString() };
+      contact = { id: uid('c'), name: th.name || anon || (th.channel === 'email' ? th.address.split('@')[0] : th.channel === 'sms' ? '+' + th.address : 'Visitante web'), email: '', phone: '', tags: [], source: CHANNEL_SOURCE[th.channel], createdAt: new Date().toISOString() };
       st.customers.unshift(contact);
     }
   } else {
