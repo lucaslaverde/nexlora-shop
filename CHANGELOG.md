@@ -4,6 +4,7 @@
 
 - Cada formulario puede llevar la imagen arriba, a la izquierda o a la derecha (`imagePos`), en ventana, sección o página. En celular y en el panel de la esquina pasa arriba sola. Se elige en Formularios o en el editor (Ventanas emergentes), y ahora la imagen se puede subir desde ahí.
 - Prueba nueva: `pruebas/formimagen.mjs`.
+- 20 funciones de cálculo con ruta de búsqueda fija (`2026-12-29-search-path.sql`). Van al final de `schema.sql`: si vuelves a crear una de ellas, corre otra vez ese bloque.
 
 ## 28 de diciembre de 2026 · WhatsApp con nombre de usuario
 
