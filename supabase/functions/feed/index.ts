@@ -13,7 +13,7 @@ const text = (body: string, status = 200, type = 'text/plain; charset=utf-8', ex
   new Response(body, { status, headers: { 'Content-Type': type, ...CORS, ...extra } });
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return text('', 204);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'GET' && req.method !== 'HEAD') return text('Solo GET', 405);
   const u = new URL(req.url);
   const slug = (u.searchParams.get('tienda') ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 80);
