@@ -795,6 +795,53 @@ begin\r
   return true;\r
 end $$;\r
 \r
+-- ---------- Público: cotizador 3D ----------\r
+-- Función nueva, solo de lectura. Misma cuenta que quoteEstimate (src/commerce/print3d.js): si cambias una, cambia la otra.\r
+-- Así los costos y el margen (shop_admin) no salen a la tienda pública: solo sale el precio aproximado.\r
+create or replace function public.quote_3d(p_slug text, p_q jsonb) returns jsonb\r
+language plpgsql stable security definer set search_path = public as $$\r
+declare\r
+  c jsonb; pr jsonb; q jsonb := coalesce(p_q, '{}');\r
+  h float8; w float8; qty float8; fill float8; k float8; dens float8; mat text; speed text := q->>'speed';\r
+  vol float8; grams float8; hours float8; cost float8; unit float8; total float8; margin float8; h1 float8;\r
+begin\r
+  select a.data->'settings'->'print3d' into c from public.shop_admin a join public.shops s on s.id = a.shop_id where s.slug = lower(p_slug);\r
+  if not found then raise exception 'Tienda no encontrada'; end if;\r
+  if c is null or jsonb_typeof(c) <> 'object' then c := '{}'; end if; -- sin ajustes de taller: los valores de fábrica\r
+  c := '{"watts":150,"kwh":900,"wearHour":600,"failPct":10,"laborMin":5000,"margin":60,"minOrder":15000,"gramsPerHour":12}'::jsonb || jsonb_strip_nulls(c);\r
+  pr := '{"PLA":85000,"PLA seda":110000,"PETG":95000,"TPU":140000}'::jsonb || coalesce(jsonb_strip_nulls(c->'prices'), '{}');\r
+  h := least(60, greatest(1, coalesce(nullif(public.nx_num3d(q->'height'), 0), 10)));\r
+  w := least(60, greatest(1, coalesce(nullif(public.nx_num3d(q->'width'), 0), h * 0.6)));\r
+  fill := case q->>'shape' when 'compacta' then 0.5 when 'hueca' then 0 else 0.35 end;\r
+  k := case q->>'infill' when 'ligero' then 0.10 when 'resistente' then 0.35 else 0.15 end;\r
+  mat := case when q->>'material' in ('PLA', 'PLA seda', 'PETG', 'TPU') then q->>'material' else 'PLA' end;\r
+  dens := case mat when 'PETG' then 1.27 when 'TPU' then 1.21 else 1.24 end;\r
+  if fill = 0 then grams := (pi() * w * h + pi() * w * w / 4) * 0.1 * dens;\r
+  else vol := h * w * w * fill; grams := 6 * power(vol, 2::float8 / 3) * 0.12 * dens + vol * k * dens; end if;\r
+  grams := greatest(3, floor(grams + 0.5));\r
+  hours := grams / greatest(0.1, public.nx_num3d(c->'gramsPerHour'));\r
+  cost := floor(grams * (1 + public.nx_num3d(c->'failPct') / 100) * public.nx_num3d(pr->mat) / 1000\r
+    + hours * public.nx_num3d(c->'watts') / 1000 * public.nx_num3d(c->'kwh') + hours * public.nx_num3d(c->'wearHour') + public.nx_num3d(c->'laborMin') + 0.5);\r
+  h1 := floor(hours * 10 + 0.5) / 10;\r
+  qty := least(500, greatest(1, floor(coalesce(nullif(public.nx_num3d(q->'qty'), 0), 1) + 0.5)));\r
+  margin := least(90, greatest(0, public.nx_num3d(c->'margin')));\r
+  unit := greatest(public.nx_num3d(c->'minOrder'), ceil(cost / (1 - margin / 100) / 1000) * 1000 - 100)\r
+    * case when qty >= 50 then 0.75 when qty >= 20 then 0.82 when qty >= 10 then 0.88 when qty >= 5 then 0.94 else 1 end\r
+    * case when speed = 'express' then 1.3 else 1 end;\r
+  total := unit * qty;\r
+  return jsonb_build_object('grams', grams, 'hours', h1, 'unit', floor(unit / 1000 + 0.5) * 1000,\r
+    'low', floor(total * 0.85 / 1000 + 0.5) * 1000, 'high', floor(total * 1.2 / 1000 + 0.5) * 1000, 'qty', qty, 'material', mat,\r
+    'days', greatest(case when speed = 'express' then 2 else 5 end, ceil(h1 * qty / case when speed = 'express' then 22 else 16 end) + 1));\r
+end $$;\r
+\r
+-- Número de un json (número o texto con número); lo demás es 0.\r
+create or replace function public.nx_num3d(v jsonb) returns float8\r
+language sql immutable set search_path = public as $$\r
+  select case when v #>> '{}' ~ '^\\s*-?[0-9]{1,12}(\\.[0-9]{1,12})?\\s*$' then (v #>> '{}')::float8 else 0 end\r
+$$;\r
+revoke execute on function public.nx_num3d(jsonb), public.quote_3d(text, jsonb) from public, anon, authenticated;\r
+grant execute on function public.quote_3d(text, jsonb) to anon, authenticated;\r
+\r
 -- ---------- Dueño: crear la tienda con sus datos iniciales ----------\r
 create or replace function public.create_shop(p_slug text, p_name text, p_admin jsonb, p_public jsonb, p_inventory jsonb) returns uuid\r
 language plpgsql volatile security invoker set search_path = public as $$\r
