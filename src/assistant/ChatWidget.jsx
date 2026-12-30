@@ -113,7 +113,7 @@ export function useLiveChat(open) {
           try { ord.text = await chatOrder(state, ord.order); }
           catch (e) {
             // Sin respuesta del servidor no se sabe si quedó creado: no se reintenta solo.
-            const duda = !navigator.onLine || /fetch|network|conexi|timeout|tiempo/i.test(e.message);
+            const duda = !e.rechazado;
             if (!duda) { const { pay, ...data } = previa.data; conv.session = { ...previa, data, asked: null, step: 'idle' }; }
             ord.text = duda ? 'Se cortó la conexión y no sé si tu pedido alcanzó a quedar. Un asesor lo revisa contigo por aquí antes de volver a pedirlo.' : `No pude crear el pedido: ${e.message}. Un asesor lo revisa contigo por aquí.`;
           }

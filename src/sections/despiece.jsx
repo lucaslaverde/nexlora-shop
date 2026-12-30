@@ -38,7 +38,7 @@ function Despiece({ s }) {
       if (cv.width !== Math.round(W * k) || cv.height !== Math.round(H * k)) { cv.width = Math.round(W * k); cv.height = Math.round(H * k); ultimo = -1; }
       const i = Math.round(actual * (n - 1)), v = cercana(i), esc = Math.max(W / f.w, H / f.h), ox = (W - f.w * esc) / 2, oy = (H - f.h * esc) / 2;
       if (v >= 0 && v !== ultimo) { ctx.drawImage(fotos[v], ox * k, oy * k, f.w * esc * k, f.h * esc * k); ultimo = v; cv.dataset.foto = v; }
-      [...(rotulos.current?.children || [])].forEach((c, j) => { const e = info.etiquetas[j], pos = e[modo]?.[i]; const o = pos ? Math.min(suave(i, e.de, e.de + 5), 1 - suave(i, e.a - 5, e.a)) : 0; c.style.opacity = o; if (pos) c.style.transform = `translate(${(ox + pos[0] * f.w * esc).toFixed(1)}px, ${(oy + pos[1] * f.h * esc).toFixed(1)}px)`; });
+      [...(rotulos.current?.children || [])].forEach((c, j) => { const e = info.etiquetas[j], pos = e[modo]?.[i]; const o = pos ? Math.min(suave(i, e.de, e.de + 5), 1 - suave(i, e.a - 5, e.a)) : 0; c.style.opacity = o; if (pos) c.classList.toggle('izq', ox + pos[0] * f.w * esc + 24 + c.firstChild.offsetWidth > W); if (pos) c.style.transform = `translate(${(ox + pos[0] * f.w * esc).toFixed(1)}px, ${(oy + pos[1] * f.h * esc).toFixed(1)}px)`; });
       const hijos = [...(textos.current?.children || [])], m = hijos.length - 1;
       hijos.forEach((c, j) => { const a = j ? 0.14 + (j - 1) * 0.86 / m : -1, b = j ? 0.14 + j * 0.86 / m : m ? 0.12 : 2; const o = Math.min(j ? suave(actual, a, a + 0.04) : 1, j === m ? 1 : 1 - suave(actual, b - 0.04, b)); c.style.opacity = o; c.style.visibility = o > 0.02 ? 'visible' : 'hidden'; });
       if (actual !== meta) pide();

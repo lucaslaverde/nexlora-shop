@@ -251,4 +251,6 @@
 .sf-desp-rot span { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .sf-desp-rot span::before { content: ''; position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #15181c; }
 .sf-desp-rot i { position: absolute; left: 14px; top: -13px; font-style: normal; font-size: 14px; font-weight: 600; white-space: nowrap; background: #15181c; color: #fff; padding: 4px 9px; border-radius: 5px; }
-.sf-desp.angosto .sf-r3d-textos > div { width: auto; bottom: 84px; } .sf-desp.angosto .sf-r3d-textos h1 { font-size: 40px; } .sf-desp.angosto .sf-desp-rot i { font-size: 12px; padding: 3px 7px; }
+.sf-desp-rot .izq i { left: auto; right: 14px; }
+.sf-desp.angosto .sf-r3d-textos > div { width: auto; bottom: 84px; } .sf-desp.angosto .sf-r3d-textos h1 { font-size: 34px; } .sf-desp.angosto .sf-r3d-textos p { padding-right: 44px; }
+.sf-desp.angosto .sf-desp-btns { padding-right: 56px; flex-wrap: nowrap; gap: 14px; margin-top: 16px; } .sf-desp.angosto .sf-desp-btns .sf-btn { padding-inline: 16px; white-space: nowrap; } .sf-desp.angosto .sf-desp-b2 { font-size: 14px; line-height: 1.2; } .sf-desp.angosto .sf-desp-rot i { font-size: 12px; padding: 3px 7px; }

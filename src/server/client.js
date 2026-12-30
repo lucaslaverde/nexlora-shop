@@ -91,7 +91,8 @@ async function publicRpc(name, args) {
   catch (e) { throw new Error(e.name === 'AbortError' ? 'La tienda está tardando demasiado. Intenta de nuevo.' : 'Sin conexión. Revisa tu internet e intenta de nuevo.'); }
   finally { clearTimeout(t); }
   const text = await r.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch { /* */ }
-  if (!r.ok) throw new Error(errText(data?.message ? data : { message: 'El servidor respondió ' + r.status }));
+  // rechazado: la base contestó que NO con su motivo. Sin esa marca (corte, demora, 5xx) no se sabe si alcanzó a guardarse.
+  if (!r.ok) throw Object.assign(new Error(errText(data?.message ? data : { message: 'El servidor respondió ' + r.status })), { rechazado: r.status >= 400 && r.status < 500 && !!data?.message });
   return data;
 }
 export async function rpc(name, args) {
