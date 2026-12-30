@@ -89,8 +89,15 @@ export function useLiveChat(open) {
   useEffect(() => { if (!s) return; poll(); const t = setInterval(poll, open ? 4000 : 25000); return () => clearInterval(t); }, [s?.thread, open, after]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && after) { setSeen(after); saveVisitor({ ...visitorSession(), seen: after }); } }, [open, after]);
   const msgs = [...rows.map(m => ({ from: FROM[m.dir], text: m.body, at: m.at, products: m.products || [], media: m.media, status: m.status })), ...pending.map(t => ({ from: 'cliente', text: t, sending: true }))];
-  const send = async t => {
+  // Un mensaje a la vez (también entre pestañas): dos envíos seguidos no pueden usar la misma confirmación.
+  const cola = useRef(Promise.resolve());
+  const send = t => {
     setError(''); setPending(p => [...p, t]);
+    const turno = () => enviar.current(t);
+    return cola.current = cola.current.then(() => navigator.locks ? navigator.locks.request(SKEY(), turno) : turno());
+  };
+  const enviar = useRef(null);
+  enviar.current = async t => {
     try {
       const cur = visitorSession() || await chatStart('', {});
       if (!s) setS(cur);
@@ -101,8 +108,15 @@ export function useLiveChat(open) {
         bot = think(st, conv, t).slice(0, 3);
         const ord = bot.find(b => b.order);
         if (ord) {
-          try { ord.text = await chatOrder(state, ord.order); conv.session = { cart: [], data: {}, step: 'idle' }; }
-          catch (e) { ord.text = `No pude crear el pedido: ${e.message}. Un asesor lo revisa contigo por aquí.`; conv.session = { ...conv.session, step: 'idle' }; }
+          // Se guarda vacío ANTES de crear el pedido: ni otra pestaña ni recargar lo pueden repetir.
+          const previa = conv.session; conv.session = { cart: [], data: {}, step: 'idle' }; saveSes(cur.thread, conv.session);
+          try { ord.text = await chatOrder(state, ord.order); }
+          catch (e) {
+            // Sin respuesta del servidor no se sabe si quedó creado: no se reintenta solo.
+            const duda = !navigator.onLine || /fetch|network|conexi|timeout|tiempo/i.test(e.message);
+            if (!duda) { const { pay, ...data } = previa.data; conv.session = { ...previa, data, asked: null, step: 'idle' }; }
+            ord.text = duda ? 'Se cortó la conexión y no sé si tu pedido alcanzó a quedar. Un asesor lo revisa contigo por aquí antes de volver a pedirlo.' : `No pude crear el pedido: ${e.message}. Un asesor lo revisa contigo por aquí.`;
+          }
           delete ord.order;
         }
         saveSes(cur.thread, conv.session);

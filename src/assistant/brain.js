@@ -98,14 +98,15 @@ export function think(st, cv, text) {
     if (d.pay === 'contraentrega' && !pr.cod.ok) { d.pay = null; say(`${pr.cod.why} ¿Te sirve por transferencia?`); ses.step = 'pago'; return out; }
     // Tienda publicada: el pedido lo crea el servidor (precio, stock y código verificados allá), con los términos aceptados.
     if (cv.server || A.simulador) {
-      if (!d.terms) {
-        if (ses.asked === 'terminos' && /^(si|sii+|acepto|si acepto|claro|dale|ok|listo|de acuerdo|confirmo|si,? .*)\b/.test(t)) d.terms = true;
-        else {
-          ses.asked = 'terminos';
-          say(`Resumen: ${lines().map(l => `${l.qty} × ${l.p.title}`).join(', ')}, total ${money(pr.total, S)} con envío, pago por ${d.pay === 'contraentrega' ? 'contra entrega' : 'transferencia'}, a nombre de ${d.name}, ${d.address}, ${d.city || d.department}.\n\n¿Confirmas el pedido y aceptas los términos y la política de datos? Responde SÍ.`);
-          return out;
-        }
+      // El SÍ vale solo para el pedido exacto del resumen: si cambia algo, se muestra de nuevo. Y vale una sola vez.
+      const huella = JSON.stringify([ses.cart, d.name, d.phone, d.department, d.city, d.address, d.pay, pr.total]);
+      const si = /^(si+|acepto|confirmo|de acuerdo|si (acepto|confirmo|de acuerdo|claro)|claro que si|dale|ok|listo)( por favor| gracias)?$/.test(t.replace(/[^a-zñ ]/g, ' ').replace(/ +/g, ' ').trim());
+      if (!si || ses.asked !== huella) {
+        ses.asked = huella;
+        say(`Resumen: ${lines().map(l => `${l.qty} × ${l.p.title}`).join(', ')}, total ${money(pr.total, S)} con envío, pago por ${d.pay === 'contraentrega' ? 'contra entrega' : 'transferencia'}, a nombre de ${d.name}, celular ${d.phone}, ${d.address}, ${d.city || d.department}.\n\n¿Confirmas el pedido y aceptas los términos y la política de datos? Responde SÍ.`);
+        return out;
       }
+      ses.asked = null;
       if (cv.server) {
       out.push({ text: '', order: { items: ses.cart.map(i => ({ productId: i.productId, variantId: i.variantId || null, qty: i.qty })), customer: { name: d.name, email: '', phone: d.phone, department: d.department, city: d.city || d.department, address: d.address }, pay: d.pay } });
       return out; // la sesión se limpia cuando el servidor confirma
@@ -137,6 +138,7 @@ export function think(st, cv, text) {
   // Asesor de computadores (uso, presupuesto, piezas, comparar). null = sigue el flujo general.
   if (A.guide === 'pc' && !ses.pick) {
     if (ses.offer && /^(si|sii+|dale|claro|de una|listo|hagale|hagamosle|por favor)\b/.test(t) && t.split(' ').length <= 4) { ses.offer = false; ses.pick = ses.lastProductId; }
+    else if (/^(si+|dale|claro|listo|ok|bueno|gracias|muchas gracias|perfecto)[.! ]*$/.test(t)) { ses.offer = false; say('¡Con gusto! Si quieres ver otro equipo o tienes una duda, escríbeme por aquí.'); return out; }
     else {
       ses.offer = false;
       const r = asesorPC(st, ses, text);
