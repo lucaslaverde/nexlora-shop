@@ -115,6 +115,10 @@ function PostRow({ p, onOpen }) {
   );
 }
 
+// En un carrusel, estas redes le ponen a todas las fotos el formato de la primera.
+const CROPS = ['nexsocial', 'instagram'];
+// Números (desde 1) de las fotos con otro formato que la primera; hasta 3 % de diferencia no se nota.
+const otherShape = media => { const r = media[0]?.ratio; return r ? media.flatMap((m, i) => m.ratio && Math.abs(m.ratio / r - 1) > 0.03 ? [i + 1] : []) : []; };
 function Editor({ post, copy, onCopy, at, bestHour, connected, onClose, onSaved, onDeleted }) {
   const { shop, rank, meta } = useBiz();
   const locked = post && !['borrador', 'programada', 'fallida'].includes(post.status);
@@ -129,6 +133,7 @@ function Editor({ post, copy, onCopy, at, bestHour, connected, onClose, onSaved,
   useEffect(() => { media.forEach(m => { if (m.path && !urls[m.path]) D.signed(m.path).then(u => setUrls(x => ({ ...x, [m.path]: u }))).catch(() => {}); }); }, [media]);
   const max = nets.length ? Math.min(...nets.map(n => NETWORKS[n]?.max || 2200)) : 2200;
   const needsPhoto = nets.some(n => NETWORKS[n]?.needsPhoto) && !media.length;
+  const crops = CROPS.filter(n => nets.includes(n)); const cropped = crops.length ? otherShape(media) : [];
   const addPhotos = async files => {
     setErr('');
     const all = [...files]; const list = all.slice(0, 10 - media.length);
@@ -205,6 +210,7 @@ function Editor({ post, copy, onCopy, at, bestHour, connected, onClose, onSaved,
               {canEdit && media.length + up < 10 && <label className="bz-thumb" style={{ display: 'grid', placeItems: 'center', cursor: 'pointer', border: '1.5px dashed #c9cde0', background: '#fafbfe' }} aria-label="Agregar fotos"><ImageIcon size={20} style={{ color: 'var(--bz-faint)' }} /><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { addPhotos(e.target.files); e.target.value = ''; }} /></label>}
             </div>
             {needsPhoto && <span className="bz-help" style={{ color: 'var(--bz-amber)' }}>Instagram necesita al menos una foto.</span>}
+            {canEdit && cropped.length > 0 && <span className="bz-help" role="status" style={{ color: 'var(--bz-amber)' }}>{cropped.length > 1 ? `Las fotos ${cropped.slice(0, -1).join(', ')} y ${cropped.at(-1)} tienen` : `La foto ${cropped[0]} tiene`} otro formato que la primera: {crops.map(n => NETWORKS[n].label).join(' e ')} {cropped.length > 1 ? 'las' : 'la'} {crops.length > 1 ? 'pueden' : 'puede'} recortar. Usa fotos del mismo formato si no quieres que se corte nada.</span>}
           </div>
           <label className="bz-field">Cuándo
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} disabled={!canEdit} style={{ flex: 1, minWidth: 200 }} />

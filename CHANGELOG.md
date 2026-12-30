@@ -1,5 +1,9 @@
 # Cambios de Nexlora Shop
 
+## 29 de diciembre de 2026 · Aviso de fotos con formatos distintos
+
+- Al preparar una publicación con varias fotos, Business avisa cuáles tienen otro formato que la primera, porque NexSocial e Instagram las pueden recortar. Es solo un aviso: se puede publicar igual.
+
 ## 29 de diciembre de 2026 · Reacciones en Nexo
 
 - El equipo puede reaccionar (👍 ❤️ 😂 🙏 🎉) a un mensaje del cliente en el chat de la tienda. Solo aparece si el cliente tiene cuenta de Nexo, porque es quien la ve; en WhatsApp, Instagram, SMS y correo no se muestra.

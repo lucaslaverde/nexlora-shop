@@ -211,6 +211,20 @@ try {
   await sql(`insert into public.biz_posts (shop_id, body, networks, scheduled_at, status, results) values ('${shop.id}', 'A medias', '{nexsocial,facebook}', now(), 'fallida', '{"nexsocial":{"id":"n1","url":"https://x.co"},"facebook":{"error":"token vencido"}}')`);
   await nav(due, '#/publicar'); await sleep(600); await clickText(due, 'button', 'Nueva publicación'); await sleep(300);
   ok(await due.$eval('.bz-sheet', e => /Conectada: @mitienda/.test(e.innerText) && e.querySelector('.bz-net input').checked && [...e.querySelectorAll('.bz-sheet-f button')].some(b => b.innerText.includes('Publicar ahora'))), 'con NexSocial conectada se puede publicar ahora'); await shot(due, 'b18-editor-nexsocial');
+  // Fotos con otro formato que la primera: avisa en NexSocial e Instagram, no en Facebook, y se quita al sacar la foto
+  const foto = (n, ratio) => ({ path: `${shop.id}/publicaciones/${n}.jpg`, mime: 'image/jpeg', name: n, ratio });
+  await sql(`insert into public.biz_posts (shop_id, body, networks, scheduled_at, status, media) values ('${shop.id}', 'Formatos', '{instagram,nexsocial}', now() + interval '1 minute', 'borrador', '${JSON.stringify([foto('a', 0.8), foto('b', 1), foto('c', 0.801), foto('d', 1.778)])}')`);
+  await due.reload(); await sleep(1500); await clickText(due, '.bz-ev', 'Formatos'); await sleep(400);
+  const aviso = () => due.$eval('.bz-sheet', e => e.innerText.match(/Las? fotos? [^.]*recortar/)?.[0] || '');
+  const red = async n => { await due.evaluate(n => [...document.querySelectorAll('.bz-sheet .bz-net')].find(x => x.innerText.startsWith(n)).querySelector('input').click(), n); await sleep(200); };
+  const quitar = async i => { await due.evaluate(i => document.querySelectorAll('.bz-sheet [aria-label="Quitar foto"]')[i].click(), i); await sleep(200); };
+  const a1 = await aviso(); await shot(due, 'b19-formatos');
+  ok(a1 === 'Las fotos 2 y 4 tienen otro formato que la primera: NexSocial e Instagram las pueden recortar', 'avisa qué fotos tienen otro formato: ' + a1);
+  await quitar(3); await red('Instagram'); const a2 = await aviso();
+  ok(a2 === 'La foto 2 tiene otro formato que la primera: NexSocial la puede recortar', 'con una sola foto distinta lo dice en singular: ' + a2);
+  await red('Facebook'); await red('NexSocial'); ok(await aviso() === '', 'Facebook solo no recorta: sin aviso');
+  await red('NexSocial'); ok(await aviso() === a2, 'al volver a marcar NexSocial avisa otra vez'); await quitar(1); ok(await aviso() === '', 'con fotos del mismo formato no hay aviso');
+  await sql(`delete from public.biz_posts where body = 'Formatos'`);
   await due.reload(); await sleep(1500); await clickText(due, '.bz-ev', 'A medias'); await sleep(400);
   ok(await due.$eval('.bz-sheet', e => e.innerText.includes('Ya salió en NexSocial: ahí no se repite') && e.innerText.includes('token vencido')), 'una que falló a medias dice qué salió y qué no');
   await sql(`delete from public.biz_posts where body = 'A medias'`); await sql(`delete from public.nexsocial_links`); await nav(due, '#/social'); await due.reload(); await sleep(1500);
