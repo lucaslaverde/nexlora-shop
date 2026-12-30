@@ -1,0 +1,28 @@
+// Conversaciones con el asesor de Núcleo, sin navegador. Uso: node pruebas/asesorpc.mjs [-v]
+import { build } from 'esbuild'; import { pathToFileURL } from 'node:url'; import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; globalThis.location = { hash: '', search: '', pathname: '/', origin: 'http://x', href: 'http://x/' }; globalThis.window = globalThis; 
+const out = join(mkdtempSync(join(tmpdir(), 'nx-')), 'a.mjs');
+await build({ stdin: { contents: "export { think } from './src/assistant/brain.js'; export { budgetIn } from './src/assistant/pc.js'; export { nucleoState } from './src/stores/nucleo.js'; export { initialState } from './src/store.jsx';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: out, loader: { '.css': 'empty' }, define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env': '{}' }, jsx: 'automatic', logLevel: 'error', banner: { js: "import{createRequire}from'module';const require=createRequire(import.meta.url);" } });
+const { think, budgetIn, nucleoState, initialState } = await import(pathToFileURL(out)); const V = process.argv.includes('-v'); let ok = 0, bad = 0;
+const check = (c, m, x = '') => { c ? ok++ : bad++; if (!c || V) console.log((c ? '✓ ' : '✗ ') + m + (c ? '' : ' → ' + x)); };
+const charla = (...ms) => { const st = nucleoState(initialState()); const cv = { id: 'web', channel: 'web', status: 'abierta', server: true, messages: [] }; return ms.map(m => { const r = think(structuredClone(st), cv, m); const t = r.map(x => x.text).join('\n---\n'); if (V) console.log('  👤', m, '\n  🤖', t.replace(/\n/g, '\n     '), r.find(x => x.order) ? JSON.stringify(r.find(x => x.order).order) : ''); return Object.assign([t, r, cv], {}); }); };
+for (const [t, n] of [['3 millones', 3e6], ['2.5 palos', 25e5], ['3 millones y medio', 35e5], ['$4.000.000', 4e6], ['3500000', 35e5], ['800 mil', 8e5], ['mi cel es 3001234567', 0], ['un millon y medio', 15e5], ['rtx 4060', 0]]) check(budgetIn(t) === n, 'presupuesto: ' + t, budgetIn(t));
+let c = charla('hola', 'quiero un pc para jugar fortnite', 'tengo 4 millones', 'qué gráfica trae?', 'y se puede ampliar después?', 'lo quiero', 'María Peña, 3001234567, calle 10 # 43-20, Medellín', 'transferencia', 'sí acepto');
+check(/para qué/.test(c[0][0]), 'saluda', c[0][0]); check(/presupuesto/.test(c[1][0]), 'pide presupuesto', c[1][0]); check(/Núcleo Juego a/.test(c[2][0]), 'recomienda Juego', c[2][0]); check(/4060/.test(c[3][0]), 'sabe la gráfica', c[3][0]); check(/Sí/.test(c[4][0]), 'se amplía', c[4][0]);
+check(/Agregué 1 × Núcleo Juego/.test(c[5][0]), 'agrega el equipo', c[5][0]); check(/cómo prefieres pagar/i.test(c[6][0]), 'toma los datos en un mensaje', c[6][0]); check(/Responde SÍ/.test(c[7][0]) && /María Peña/.test(c[7][0]), 'resume y pide aceptar', c[7][0]);
+const o = c[8][1].find(x => x.order)?.order; check(o?.items[0].productId === 'nu2' && o.customer.name === 'María Peña' && o.customer.phone === '3001234567' && o.customer.department === 'Antioquia' && o.pay === 'transferencia', 'manda el pedido al servidor', JSON.stringify(o));
+c = charla('hola tengo 7 palos para editar video y jugar'); check(/Núcleo Creador/.test(c[0][0]), 'uso y presupuesto juntos', c[0][0]);
+c = charla('diferencia entre juego y juego pro'); check(/4060/.test(c[0][0]) && /4070/.test(c[0][0]), 'compara', c[0][0]);
+c = charla('¿Qué diferencia hay entre Juego y Juego Pro?'); check(/1080p/.test(c[0][0]) && /1440p/.test(c[0][0]), 'compara (botón)', c[0][0]);
+c = charla('cuanto vale el nucleo titan', 'dale'); check(/13\.900\.000/.test(c[0][0]), 'precio por nombre', c[0][0]); check(/Agregué 1 × Núcleo Titán/.test(c[1][0]), '«dale» lo separa', c[1][0]);
+c = charla('tiene garantia?'); check(/12 meses/.test(c[0][0]) && !/Lamento/.test(c[0][0]), 'garantía sin tratarlo como queja', c[0][0]);
+c = charla('mi computador llegó dañado'); check(/Lamento|reclam/i.test(c[0][0]), 'daño → reclamo', c[0][0]);
+c = charla('cuanto vale el envio a bogota'); check(/59\.000/.test(c[0][0]), 'envío a Bogotá', c[0][0]);
+c = charla('cuanto se demora?', 'cali'); check(/5 días/.test(c[0][0]) && /59\.000/.test(c[1][0]), 'tiempo y luego ciudad', c[1][0]);
+c = charla('quiero uno barato para la universidad', 'el mas barato'); check(/Estudio/.test(c[1][0]), 'el más económico', c.map(x => x[0]).join('|'));
+c = charla('necesito mas memoria ram para mi pc'); check(/16 GB|289/.test(c[0][0]), 'mejora de RAM', c[0][0]);
+c = charla('quiero hablar con un asesor'); check(c[0][2].status === 'humano', 'pasa a una persona', c[0][0]);
+c = charla('quiero el juego pro', 'ya no, gracias'); check(/Agregué 1 × Núcleo Juego Pro/.test(c[0][0]), 'compra directa', c[0][0]); check(/no quedó ningún pedido/.test(c[1][0]), 'cancela', c[1][0]);
+c = charla('tengo un millon para jugar'); check(/más cerca/.test(c[0][0]), 'presupuesto corto: lo dice', c[0][0]);
+c = charla('venden celulares?'); check(!/Núcleo (Juego|Estudio|Titán) a/.test(c[0][0]), 'no inventa', c[0][0]);
+console.log(`${ok} bien, ${bad} mal`); process.exit(bad ? 1 : 0);

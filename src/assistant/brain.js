@@ -10,6 +10,7 @@ import { restockAt, restockText } from '../commerce/restock.js';
 import { money } from '../store.jsx';
 import { norm, priceCart, productTier, shippingQuote, codAvailability, liveTierDiscounts, resolveLine } from '../commerce/pricing.js';
 import { DEPARTAMENTOS } from '../seed2.js';
+import { asesorPC } from './pc.js';
 import { createTask, moveDeal, createOrder, log, addTag } from '../crm/engine.js';
 
 const CITY_TO_DEP = {
@@ -21,9 +22,13 @@ const CITY_TO_DEP = {
 };
 const STOP = new Set('de la el los las un una unos unas y o a en con para por que me te se mi tu su es son hay tienen tiene quiero precio cuanto cuesta vale valen del al lo le como ese esa este esta favor porfa hola buenas gracias si no ya'.split(' '));
 
+const capital = x => String(x).toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+
+// Nombres con tilde, para escribir la ciudad como es.
+const CIUDAD = { medellin: 'Medellín', itagui: 'Itagüí', bogota: 'Bogotá', chia: 'Chía', zipaquira: 'Zipaquirá', cucuta: 'Cúcuta', ibague: 'Ibagué', monteria: 'Montería', popayan: 'Popayán', quibdo: 'Quibdó', 'san andres': 'San Andrés' };
 export function findPlace(text) {
   const t = norm(text);
-  for (const [city, dep] of Object.entries(CITY_TO_DEP)) if (new RegExp(`\\b${city}\\b`).test(t)) return { city: city.replace(/\b\w/g, c => c.toUpperCase()), department: dep };
+  for (const [city, dep] of Object.entries(CITY_TO_DEP)) if (new RegExp(`\\b${city}\\b`).test(t)) return { city: CIUDAD[city] || city.replace(/\b\w/g, c => c.toUpperCase()), department: dep };
   for (const d of DEPARTAMENTOS) if (t.includes(norm(d))) return { city: '', department: d };
   return null;
 }
@@ -72,7 +77,12 @@ export function think(st, cv, text) {
     const ph = phoneIn(text); if (ph) d.phone = ph;
     const pl = findPlace(text); if (pl) { d.department = pl.department; if (pl.city) d.city = pl.city; }
     const ad = addressIn(text); if (ad) d.address = ad;
-    if (!d.name) { const m = text.match(/(?:soy|me llamo|nombre(?: es)?:?)\s+([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+)?)/i) || (!ph && !ad && !pl && text.trim().split(/\s+/).length <= 4 && /^[a-záéíóúñ\s]+$/i.test(text.trim()) && [, text.trim()]); if (m) d.name = m[1].replace(/\b\w/g, c => c.toUpperCase()); }
+    // Cambió de idea o preguntó otra cosa a mitad del pedido.
+    if (/\b(cancela(r|lo)?|ya no|mejor no|dejalo asi|olvidalo)\b/.test(t)) { cv.session = { cart: [], data: {}, step: 'idle', guide: ses.guide, lastProductId: ses.lastProductId }; say('Listo, no hay problema: no quedó ningún pedido. ¿Te ayudo con algo más?'); return out; }
+    if (/hablar con|\basesor\b|humano/.test(t)) { cv.status = 'humano'; say(A.handoff || 'Te paso con un asesor.'); return out; }
+    if (/\?/.test(text) && !ph && !ad && A.guide === 'pc') { const r = asesorPC(st, ses, text); if (r) { out.push(...r); say('Cuando quieras, seguimos con tu pedido 😊'); return out; } }
+    if (!d.name) { const first = text.split(/[,\n;]/)[0].trim(); if ((ph || ad || pl) && /^[a-záéíóúñü]+(\s+[a-záéíóúñü]+){1,3}$/i.test(first) && !findPlace(first)) d.name = capital(first); }
+    if (!d.name) { const m = text.match(/(?:soy|me llamo|nombre(?: es)?:?)\s+([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+)?)/i) || (!ph && !ad && !pl && text.trim().split(/\s+/).length <= 4 && /^[a-záéíóúñ\s]+$/i.test(text.trim()) && [, text.trim()]); if (m) d.name = capital(m[1]); }
     if (ses.step === 'pago') {
       if (/contra|entrega|efectivo|al recibir/.test(t)) d.pay = 'contraentrega';
       else if (/transfer|bancolombia|consign|nequi|daviplata/.test(t)) d.pay = 'transferencia';
@@ -86,6 +96,21 @@ export function think(st, cv, text) {
       return out;
     }
     if (d.pay === 'contraentrega' && !pr.cod.ok) { d.pay = null; say(`${pr.cod.why} ¿Te sirve por transferencia?`); ses.step = 'pago'; return out; }
+    // Tienda publicada: el pedido lo crea el servidor (precio, stock y código verificados allá), con los términos aceptados.
+    if (cv.server || A.simulador) {
+      if (!d.terms) {
+        if (ses.asked === 'terminos' && /^(si|sii+|acepto|si acepto|claro|dale|ok|listo|de acuerdo|confirmo|si,? .*)\b/.test(t)) d.terms = true;
+        else {
+          ses.asked = 'terminos';
+          say(`Resumen: ${lines().map(l => `${l.qty} × ${l.p.title}`).join(', ')}, total ${money(pr.total, S)} con envío, pago por ${d.pay === 'contraentrega' ? 'contra entrega' : 'transferencia'}, a nombre de ${d.name}, ${d.address}, ${d.city || d.department}.\n\n¿Confirmas el pedido y aceptas los términos y la política de datos? Responde SÍ.`);
+          return out;
+        }
+      }
+      if (cv.server) {
+      out.push({ text: '', order: { items: ses.cart.map(i => ({ productId: i.productId, variantId: i.variantId || null, qty: i.qty })), customer: { name: d.name, email: '', phone: d.phone, department: d.department, city: d.city || d.department, address: d.address }, pay: d.pay } });
+      return out; // la sesión se limpia cuando el servidor confirma
+      }
+    }
     // Cerrar el pedido
     if (contact) { if (!contact.phone) contact.phone = d.phone; if (contact.name.startsWith('Visitante') || contact.name.startsWith('Usuario')) contact.name = d.name; contact.city ||= d.city; }
     const draft = { items: ses.cart.map(i => ({ ...i })), department: d.department, city: d.city, address: d.address, paymentMethod: d.pay, channel: cv.channel === 'web' ? 'Chat web' : cv.channel === 'instagram' ? 'Instagram' : 'WhatsApp', convChannel: cv.channel };
@@ -93,6 +118,11 @@ export function think(st, cv, text) {
       const o = createOrder(st, { contactId: cv.contactId, ...draft, notes: 'Pedido armado por el asistente de chat' });
       moveDeal(st, { pipelineId: 'chat', stageId: 'esperando-pago', contactId: cv.contactId, title: `Pedido #${o.number} (contra entrega)`, value: o.total, orderId: o.id });
       say(`✅ Pedido #${o.number} creado por ${money(o.total, S)}, pago contra entrega. Antes de despachar te confirmamos por WhatsApp. ¡Gracias!`);
+    } else if (A.simulador) {
+      // Tienda de prueba: igual que la publicada, el pedido queda creado y a la espera del comprobante.
+      const o = createOrder(st, { contactId: cv.contactId, ...draft, notes: 'Pedido armado por el asistente de chat' });
+      moveDeal(st, { pipelineId: 'chat', stageId: 'esperando-pago', contactId: cv.contactId, title: `Pedido #${o.number} (transferencia)`, value: o.total, orderId: o.id });
+      say(`✅ Pedido #${o.number} creado por ${money(o.total, S)}.\nPara la transferencia: ${S.checkout?.bankInfo || 'un asesor te envía los datos por aquí'}. Mándanos el comprobante por este chat y empezamos.`);
     } else {
       const deal = moveDeal(st, { pipelineId: 'chat', stageId: 'esperando-pago', contactId: cv.contactId, title: `Pedido por chat · ${lines().map(l => `${l.qty} × ${l.p.title}`).join(', ')}`, value: pr.total });
       createTask(st, { kind: 'validar-pago', title: '💳 Validar pago y crear pedido', contactId: cv.contactId, dealId: deal.id, draft, due: new Date(Date.now() + 4 * 36e5).toISOString() });
@@ -104,13 +134,23 @@ export function think(st, cv, text) {
   }
 
   // --- Intenciones ---
-  const products = searchProducts(st, text);
+  // Asesor de computadores (uso, presupuesto, piezas, comparar). null = sigue el flujo general.
+  if (A.guide === 'pc' && !ses.pick) {
+    if (ses.offer && /^(si|sii+|dale|claro|de una|listo|hagale|hagamosle|por favor)\b/.test(t) && t.split(' ').length <= 4) { ses.offer = false; ses.pick = ses.lastProductId; }
+    else {
+      ses.offer = false;
+      const r = asesorPC(st, ses, text);
+      if (r) { ses.offer = r.some(x => /te lo separ/i.test(x.text)); return r; }
+    }
+  }
+  const pick = ses.pick && st.products.find(p => p.id === ses.pick); ses.pick = null;
+  const products = pick ? [pick] : searchProducts(st, text);
   const isGreeting = /^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que tal)\b/.test(t) && t.split(' ').length <= 4 && !products.length;
   const adQuestion = /^¿?(precio|cual es el precio|info|informacion|opciones de envio|me interesa|disponible|mas informacion)\??$/.test(t.replace(/[¿?!.]/g, '').trim());
   const wantsShipping = /envi|domicilio|llega|despach|flete/.test(t);
   const wantsPromo = /promo|descuento|oferta|codigo|cupon|rebaja|black/.test(t);
   const wantsPay = /pago|pagar|contra ?entrega|transfer|nequi|tarjeta|addi|cuotas/.test(t);
-  const wantsBuy = /quiero|comprar|pedir|pedido|me lo llevo|lo llevo|lo quiero|separa|encarg/.test(t);
+  const wantsBuy = /quiero|comprar|pedir|pedido|me lo llevo|lo llevo|lo quiero|separa|encarg/.test(t) || !!pick;
   const wantsHuman = /asesor|humano|persona|hablar con/.test(t);
 
   // --- Quejas, garantías, retracto, devoluciones y datos personales ---
@@ -204,7 +244,7 @@ export function think(st, cv, text) {
     say(`${products.length > 1 ? 'Esto es lo que tenemos:' : 'Sí lo tenemos 😊'}\n${list}\n¿Te lo separo? Dime cuántos.`, { products: products.map(x => x.id) });
     return out;
   }
-  if (wantsBuy && ses.lastProductId) return think(st, cv, `quiero ${qtyIn(text)} ${st.products.find(x => x.id === ses.lastProductId)?.title}`);
+  if (wantsBuy && ses.lastProductId) { ses.pick = ses.lastProductId; return think(st, cv, `quiero ${qtyIn(text)}`); }
 
   // No entendí o no lo encuentro: nunca negar el producto, pasar a un asesor.
   if (!wantsShipping && !wantsPromo && !wantsPay) {

@@ -6,6 +6,7 @@ const LOAD = {
   print3d: () => import('./print3d.js').then(m => ({ make: m.print3dState })),
   market: () => import('./market.js').then(m => ({ make: m.marketState })),
   // `real`: la que se usa al crear la tienda en el servidor (sin datos de ejemplo).
+  nucleo: () => import('./nucleo.js').then(m => ({ make: m.nucleoState })),
   perfumes: () => Promise.all([import('./perfumes.js'), import('./perfumes-real.js')]).then(([m, r]) => ({ make: m.perfumesState, real: r.ambarReal, version: m.PERFUMES_VERSION })),
 };
 const ready = {};

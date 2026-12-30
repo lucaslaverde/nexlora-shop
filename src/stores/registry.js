@@ -8,6 +8,7 @@ export const DEFAULT_STORES = [
   { id: 'nova', name: 'NOVA Gadgets', color: '#0a84ff', template: 'nova' },
   { id: 'print3d', name: 'Nexlora 3D', color: '#ff5a1f', template: 'print3d' },
   { id: 'market', name: 'Nexlora Market', color: '#0f766e', template: 'market' },
+  { id: 'nucleo', name: 'Núcleo Computadores', color: '#d6452b', template: 'nucleo' },
   { id: 'perfumes', name: 'Ámbar Perfumería', color: '#b08d57', template: 'perfumes' },
 ];
 const get = k => { try { return localStorage.getItem(k); } catch { return null; } };

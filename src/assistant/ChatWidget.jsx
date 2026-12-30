@@ -6,6 +6,9 @@ import { ensureContact, conversationFor, pushMessage, log, moveDeal } from '../c
 import { think, assistantMode } from './brain.js';
 import { uid } from '../seed.js';
 import { visitorSession, saveVisitor, chatStart, chatPost, chatPoll, chatUpload, nexoClaimUrl } from '../nexo/api.js';
+import { rpc, publicSlug } from '../server/client.js';
+import { mineKey } from '../storefront/tools.js';
+import { rememberOrder } from '../storefront/OrderPages.jsx';
 import '../nexo/nexo.css';
 
 const KEY = 'nx-chat-contact';
@@ -25,10 +28,10 @@ export function waSummary(state, msgs) {
   return t.slice(0, 1200);
 }
 
-const WaIcon = ({ size = 16 }) => <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 13.9c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.8-1.1-4.6-4-4.8-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1.9 2 1.2 2.3 1.4.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.7-.1 1.4z" /></svg>;
+export const WaIcon = ({ size = 16 }) => <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 13.9c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.8-1.1-4.6-4-4.8-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1.9 2 1.2 2.3 1.4.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.7-.1 1.4z" /></svg>;
 
 // ---------- Mensajes (modo demo: en este navegador · tienda publicada: en el servidor, en vivo) ----------
-function useDemoChat() {
+export function useDemoChat() {
   const { state, mutate } = useStore();
   const [cid, setCid] = useState(() => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } });
   const cv = cid && (state.conversations || []).find(c => c.contactId === cid && c.channel === 'web');
@@ -53,8 +56,21 @@ function useDemoChat() {
   return { msgs, send, toWa, unread: 0, error: '' };
 }
 
+// Lo que el asistente recuerda de esta charla (qué equipo miró, datos del pedido): en este navegador, por tienda.
+const SKEY = () => mineKey('nx-chat-memoria');
+const loadSes = thread => { try { const s = JSON.parse(localStorage.getItem(SKEY()) || 'null'); return s?.thread === thread && Date.now() - s.at < 24 * 36e5 ? s.ses : undefined; } catch { return undefined; } };
+const saveSes = (thread, ses) => { try { localStorage.setItem(SKEY(), JSON.stringify({ thread, ses, at: Date.now() })); } catch { /* */ } };
+// Pedido armado en el chat: lo crea el servidor, igual que el checkout.
+async function chatOrder(state, o) {
+  const r = await rpc('place_order', { p_slug: publicSlug(), p_items: o.items, p_customer: { ...o.customer, whatsappOk: false, marketing: false },
+    p_opts: { code: null, method: 'envio', pay: o.pay, notes: 'Pedido armado en el chat', terms: true, termsVersion: 'chat' } });
+  rememberOrder(r.number, r.token);
+  const S = state.settings; const bank = S.checkout?.bankInfo;
+  return `✅ Pedido #${r.number} creado por ${money(r.total, S)}.\n${o.pay === 'transferencia' ? `Para la transferencia: ${bank || 'un asesor te envía los datos por aquí'}. Mándanos el comprobante por este chat y empezamos.` : 'Pagas al recibir. Antes de despachar te confirmamos.'}\nPuedes seguirlo en «Mis pedidos» de la tienda. ¡Gracias!`;
+}
+
 const FROM = { in: 'cliente', out: 'asesor', bot: 'asistente' };
-function useLiveChat(open) {
+export function useLiveChat(open) {
   const { state } = useStore();
   const [s, setS] = useState(() => visitorSession());
   const [rows, setRows] = useState([]);
@@ -81,8 +97,15 @@ function useLiveChat(open) {
       // Respuesta instantánea del asistente (si está en automático); queda guardada como «bot».
       let bot = [];
       if (!state.settings.nexoPublic?.ai && state.settings.assistant?.enabled && assistantMode(state) === 'automatico' && !rows.some(m => m.dir === 'out' && Date.now() - new Date(m.at) < 30 * 6e4)) {
-        const st = structuredClone(state); const conv = { id: 'web', channel: 'web', status: 'abierta', messages: msgs.map(m => ({ ...m })), updatedAt: new Date().toISOString() };
+        const st = structuredClone(state); const conv = { id: 'web', channel: 'web', status: 'abierta', server: true, session: loadSes(cur.thread), messages: msgs.map(m => ({ ...m })), updatedAt: new Date().toISOString() };
         bot = think(st, conv, t).slice(0, 3);
+        const ord = bot.find(b => b.order);
+        if (ord) {
+          try { ord.text = await chatOrder(state, ord.order); conv.session = { cart: [], data: {}, step: 'idle' }; }
+          catch (e) { ord.text = `No pude crear el pedido: ${e.message}. Un asesor lo revisa contigo por aquí.`; conv.session = { ...conv.session, step: 'idle' }; }
+          delete ord.order;
+        }
+        saveSes(cur.thread, conv.session);
       }
       await chatPost(cur, t, bot);
       await poll();
@@ -101,7 +124,7 @@ function useLiveChat(open) {
 }
 
 // Foto, audio, video o documento dentro del chat (la URL la firma el servidor).
-function ChatMedia({ m }) {
+export function ChatMedia({ m }) {
   const url = /^https:\/\//.test(m.url) ? m.url : '';
   if (!url) return null;
   if (m.kind === 'image') return <a href={url} target="_blank" rel="noopener noreferrer"><img className="ch-img" src={url} alt={m.name || 'Foto'} loading="lazy" /></a>;

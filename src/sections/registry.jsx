@@ -12,6 +12,7 @@ import { PRESTIGE_SECTIONS } from './prestige.jsx';
 import { SCENT_SECTIONS } from './scent.jsx';
 import { safeLink } from '../blog.js';
 import { RECORRIDO_SECTIONS } from './recorrido.jsx';
+import { DESPIECE_SECTIONS } from './despiece.jsx';
 
 // ---------- Contextos ----------
 // EditCtx: si estamos en el editor, permite editar textos directamente sobre la vista previa.
@@ -791,7 +792,7 @@ export const SECTIONS = {
   },
 };
 
-Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS, SCENT_SECTIONS, RECORRIDO_SECTIONS);
+Object.assign(SECTIONS, MORE_SECTIONS, PRESTIGE_SECTIONS, SCENT_SECTIONS, RECORRIDO_SECTIONS, DESPIECE_SECTIONS);
 
 // Plantillas de página completas: un clic y tienes la página armada. Cada sección puede venir con
 // contenido propio: ['tipo', { ajustes }].

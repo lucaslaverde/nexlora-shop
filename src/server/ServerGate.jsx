@@ -99,7 +99,7 @@ function Setup() {
       if (slug.length < 2) throw new Error('Escribe un nombre para la tienda.');
       let st;
       if (f.start === 'demo') { st = initialState(); st.settings.storeName = f.name; }
-      else if (['popkids', 'nova', 'print3d', 'market', 'perfumes'].includes(f.start)) { const t = await loadTemplate(f.start); st = (t.real || t.make)(initialState()); st.settings.storeName = f.name; }
+      else if (['popkids', 'nova', 'print3d', 'market', 'perfumes', 'nucleo'].includes(f.start)) { const t = await loadTemplate(f.start); st = (t.real || t.make)(initialState()); st.settings.storeName = f.name; }
       else if (f.start === 'navegador') { st = JSON.parse(localStorage.getItem('nexlora-shop-v5') || 'null') || initialState(); st.settings.storeName = f.name; }
       else st = blankState(f.name);
       const id = await new Sync().create({ slug, name: f.name, state: st });
@@ -122,6 +122,7 @@ function Setup() {
           <label><input type="radio" checked={f.start === 'print3d'} onChange={() => setF({ ...f, start: 'print3d' })} /> Plantilla Impresión 3D (catálogo, calculadora de costos y cotizador)</label>
           <label><input type="radio" checked={f.start === 'market'} onChange={() => setF({ ...f, start: 'market' })} /> Plantilla Nexlora Market (multicategoría con productos de proveedores; revisa precios y fotos antes de vender)</label>
           <label><input type="radio" checked={f.start === 'perfumes'} onChange={() => setF({ ...f, start: 'perfumes' })} /> Plantilla Ámbar Perfumería (reventa de perfumes con ruleta, sellos y encuesta de aromas)</label>
+          <label><input type="radio" checked={f.start === 'nucleo'} onChange={() => setF({ ...f, start: 'nucleo' })} /> Plantilla Núcleo (computadores a pedido, con recorrido realista y asesor por chat)</label>
           <label><input type="radio" checked={f.start === 'nova'} onChange={() => setF({ ...f, start: 'nova' })} /> Plantilla NOVA Gadgets (reventa de tecnología, con proveedores)</label>
           <label><input type="radio" checked={f.start === 'demo'} onChange={() => setF({ ...f, start: 'demo' })} /> Con los datos de prueba de Café Aurora</label>
         </fieldset>

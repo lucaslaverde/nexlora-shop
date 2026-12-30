@@ -241,3 +241,14 @@
 .sf-r3d.angosto .sf-r3d-foto { left: 0; right: 0; width: 100%; top: 36%; }
 .sf-r3d.quieta, .sf-r3d.quieta .sf-r3d-fijo { height: 720px; }
 .sf-r3d.oscuro .sf-r3d-textos .sf-btn { background: #f6f4f0; color: #15181b; }
+
+/* Despiece realista: fotogramas a pantalla completa con rótulos que siguen a cada pieza. */
+.sf-desp canvas, .sf-desp-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sf-desp .sf-r3d-textos h1 { font-family: var(--sf-hfont, inherit); font-size: clamp(38px, 5vw, 76px); line-height: 1; letter-spacing: -.02em; margin: 0; color: inherit; text-wrap: balance; }
+.sf-desp .sf-r3d-textos > div { width: min(32%, 460px); }
+.sf-desp-btns { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-top: 24px; } .sf-desp-btns .sf-btn { margin-top: 0 !important; }
+.sf-desp-b2 { color: inherit; font-weight: 600; text-underline-offset: 4px; padding: 10px 0; }
+.sf-desp-rot span { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.sf-desp-rot span::before { content: ''; position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #15181c; }
+.sf-desp-rot i { position: absolute; left: 14px; top: -13px; font-style: normal; font-size: 14px; font-weight: 600; white-space: nowrap; background: #15181c; color: #fff; padding: 4px 9px; border-radius: 5px; }
+.sf-desp.angosto .sf-r3d-textos > div { width: auto; bottom: 84px; } .sf-desp.angosto .sf-r3d-textos h1 { font-size: 40px; } .sf-desp.angosto .sf-desp-rot i { font-size: 12px; padding: 3px 7px; }

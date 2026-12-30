@@ -28,6 +28,7 @@ import { colorOptionName, hasColorMedia, imagesForColor, swatchImage, sized, var
 import { DEPARTAMENTOS } from '../seed2.js';
 import GameHost from '../games/GameHost.jsx';
 import ChatWidget from '../assistant/ChatWidget.jsx';
+import PhoneChat from './PhoneChat.jsx';
 import NewsBell from './NewsBell.jsx';
 import { inCollection } from '../commerce/collections.js';
 import { cartKey, readCart, writeCart, cartFromLink, cartLink, mailHint, phoneError, useDialog, useScrollMemory, passMatches, mineKey } from './tools.js';
@@ -156,7 +157,7 @@ export default function Storefront({ path, preview }) {
         {!preview && !inCheckout && <GameHost path={path} />}
         {!preview && !inCheckout && <DiscountButton path={path} />}
         {!preview && !inCheckout && parts[0] !== 'f' && <FormHost path={path} />}
-        {!preview && state.settings.assistant?.enabled && <ChatWidget />}
+        {!preview && state.settings.assistant?.enabled && parts[0] !== 'whatsapp' && <ChatWidget />}
         {!preview && <WhatsAppFab path={path} />}
         {!preview && !inCheckout && <NewsBell path={path} />}
         {!preview && !inCheckout && <SocialProof />}
@@ -178,6 +179,7 @@ export function viewFor(parts, state, add) {
   if (k === 'f') return <FormPage id={id} />;
   if (k === 'pedido' && !parts[2]) return <OrderLookup />;
   if (k === 'cuenta') return <Account />;
+  if (k === 'whatsapp' && state.settings.assistant?.enabled) return <PhoneChat />;
   if (k === 'favoritos') return <FavoritesPage Card={ProductCard} />;
   if (k === 'blog') return id ? <BlogPost key={id} slug={id} /> : <BlogIndex />;
   if (k?.split('?')[0] === 'pqr') return <PqrPage />;
